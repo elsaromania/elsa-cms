@@ -1,0 +1,1062 @@
+// Toate editoarele dedicate pentru paginile și modulele existente din theme.xml.
+// Zero prompt()-uri native; conversie WebP automată pe toate imaginile; push direct pe Blogger.
+
+(function () {
+  const api = window.ELSA_API;
+  const esc = api.escapeHtml;
+
+  // Blocurile de cod HTML generat sunt ascunse din interfața editorială (disponibile doar în Files → Advanced).
+  function htmlAccordion() { return ''; }
+  function wireCopyBtn() {}
+
+  async function handleWebpFile(file, ctx, options = {}) {
+    ctx.toast(`Se optimizează „${file.name}” în WebP...`);
+    const res = await api.uploadWebpImage(file, ctx.getConfig(), options);
+    ctx.state.media.unshift({
+      id: res.id,
+      name: res.name,
+      folder: ctx.state.folders[0] || 'media',
+      size: res.size,
+      url: res.url
+    });
+    ctx.persist();
+    ctx.toast(`WebP pregătit (${res.summary})`, 'success');
+    return res.url;
+  }
+
+  // ===================== 1. NATIONAL DOCUMENTS =====================
+  function renderDocuments(container, ctx) {
+    const { state } = ctx;
+    const htmlOut = api.compileDocumentsHtml(state.documents);
+    container.innerHTML = `
+      <div class="cms-header-row">
+        <div>
+          <h1>National Documents</h1>
+          <p class="muted small">Adaugă, editează sau etichetează documentele pe arii și categorii (inclusiv după publicare).</p>
+        </div>
+        <div class="head-actions">
+          <button class="btn-secondary" id="pushDocsBloggerBtn" type="button">Trimite pe Blogger</button>
+          <button class="btn-primary" id="btnAddDoc" type="button">+ Adaugă document</button>
+        </div>
+      </div>
+
+      <div class="filter-bar">
+        <input id="docsSearchIn" type="search" placeholder="Caută după titlu, categorie sau tag..." aria-label="Caută document" />
+        <select id="docsDeptFilter" aria-label="Filtrează după arie">
+          <option value="">Toate ariile</option>
+          ${window.ELSA_AREAS.map(a => `<option value="${a.code}">${a.code} — ${a.name}</option>`).join('')}
+        </select>
+      </div>
+
+      <table class="list-table">
+        <thead><tr><th>Arie</th><th>Categorie / Filtru</th><th>Titlu &amp; Taguri</th><th>Link Drive</th><th></th></tr></thead>
+        <tbody id="docsTbody"></tbody>
+      </table>
+    `;
+
+    const tbody = container.querySelector('#docsTbody');
+    const searchIn = container.querySelector('#docsSearchIn');
+    const deptSel = container.querySelector('#docsDeptFilter');
+
+    function openDocForm(existing = null) {
+      ctx.openFormModal(existing ? `Editează document` : 'Document nou', [
+        { name: 'title', label: 'Titlu document', required: true, value: existing?.title || '', placeholder: 'Ex: Statutul ELSA România 2026' },
+        { name: 'dept', label: 'Arie', type: 'select', options: window.ELSA_AREAS.map(a => ({ value: a.code, label: `${a.code} — ${a.name}` })), value: existing?.dept || 'IM' },
+        { name: 'filter', label: 'Categorie / Filtru', required: true, value: existing?.filter || 'Ghiduri' },
+        { name: 'tags', label: 'Taguri (separate prin virgulă)', value: (existing?.tags || []).join(', '), placeholder: 'Ex: GDPR, 2026, Oficial' },
+        { name: 'url', label: 'Link Google Drive (PDF)', type: 'url', required: true, value: existing?.url || '', placeholder: 'https://drive.google.com/file/d/...' }
+      ], vals => {
+        const parsedTags = (vals.tags || '').split(',').map(t => t.replace(/^#/, '').trim()).filter(Boolean);
+        const payload = {
+          id: existing ? existing.id : ('doc-' + Date.now()),
+          title: vals.title,
+          dept: vals.dept,
+          filter: vals.filter,
+          tags: parsedTags,
+          url: vals.url
+        };
+        if (existing) Object.assign(existing, payload);
+        else state.documents.push(payload);
+        ctx.addBackup(`National Documents: ${payload.title}`);
+        ctx.persist();
+        renderDocuments(container, ctx);
+        ctx.toast(existing ? 'Document actualizat!' : 'Document adăugat!', 'success');
+      });
+    }
+
+    function drawRows() {
+      const q = (searchIn.value || '').toLowerCase();
+      const dept = deptSel.value;
+      const rows = state.documents.filter(d =>
+        (!dept || d.dept === dept) &&
+        (!q ||
+          d.title.toLowerCase().includes(q) ||
+          d.filter.toLowerCase().includes(q) ||
+          (d.tags || []).some(t => t.toLowerCase().includes(q)))
+      );
+      tbody.innerHTML = rows.map(d => `
+        <tr>
+          <td><span class="badge-soft">${esc(d.dept)}</span></td>
+          <td>${esc(d.filter)}</td>
+          <td>
+            <strong>${esc(d.title)}</strong>
+            ${(d.tags || []).length ? `<div style="margin-top:4px;display:flex;flex-wrap:wrap;gap:4px;">${d.tags.map(t => `<span class="badge-soft">#${esc(t)}</span>`).join('')}</div>` : ''}
+          </td>
+          <td><code>${esc(d.url)}</code></td>
+          <td>
+            <div class="panel-actions" style="justify-content:flex-end;">
+              <button class="btn-secondary btn-sm" data-edit-doc="${d.id}" type="button">Editează</button>
+              <button class="btn-danger btn-sm" data-del-doc="${d.id}" type="button">Șterge</button>
+            </div>
+          </td>
+        </tr>
+      `).join('') || '<tr><td colspan="5" class="muted">Niciun document găsit.</td></tr>';
+
+      tbody.querySelectorAll('[data-edit-doc]').forEach(b => {
+        b.addEventListener('click', () => openDocForm(state.documents.find(x => x.id === b.dataset.editDoc)));
+      });
+      tbody.querySelectorAll('[data-del-doc]').forEach(b => {
+        b.addEventListener('click', () => {
+          state.documents = state.documents.filter(x => x.id !== b.dataset.delDoc);
+          ctx.addBackup('National Documents');
+          ctx.persist();
+          renderDocuments(container, ctx);
+        });
+      });
+    }
+
+    searchIn.addEventListener('input', drawRows);
+    deptSel.addEventListener('change', drawRows);
+    drawRows();
+
+    container.querySelector('#btnAddDoc').addEventListener('click', () => openDocForm(null));
+    container.querySelector('#pushDocsBloggerBtn').addEventListener('click', () =>
+      ctx.pushStaticPage('national-documents', 'National Documents', api.compileDocumentsHtml(state.documents))
+    );
+  }
+
+  // ===================== 2. PROJECT CARDS =====================
+  function renderProjects(container, ctx) {
+    const { state } = ctx;
+    const renderPreview = p => `
+      <div class="pc-preview-frame">
+        ${p.imgUrl ? `<img src="${esc(p.imgUrl)}" alt="${esc(p.label)}" />` : `<div style="height:100%;display:flex;align-items:center;justify-content:center;color:#748099;font-size:12px;">Fără imagine</div>`}
+        <span class="pc-preview-btn" style="background:${esc(p.btnBg || '#FFFFFF')};color:${esc(p.btnColor || '#0A3087')};">${esc(p.btnText || 'About project')}</span>
+      </div>`;
+
+    const htmlOut = api.compileProjectCardsHtml(state.projects);
+    container.innerHTML = `
+      <div class="cms-header-row">
+        <div>
+          <h1>Project Cards</h1>
+          <p class="muted small">Definește imaginea, linkul și tag-ul care atașează automat cardul pe articole (conversie <strong>WebP</strong> automată).</p>
+        </div>
+        <div class="head-actions">
+          <button class="btn-secondary" id="pushPrjBloggerBtn" type="button">Trimite pe Blogger</button>
+          <button class="btn-primary" id="btnAddProject" type="button">+ Project Card nou</button>
+        </div>
+      </div>
+
+      <div class="editor-card is-hidden" id="projectEditorBox" style="margin-bottom:18px;">
+        <div class="card-head">
+          <h3 id="prjEditorTitle">Project Card nou</h3>
+          <button class="btn-secondary btn-sm" id="prjCancelBtn" type="button">Închide</button>
+        </div>
+        <div class="editor-layout">
+          <div style="display:flex;flex-direction:column;gap:12px;">
+            <div class="form-grid-2">
+              <label class="field"><span>Tag / Etichetă proiect</span><input type="text" id="prjLabel" placeholder="Ex: ELSA Law Review" /></label>
+              <label class="field"><span>Link pagina proiectului</span><input type="text" id="prjHref" placeholder="/p/elsa-law-review.html" /></label>
+            </div>
+            <label class="field">
+              <span>Imagine card (URL sau upload WebP automat)</span>
+              <div class="input-with-upload">
+                <input type="text" id="prjImgUrl" placeholder="https://..." />
+                <label class="btn-secondary btn-sm file-upload-label">↑ WebP<input type="file" id="prjImgFile" accept="image/*" hidden /></label>
+              </div>
+            </label>
+            <div class="form-grid-3">
+              <label class="field"><span>Etichetă buton</span><input type="text" id="prjBtnText" value="About project" /></label>
+              <label class="field"><span>Culoare fundal buton</span><div class="color-input-row"><input type="color" id="prjBtnBgPick" value="#FFFFFF" /><input type="text" id="prjBtnBg" value="#FFFFFF" /></div></label>
+              <label class="field"><span>Culoare text buton</span><div class="color-input-row"><input type="color" id="prjBtnColorPick" value="#0A3087" /><input type="text" id="prjBtnColor" value="#0A3087" /></div></label>
+            </div>
+            <div class="panel-actions"><button class="btn-primary" id="prjSaveBtn" type="button">Salvează cardul</button></div>
+          </div>
+          <div>
+            <div class="muted small" style="margin-bottom:6px;">Preview live:</div>
+            <div id="prjLivePreview">${renderPreview({ label: 'Preview', btnText: 'About project', btnBg: '#FFFFFF', btnColor: '#0A3087', imgUrl: '' })}</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="cms-cards-grid" style="grid-template-columns:repeat(auto-fill,minmax(265px,1fr));">
+        ${state.projects.map(p => `
+          <div class="panel-card">
+            ${renderPreview(p)}
+            <div>
+              <h3>${esc(p.label)}</h3>
+              <p class="muted small">Tag: <span class="badge-soft">${esc(p.label)}</span></p>
+              <p class="muted small" style="margin-top:4px;">Link: <code>${esc(p.href)}</code></p>
+            </div>
+            <div class="panel-actions">
+              <button class="btn-secondary btn-sm" data-edit-prj="${p.id}" type="button">Editează</button>
+              <button class="btn-danger btn-sm" data-del-prj="${p.id}" type="button">Șterge</button>
+            </div>
+          </div>
+        `).join('')}
+      </div>
+      ${htmlAccordion('/p/project-cards.html', htmlOut, 'copyPrjHtmlBtn')}
+    `;
+
+    const edBox = container.querySelector('#projectEditorBox');
+    const inLabel = container.querySelector('#prjLabel');
+    const inHref = container.querySelector('#prjHref');
+    const inImg = container.querySelector('#prjImgUrl');
+    const inFile = container.querySelector('#prjImgFile');
+    const inBtnTxt = container.querySelector('#prjBtnText');
+    const inBg = container.querySelector('#prjBtnBg');
+    const inBgPick = container.querySelector('#prjBtnBgPick');
+    const inCol = container.querySelector('#prjBtnColor');
+    const inColPick = container.querySelector('#prjBtnColorPick');
+    const livePrev = container.querySelector('#prjLivePreview');
+    let editingId = null;
+
+    const refreshPrev = () => {
+      livePrev.innerHTML = renderPreview({
+        label: inLabel.value.trim() || 'Proiect',
+        imgUrl: inImg.value.trim(),
+        btnText: inBtnTxt.value.trim() || 'About project',
+        btnBg: inBg.value.trim() || '#FFFFFF',
+        btnColor: inCol.value.trim() || '#0A3087'
+      });
+    };
+
+    const openEditor = prj => {
+      editingId = prj ? prj.id : null;
+      container.querySelector('#prjEditorTitle').textContent = prj ? `Editează: ${prj.label}` : 'Project Card nou';
+      inLabel.value = prj?.label || '';
+      inHref.value = prj?.href || '';
+      inImg.value = prj?.imgUrl || '';
+      inBtnTxt.value = prj?.btnText || 'About project';
+      inBg.value = prj?.btnBg || '#FFFFFF';
+      inBgPick.value = /^#[0-9a-f]{6}$/i.test(inBg.value) ? inBg.value : '#FFFFFF';
+      inCol.value = prj?.btnColor || '#0A3087';
+      inColPick.value = /^#[0-9a-f]{6}$/i.test(inCol.value) ? inCol.value : '#0A3087';
+      inFile.value = '';
+      refreshPrev();
+      edBox.classList.remove('is-hidden');
+    };
+
+    [inLabel, inImg, inBtnTxt, inBg, inCol].forEach(el => el.addEventListener('input', refreshPrev));
+    inBgPick.addEventListener('input', () => { inBg.value = inBgPick.value.toUpperCase(); refreshPrev(); });
+    inColPick.addEventListener('input', () => { inCol.value = inColPick.value.toUpperCase(); refreshPrev(); });
+    inFile.addEventListener('change', async () => {
+      const file = inFile.files?.[0];
+      if (!file) return;
+      try {
+        inImg.value = await handleWebpFile(file, ctx, { maxWidth: 1000, quality: 0.85 });
+        refreshPrev();
+      } catch (err) { ctx.toast(err.message, 'warn'); }
+    });
+
+    container.querySelector('#btnAddProject').addEventListener('click', () => openEditor(null));
+    container.querySelector('#prjCancelBtn').addEventListener('click', () => edBox.classList.add('is-hidden'));
+    container.querySelector('#prjSaveBtn').addEventListener('click', () => {
+      const label = inLabel.value.trim();
+      if (!label) return ctx.toast('Introdu tag-ul proiectului.', 'warn');
+      const payload = {
+        id: editingId || ('prj-' + Date.now()),
+        label,
+        href: inHref.value.trim() || ('/p/' + label.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '.html'),
+        imgUrl: inImg.value.trim(),
+        btnText: inBtnTxt.value.trim() || 'About project',
+        btnBg: inBg.value.trim() || '#FFFFFF',
+        btnColor: inCol.value.trim() || '#0A3087'
+      };
+      const idx = state.projects.findIndex(x => x.id === payload.id);
+      if (idx >= 0) state.projects[idx] = payload;
+      else state.projects.push(payload);
+      ctx.addBackup(`Project Card: ${label}`);
+      ctx.persist();
+      renderProjects(container, ctx);
+      ctx.toast(`Cardul „${label}” a fost salvat!`, 'success');
+    });
+
+    container.querySelectorAll('[data-edit-prj]').forEach(b => b.addEventListener('click', () => openEditor(state.projects.find(x => x.id === b.dataset.editPrj))));
+    container.querySelectorAll('[data-del-prj]').forEach(b => b.addEventListener('click', () => {
+      state.projects = state.projects.filter(x => x.id !== b.dataset.delPrj);
+      ctx.persist();
+      renderProjects(container, ctx);
+    }));
+    container.querySelector('#pushPrjBloggerBtn').addEventListener('click', () => ctx.pushStaticPage('project-cards', 'Project Cards', htmlOut));
+    wireCopyBtn(container, 'copyPrjHtmlBtn', htmlOut, ctx.toast);
+  }
+
+  // ===================== 3. NATIONAL BOARD (BN) =====================
+  function renderBoard(container, ctx) {
+    const { state } = ctx;
+    const htmlOut = api.compileNationalBoardHtml(state.nationalBoard);
+    container.innerHTML = `
+      <div class="cms-header-row">
+        <div>
+          <h1>National Board (BN)</h1>
+          <p class="muted small">Membrii actuali ai Biroului Național (portretele încărcate se convertesc automat în <strong>WebP</strong>).</p>
+        </div>
+        <button class="btn-primary" id="btnAddNb" type="button">+ Adaugă membru BN</button>
+      </div>
+
+      <div class="cms-cards-grid" style="grid-template-columns:repeat(auto-fill,minmax(255px,1fr));">
+        ${state.nationalBoard.map(m => `
+          <div class="panel-card">
+            <div style="height:150px;border-radius:8px;overflow:hidden;background:var(--bg-input);">
+              ${m.imgUrl ? `<img src="${esc(m.imgUrl)}" alt="${esc(m.name)}" style="width:100%;height:100%;object-fit:cover;"/>` : ''}
+            </div>
+            <div>
+              <h3>${esc(m.role)}</h3>
+              <p style="color:#93c5fd;font-weight:600;">${esc(m.name)}</p>
+              <p class="muted small">${esc(m.email)}</p>
+            </div>
+            <div class="panel-actions">
+              <button class="btn-secondary btn-sm" data-edit-nb="${m.id}" type="button">Editează</button>
+              <label class="btn-secondary btn-sm file-upload-label">↑ Poză<input type="file" accept="image/*" data-nb-img="${m.id}" hidden /></label>
+              <button class="btn-danger btn-sm" data-del-nb="${m.id}" type="button" aria-label="Șterge ${esc(m.role)}">Șterge</button>
+            </div>
+          </div>
+        `).join('')}
+      </div>
+      ${htmlAccordion('secțiune National Board din /p/elsa-romania.html', htmlOut, 'copyNbHtmlBtn')}
+    `;
+
+    const openNbForm = (m = null) => {
+      ctx.openFormModal(m ? `Editează: ${m.role}` : 'Membru National Board', [
+        { name: 'role', label: 'Funcție', required: true, value: m?.role || '', placeholder: 'Ex: VP Academic Activities' },
+        { name: 'name', label: 'Nume complet', required: true, value: m?.name || '' },
+        { name: 'email', label: 'Email oficial', type: 'email', value: m?.email || 'office@ro.elsa.org' },
+        { name: 'linkedin', label: 'LinkedIn URL (opțional)', type: 'url', value: m?.linkedin || '' },
+        { name: 'imgUrl', label: 'URL Portret (opțional)', type: 'url', value: m?.imgUrl || '' }
+      ], vals => {
+        if (m) Object.assign(m, vals);
+        else state.nationalBoard.push({ id: 'nb-' + Date.now(), ...vals });
+        ctx.addBackup(`National Board: ${vals.role}`);
+        ctx.persist();
+        renderBoard(container, ctx);
+        ctx.toast('National Board actualizat!', 'success');
+      });
+    };
+
+    container.querySelector('#btnAddNb').addEventListener('click', () => openNbForm(null));
+    container.querySelectorAll('[data-edit-nb]').forEach(b => b.addEventListener('click', () => openNbForm(state.nationalBoard.find(x => x.id === b.dataset.editNb))));
+    container.querySelectorAll('[data-del-nb]').forEach(b => b.addEventListener('click', () => {
+      state.nationalBoard = state.nationalBoard.filter(x => x.id !== b.dataset.delNb);
+      ctx.persist();
+      renderBoard(container, ctx);
+    }));
+    container.querySelectorAll('[data-nb-img]').forEach(inp => {
+      inp.addEventListener('change', async () => {
+        const file = inp.files?.[0];
+        const m = state.nationalBoard.find(x => x.id === inp.dataset.nbImg);
+        if (!file || !m) return;
+        try {
+          m.imgUrl = await handleWebpFile(file, ctx, { maxWidth: 800, quality: 0.85 });
+          ctx.persist();
+          renderBoard(container, ctx);
+        } catch (err) { ctx.toast(err.message, 'warn'); }
+      });
+    });
+    wireCopyBtn(container, 'copyNbHtmlBtn', htmlOut, ctx.toast);
+  }
+
+  // ===================== 4. NATIONAL TEAM =====================
+  function renderNationalTeam(container, ctx) {
+    const { state } = ctx;
+    const htmlOut = api.compileNationalTeamHtml(state.nationalTeam);
+    container.innerHTML = `
+      <div class="cms-header-row">
+        <div>
+          <h1>National Team</h1>
+          <p class="muted small">Directori și asistenți pe departamente (compatibil cu tab-urile <code>.nt-panel</code>).</p>
+        </div>
+        <button class="btn-primary" id="btnAddTeamDept" type="button">+ Adaugă departament</button>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:14px;">
+        ${state.nationalTeam.map((g, gi) => `
+          <div class="panel-card">
+            <div class="card-head">
+              <h3>Departament: ${esc(g.dept)}</h3>
+              <div class="panel-actions">
+                <button class="btn-secondary btn-sm" data-add-tm="${gi}" type="button">+ Membru</button>
+                <button class="btn-danger btn-sm" data-del-dept="${gi}" type="button">Șterge dept.</button>
+              </div>
+            </div>
+            <table class="list-table">
+              <thead><tr><th>Funcție</th><th>Nume</th><th></th></tr></thead>
+              <tbody>
+                ${(g.members || []).map((m, mi) => `
+                  <tr><td>${esc(m.role)}</td><td><strong>${esc(m.name)}</strong></td><td><button class="btn-danger btn-sm" data-del-tm="${gi}:${mi}" type="button">Șterge</button></td></tr>
+                `).join('') || '<tr><td colspan="3" class="muted">Niciun membru în acest departament.</td></tr>'}
+              </tbody>
+            </table>
+          </div>
+        `).join('')}
+      </div>
+      ${htmlAccordion('secțiune National Team din /p/elsa-romania.html', htmlOut, 'copyNtHtmlBtn')}
+    `;
+
+    container.querySelector('#btnAddTeamDept').addEventListener('click', () => {
+      ctx.openFormModal('Departament nou', [
+        { name: 'dept', label: 'Cod departament', required: true, placeholder: 'Ex: HR, FR, BEE' }
+      ], vals => {
+        state.nationalTeam.push({ dept: vals.dept.toUpperCase(), members: [] });
+        ctx.persist();
+        renderNationalTeam(container, ctx);
+      });
+    });
+    container.querySelectorAll('[data-add-tm]').forEach(b => b.addEventListener('click', () => {
+      const gi = Number(b.dataset.addTm);
+      ctx.openFormModal(`Membru nou (${state.nationalTeam[gi].dept})`, [
+        { name: 'role', label: 'Funcție', required: true, placeholder: 'Ex: Director Marketing' },
+        { name: 'name', label: 'Nume complet', required: true }
+      ], vals => {
+        state.nationalTeam[gi].members.push(vals);
+        ctx.persist();
+        renderNationalTeam(container, ctx);
+      });
+    }));
+    container.querySelectorAll('[data-del-tm]').forEach(b => b.addEventListener('click', () => {
+      const [gi, mi] = b.dataset.delTm.split(':').map(Number);
+      state.nationalTeam[gi].members.splice(mi, 1);
+      ctx.persist();
+      renderNationalTeam(container, ctx);
+    }));
+    container.querySelectorAll('[data-del-dept]').forEach(b => b.addEventListener('click', () => {
+      state.nationalTeam.splice(Number(b.dataset.delDept), 1);
+      ctx.persist();
+      renderNationalTeam(container, ctx);
+    }));
+    wireCopyBtn(container, 'copyNtHtmlBtn', htmlOut, ctx.toast);
+  }
+
+  // ===================== 5. FORMER BOARD HISTORY =====================
+  function renderFormerBoard(container, ctx) {
+    const { state } = ctx;
+    const htmlOut = api.compileFormerBoardsHtml(state.formerBoards);
+    container.innerHTML = `
+      <div class="cms-header-row">
+        <div>
+          <h1>Former Board History</h1>
+          <p class="muted small">Mandatele anterioare ale Biroului Național (<code>/p/istoric-membrii-bn.html</code>).</p>
+        </div>
+        <div class="head-actions">
+          <button class="btn-secondary" id="pushFbBloggerBtn" type="button">Trimite pe Blogger</button>
+          <button class="btn-primary" id="btnAddTerm" type="button">+ Adaugă mandat</button>
+        </div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:14px;">
+        ${state.formerBoards.map((b, bi) => `
+          <div class="panel-card">
+            <div class="card-head">
+              <h3>Mandat ${esc(b.year)}</h3>
+              <button class="btn-secondary btn-sm" data-add-fm="${bi}" type="button">+ Adaugă membru</button>
+            </div>
+            <table class="list-table">
+              <thead><tr><th>Funcție</th><th>Nume</th><th>LinkedIn</th><th></th></tr></thead>
+              <tbody>
+                ${(b.members || []).map((m, mi) => `
+                  <tr><td>${esc(m.role)}</td><td><strong>${esc(m.name)}</strong></td><td class="muted small">${m.linkedin ? esc(m.linkedin) : '—'}</td><td><button class="btn-danger btn-sm" data-del-fm="${bi}:${mi}" type="button">Șterge</button></td></tr>
+                `).join('') || '<tr><td colspan="4" class="muted">Niciun membru adăugat.</td></tr>'}
+              </tbody>
+            </table>
+          </div>
+        `).join('')}
+      </div>
+      ${htmlAccordion('/p/istoric-membrii-bn.html', htmlOut, 'copyFbHtmlBtn')}
+    `;
+
+    container.querySelector('#btnAddTerm').addEventListener('click', () => {
+      ctx.openFormModal('Mandat nou', [
+        { name: 'year', label: 'Perioadă mandat', required: true, placeholder: 'Ex: 2026-2027' }
+      ], vals => {
+        state.formerBoards.unshift({ year: vals.year, members: [] });
+        ctx.persist();
+        renderFormerBoard(container, ctx);
+      });
+    });
+    container.querySelectorAll('[data-add-fm]').forEach(b => b.addEventListener('click', () => {
+      const bi = Number(b.dataset.addFm);
+      ctx.openFormModal(`Membru mandat ${state.formerBoards[bi].year}`, [
+        { name: 'role', label: 'Funcție', required: true },
+        { name: 'name', label: 'Nume complet', required: true },
+        { name: 'linkedin', label: 'LinkedIn (opțional)', type: 'url' }
+      ], vals => {
+        state.formerBoards[bi].members.push(vals);
+        ctx.addBackup(`Former Board ${state.formerBoards[bi].year}`);
+        ctx.persist();
+        renderFormerBoard(container, ctx);
+      });
+    }));
+    container.querySelectorAll('[data-del-fm]').forEach(b => b.addEventListener('click', () => {
+      const [bi, mi] = b.dataset.delFm.split(':').map(Number);
+      state.formerBoards[bi].members.splice(mi, 1);
+      ctx.persist();
+      renderFormerBoard(container, ctx);
+    }));
+    container.querySelector('#pushFbBloggerBtn').addEventListener('click', () => ctx.pushStaticPage('istoric-membrii-bn', 'Former Board Members', htmlOut));
+    wireCopyBtn(container, 'copyFbHtmlBtn', htmlOut, ctx.toast);
+  }
+
+  // ===================== 6. LOCAL GROUPS =====================
+  function renderLocalGroups(container, ctx) {
+    const { state } = ctx;
+    const configured = state.localGroups.filter(g => g.url && g.url !== 'https://').length;
+    container.innerHTML = `
+      <div class="cms-header-row">
+        <div>
+          <h1>Local Groups (${configured}/${state.localGroups.length} cu URL activ)</h1>
+          <p class="muted small">Harta din <code>/p/local-groups.html</code> citește lista din widget-ul <code>LinkList5</code> (Layout Blogger). Aici poți gestiona URL-urile și copia rapid valorile corecte.</p>
+        </div>
+      </div>
+      <table class="list-table">
+        <thead><tr><th>Cod Județ</th><th>Grup Local</th><th>URL Pagină</th><th>Status</th><th></th></tr></thead>
+        <tbody>
+          ${state.localGroups.map((g, gi) => `
+            <tr>
+              <td><code>${esc(g.code)}</code></td>
+              <td><strong>${esc(g.name)}</strong></td>
+              <td><code>${esc(g.url || 'Neconfigurat')}</code></td>
+              <td><span class="status-badge ${g.url ? 'live' : 'draft'}">${g.url ? 'Activ' : 'Lipsește URL'}</span></td>
+              <td><button class="btn-secondary btn-sm" data-edit-lg="${gi}" type="button">Setează URL</button></td>
+            </tr>
+          `).join('')}
+        </tbody>
+      </table>
+    `;
+    container.querySelectorAll('[data-edit-lg]').forEach(b => b.addEventListener('click', () => {
+      const g = state.localGroups[Number(b.dataset.editLg)];
+      ctx.openFormModal(`Grup Local: ${g.name}`, [
+        { name: 'name', label: 'Nume afișat', required: true, value: g.name },
+        { name: 'url', label: 'URL pagină (ex: /p/cluj-napoca.html)', value: g.url || '' }
+      ], vals => {
+        g.name = vals.name;
+        g.url = vals.url;
+        ctx.persist();
+        renderLocalGroups(container, ctx);
+        ctx.toast(`Actualizat ${g.code} | ${g.name}. Copiază linkul și în Layout → LinkList5.`, 'success');
+      });
+    }));
+  }
+
+  // ===================== 7. CONTACT & FAQ =====================
+  function renderContact(container, ctx) {
+    const c = ctx.state.contact;
+    const htmlOut = api.compileContactHtml(c);
+    container.innerHTML = `
+      <div class="cms-header-row">
+        <div>
+          <h1>Contact &amp; FAQ</h1>
+          <p class="muted small">Editează motivele formularului (rutare pe email), URL-ul Apps Script și întrebările frecvente.</p>
+        </div>
+        <div class="head-actions">
+          <button class="btn-secondary" id="pushContactBtn" type="button">Trimite pe Blogger</button>
+          <button class="btn-primary" id="saveContactBtn" type="button">Salvează</button>
+        </div>
+      </div>
+      <div class="editor-layout">
+        <div class="editor-card">
+          <div class="form-grid-2">
+            <label class="field"><span>Titlu Hero</span><input id="ctHeroTitle" type="text" value="${esc(c.heroTitle)}" /></label>
+            <label class="field"><span>Google Apps Script Endpoint (/exec)</span><input id="ctEndpoint" type="url" value="${esc(c.endpoint)}" /></label>
+          </div>
+          <label class="field"><span>Subtitlu Hero</span><input id="ctHeroSub" type="text" value="${esc(c.heroSubtitle)}" /></label>
+
+          <div class="card-head">
+            <h3>Motive formular &amp; Rutare Email</h3>
+            <button class="btn-secondary btn-sm" id="addCtTopicBtn" type="button">+ Motiv</button>
+          </div>
+          <table class="list-table">
+            <thead><tr><th>Motiv</th><th>Email destinație</th><th></th></tr></thead>
+            <tbody>
+              ${c.topics.map((t, i) => `<tr><td>${esc(t.label)}</td><td><code>${esc(t.email)}</code></td><td><button class="btn-danger btn-sm" data-del-topic="${i}" type="button" aria-label="Șterge motiv ${esc(t.label)}">Șterge</button></td></tr>`).join('')}
+            </tbody>
+          </table>
+        </div>
+
+        <aside class="panel-card">
+          <div class="card-head">
+            <h3>Întrebări frecvente (FAQ)</h3>
+            <button class="btn-secondary btn-sm" id="addCtFaqBtn" type="button">+ Întrebare</button>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:10px;">
+            ${c.faqs.map((f, i) => `
+              <div class="comment-bubble">
+                <div class="comment-head"><strong>${esc(f.question)}</strong><button class="btn-danger btn-sm" data-del-faq="${i}" type="button" aria-label="Șterge întrebarea">Șterge</button></div>
+                <p class="muted small">${esc(f.answer)}</p>
+              </div>
+            `).join('')}
+          </div>
+        </aside>
+      </div>
+      ${htmlAccordion('/p/contact.html', htmlOut, 'copyCtHtmlBtn')}
+    `;
+
+    container.querySelector('#saveContactBtn').addEventListener('click', () => {
+      c.heroTitle = container.querySelector('#ctHeroTitle').value.trim();
+      c.heroSubtitle = container.querySelector('#ctHeroSub').value.trim();
+      c.endpoint = container.querySelector('#ctEndpoint').value.trim();
+      ctx.addBackup('Contact & FAQ');
+      ctx.persist();
+      renderContact(container, ctx);
+      ctx.toast('Pagina Contact & FAQ salvată!', 'success');
+    });
+    container.querySelector('#addCtTopicBtn').addEventListener('click', () => {
+      ctx.openFormModal('Motiv contact nou', [
+        { name: 'label', label: 'Nume motiv', required: true, placeholder: 'Ex: Presă & Comunicare' },
+        { name: 'email', label: 'Email rutare', type: 'email', required: true, placeholder: 'pr@ro.elsa.org' }
+      ], vals => { c.topics.push(vals); ctx.persist(); renderContact(container, ctx); });
+    });
+    container.querySelector('#addCtFaqBtn').addEventListener('click', () => {
+      ctx.openFormModal('Întrebare FAQ nouă', [
+        { name: 'question', label: 'Întrebare', required: true },
+        { name: 'answer', label: 'Răspuns', type: 'textarea', required: true }
+      ], vals => { c.faqs.push(vals); ctx.persist(); renderContact(container, ctx); });
+    });
+    container.querySelectorAll('[data-del-topic]').forEach(b => b.addEventListener('click', () => { c.topics.splice(Number(b.dataset.delTopic), 1); ctx.persist(); renderContact(container, ctx); }));
+    container.querySelectorAll('[data-del-faq]').forEach(b => b.addEventListener('click', () => { c.faqs.splice(Number(b.dataset.delFaq), 1); ctx.persist(); renderContact(container, ctx); }));
+    container.querySelector('#pushContactBtn').addEventListener('click', () => ctx.pushStaticPage('contact', 'Contact', htmlOut));
+    wireCopyBtn(container, 'copyCtHtmlBtn', htmlOut, ctx.toast);
+  }
+
+  // ===================== 8. ABOUT US =====================
+  function renderAbout(container, ctx) {
+    const a = ctx.state.about;
+    const htmlOut = api.compileAboutHtml(a);
+    container.innerHTML = `
+      <div class="cms-header-row">
+        <div>
+          <h1>About Us</h1>
+          <p class="muted small">Editează textele, imaginile (convertite automat în <strong>WebP</strong>), valorile și citatul paginii <code>/p/about-us.html</code>.</p>
+        </div>
+        <div class="head-actions">
+          <button class="btn-secondary" id="pushAboutBtn" type="button">Trimite pe Blogger</button>
+          <button class="btn-primary" id="saveAboutBtn" type="button">Salvează</button>
+        </div>
+      </div>
+      <div class="editor-card">
+        <div class="form-grid-2">
+          <label class="field"><span>Titlu Hero</span><input id="auHeroTitle" type="text" value="${esc(a.heroTitle)}" /></label>
+          <label class="field"><span>Eyebrow Intro</span><input id="auEyebrow" type="text" value="${esc(a.eyebrow)}" /></label>
+        </div>
+        <label class="field"><span>Titlu Intro</span><input id="auIntroTitle" type="text" value="${esc(a.introTitle)}" /></label>
+        <label class="field"><span>Descriere Intro</span><textarea class="compact" id="auIntroLead">${esc(a.introLead)}</textarea></label>
+        <label class="field">
+          <span>Imagine Intro (URL sau upload WebP)</span>
+          <div class="input-with-upload">
+            <input id="auIntroImg" type="url" value="${esc(a.introImgUrl)}" />
+            <label class="btn-secondary btn-sm file-upload-label">↑ WebP<input type="file" id="auIntroImgFile" accept="image/*" hidden /></label>
+          </div>
+        </label>
+        <div class="form-grid-3">
+          ${a.values.map((v, i) => `
+            <div class="panel-card" style="padding:12px;">
+              <label class="field"><span>Valoare ${i + 1}</span><input data-au-vt="${i}" type="text" value="${esc(v.title)}" /></label>
+              <label class="field"><span>Descriere</span><textarea class="compact" data-au-vd="${i}">${esc(v.text)}</textarea></label>
+            </div>
+          `).join('')}
+        </div>
+        <div class="form-grid-2">
+          <label class="field"><span>Citat principal</span><input id="auQuote" type="text" value="${esc(a.quote)}" /></label>
+          <label class="field"><span>Sursă citat</span><input id="auQuoteMeta" type="text" value="${esc(a.quoteMeta)}" /></label>
+        </div>
+      </div>
+      ${htmlAccordion('/p/about-us.html', htmlOut, 'copyAuHtmlBtn')}
+    `;
+
+    container.querySelector('#auIntroImgFile').addEventListener('change', async e => {
+      const f = e.target.files?.[0];
+      if (!f) return;
+      try {
+        container.querySelector('#auIntroImg').value = await handleWebpFile(f, ctx, { maxWidth: 1200 });
+      } catch (err) { ctx.toast(err.message, 'warn'); }
+    });
+
+    container.querySelector('#saveAboutBtn').addEventListener('click', () => {
+      a.heroTitle = container.querySelector('#auHeroTitle').value.trim();
+      a.eyebrow = container.querySelector('#auEyebrow').value.trim();
+      a.introTitle = container.querySelector('#auIntroTitle').value.trim();
+      a.introLead = container.querySelector('#auIntroLead').value.trim();
+      a.introImgUrl = container.querySelector('#auIntroImg').value.trim();
+      a.quote = container.querySelector('#auQuote').value.trim();
+      a.quoteMeta = container.querySelector('#auQuoteMeta').value.trim();
+      a.values.forEach((v, i) => {
+        v.title = container.querySelector(`[data-au-vt="${i}"]`).value.trim();
+        v.text = container.querySelector(`[data-au-vd="${i}"]`).value.trim();
+      });
+      ctx.addBackup('About Us');
+      ctx.persist();
+      renderAbout(container, ctx);
+      ctx.toast('Pagina About Us salvată!', 'success');
+    });
+    container.querySelector('#pushAboutBtn').addEventListener('click', () => ctx.pushStaticPage('about-us', 'About Us', htmlOut));
+    wireCopyBtn(container, 'copyAuHtmlBtn', htmlOut, ctx.toast);
+  }
+
+  // ===================== 9. LEGAL / PRIVACY (EDITOR COMPLET CONTINUU + CUPRINS LIVE) =====================
+  function renderLegal(container, ctx) {
+    const pages = ctx.state.legalPages;
+    if (!ctx.activeLegalId || !pages.some(p => p.id === ctx.activeLegalId)) ctx.activeLegalId = pages[0]?.id;
+    const lp = pages.find(p => p.id === ctx.activeLegalId) || pages[0];
+
+    if (typeof lp.content !== 'string') {
+      lp.content = (lp.sections || []).map(s => `## ${s.heading}\n\n${s.body}`).join('\n\n');
+    }
+
+    container.innerHTML = `
+      <div class="cms-header-row">
+        <div>
+          <h1>Legal &amp; Confidențialitate</h1>
+          <p class="muted small">Editează documentul complet într-un singur editor continuu. Fiecare titlu <code>##</code> apare automat în Cuprins.</p>
+        </div>
+        <div class="head-actions">
+          <select id="lpSelect" style="background:var(--bg-panel);border:1px solid var(--border-strong);border-radius:7px;padding:6px 10px;">
+            ${pages.map(p => `<option value="${p.id}" ${p.id === lp.id ? 'selected' : ''}>${esc(p.title)}</option>`).join('')}
+          </select>
+          <button class="btn-secondary" id="addNewLegalPageBtn" type="button">+ Document legal</button>
+          <button class="btn-secondary" id="pushLpBtn" type="button">Trimite pe Blogger</button>
+          <button class="btn-primary" id="saveLpBtn" type="button">Salvează</button>
+        </div>
+      </div>
+
+      <div class="editor-layout">
+        <div class="editor-card">
+          <div class="form-grid-2">
+            <label class="field"><span>Titlu pagină</span><input id="lpTitle" type="text" value="${esc(lp.title)}" /></label>
+            <label class="field"><span>Data actualizării</span><input id="lpUpdated" type="text" value="${esc(lp.updated)}" /></label>
+          </div>
+          <div class="field">
+            <span>Conținut complet</span>
+            <div class="rich-toolbar" role="toolbar" aria-label="Formatare document legal">
+              <button class="rt-btn" data-lp-fmt="h2" type="button">H2 Secțiune</button>
+              <button class="rt-btn" data-lp-fmt="h3" type="button">H3 Subsecțiune</button>
+              <button class="rt-btn" data-lp-fmt="bold" type="button"><strong>B</strong></button>
+              <button class="rt-btn" data-lp-fmt="italic" type="button"><em>I</em></button>
+              <button class="rt-btn" data-lp-fmt="list" type="button">• Listă</button>
+            </div>
+            <textarea id="lpFullContent" style="min-height:420px;">${esc(lp.content)}</textarea>
+          </div>
+        </div>
+
+        <aside class="panel-card">
+          <h3>Cuprins generat automat</h3>
+          <p class="muted small">Se actualizează pe măsură ce adaugi titluri <code>##</code> în text.</p>
+          <div class="toc-live-list" id="lpLiveToc"></div>
+        </aside>
+      </div>
+    `;
+
+    const fullTa = container.querySelector('#lpFullContent');
+    const tocBox = container.querySelector('#lpLiveToc');
+
+    function updateLiveToc() {
+      const headings = (fullTa.value || '')
+        .split('\n')
+        .map(l => l.trim())
+        .filter(l => l.startsWith('## '))
+        .map(l => l.slice(3).trim())
+        .filter(Boolean);
+      tocBox.innerHTML = headings.map(h => `<div class="toc-live-item">${esc(h)}</div>`).join('')
+        || '<p class="muted small">Adaugă titluri cu butonul „H2 Secțiune” pentru a genera cuprinsul.</p>';
+    }
+
+    fullTa.addEventListener('input', updateLiveToc);
+    updateLiveToc();
+
+    container.querySelectorAll('[data-lp-fmt]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const start = fullTa.selectionStart;
+        const end = fullTa.selectionEnd;
+        const sel = fullTa.value.slice(start, end) || 'Titlu secțiune';
+        const m = btn.dataset.lpFmt;
+        let rep = sel;
+        if (m === 'h2') rep = `\n\n## ${sel}\n\n`;
+        if (m === 'h3') rep = `\n\n### ${sel}\n\n`;
+        if (m === 'bold') rep = `**${sel}**`;
+        if (m === 'italic') rep = `*${sel}*`;
+        if (m === 'list') rep = `\n\n- ${sel}\n- element 2\n\n`;
+        fullTa.setRangeText(rep, start, end, 'end');
+        fullTa.focus();
+        updateLiveToc();
+      });
+    });
+
+    container.querySelector('#lpSelect').addEventListener('change', e => {
+      ctx.activeLegalId = e.target.value;
+      renderLegal(container, ctx);
+    });
+    container.querySelector('#addNewLegalPageBtn').addEventListener('click', () => {
+      ctx.openFormModal('Document legal nou', [
+        { name: 'title', label: 'Titlu pagină', required: true, placeholder: 'Ex: Politica de Cookies' }
+      ], vals => {
+        const slug = '/p/' + vals.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + '.html';
+        const created = { id: 'lp-' + Date.now(), title: vals.title, slug, updated: 'Ultima actualizare: 2026', content: '## 1. Dispoziții generale\n\nScrie aici conținutul documentului...' };
+        pages.push(created);
+        ctx.activeLegalId = created.id;
+        ctx.persist();
+        renderLegal(container, ctx);
+      });
+    });
+    container.querySelector('#saveLpBtn').addEventListener('click', () => {
+      lp.title = container.querySelector('#lpTitle').value.trim();
+      lp.updated = container.querySelector('#lpUpdated').value.trim();
+      lp.content = fullTa.value;
+      ctx.addBackup(`Legal: ${lp.title}`);
+      ctx.persist();
+      ctx.toast('Document legal salvat!', 'success');
+    });
+    container.querySelector('#pushLpBtn').addEventListener('click', () => {
+      lp.title = container.querySelector('#lpTitle').value.trim();
+      lp.updated = container.querySelector('#lpUpdated').value.trim();
+      lp.content = fullTa.value;
+      ctx.pushStaticPage(lp.slug.replace('/p/', '').replace('.html', ''), lp.title, api.compileLegalPageHtml(lp));
+    });
+  }
+
+  // ===================== 10. PAGINA 404 =====================
+  function render404(container, ctx) {
+    const e = ctx.state.error404;
+    const htmlOut = api.compile404Html(e);
+    container.innerHTML = `
+      <div class="cms-header-row">
+        <div>
+          <h1>Pagina 404 (<code>/p/404.html</code>)</h1>
+          <p class="muted small">Configurează textele, butoanele și linkurile recomandate afișate când o adresă nu există.</p>
+        </div>
+        <div class="head-actions">
+          <button class="btn-secondary" id="push404Btn" type="button">Trimite pe Blogger</button>
+          <button class="btn-primary" id="save404Btn" type="button">Salvează</button>
+        </div>
+      </div>
+      <div class="editor-card">
+        <div class="form-grid-3">
+          <label class="field"><span>Cod eroare</span><input id="e4Code" type="text" value="${esc(e.code)}" /></label>
+          <label class="field"><span>Titlu eroare</span><input id="e4Title" type="text" value="${esc(e.title)}" /></label>
+          <label class="field"><span>Titlu recomandări</span><input id="e4Rec" type="text" value="${esc(e.recHeading)}" /></label>
+        </div>
+        <label class="field"><span>Descriere</span><textarea class="compact" id="e4Desc">${esc(e.desc)}</textarea></label>
+        <div class="form-grid-2">
+          <label class="field"><span>Buton principal</span><input id="e4B1T" type="text" value="${esc(e.btn1Text)}" /></label>
+          <label class="field"><span>Link buton principal</span><input id="e4B1L" type="text" value="${esc(e.btn1Link)}" /></label>
+          <label class="field"><span>Buton secundar</span><input id="e4B2T" type="text" value="${esc(e.btn2Text)}" /></label>
+          <label class="field"><span>Link buton secundar</span><input id="e4B2L" type="text" value="${esc(e.btn2Link)}" /></label>
+        </div>
+        <div class="form-grid-2">
+          <label class="field"><span>Card recomandat — Titlu</span><input id="e4FT" type="text" value="${esc(e.featTitle)}" /></label>
+          <label class="field"><span>Card recomandat — Link</span><input id="e4FL" type="text" value="${esc(e.featBtnLink)}" /></label>
+        </div>
+      </div>
+      ${htmlAccordion('/p/404.html', htmlOut, 'copy404HtmlBtn')}
+    `;
+
+    container.querySelector('#save404Btn').addEventListener('click', () => {
+      e.code = container.querySelector('#e4Code').value.trim();
+      e.title = container.querySelector('#e4Title').value.trim();
+      e.recHeading = container.querySelector('#e4Rec').value.trim();
+      e.desc = container.querySelector('#e4Desc').value.trim();
+      e.btn1Text = container.querySelector('#e4B1T').value.trim();
+      e.btn1Link = container.querySelector('#e4B1L').value.trim();
+      e.btn2Text = container.querySelector('#e4B2T').value.trim();
+      e.btn2Link = container.querySelector('#e4B2L').value.trim();
+      e.featTitle = container.querySelector('#e4FT').value.trim();
+      e.featBtnLink = container.querySelector('#e4FL').value.trim();
+      ctx.addBackup('Pagina 404');
+      ctx.persist();
+      render404(container, ctx);
+      ctx.toast('Configurația 404 a fost salvată!', 'success');
+    });
+    container.querySelector('#push404Btn').addEventListener('click', () => ctx.pushStaticPage('404', '404', htmlOut));
+    wireCopyBtn(container, 'copy404HtmlBtn', htmlOut, ctx.toast);
+  }
+
+  // ===================== 11. HOME BANNER =====================
+  function renderBanner(container, ctx) {
+    const b = ctx.state.banner;
+    const htmlOut = api.compileHomeBannerHtml(b);
+    container.innerHTML = `
+      <div class="cms-header-row">
+        <div>
+          <h1>Home Banner (<code>/p/home-banner.html</code>)</h1>
+          <p class="muted small">Bannerul evidențiat de pe prima pagină (imagine convertită automat în <strong>WebP</strong>).</p>
+        </div>
+        <div class="head-actions">
+          <button class="btn-secondary" id="pushBannerBtn" type="button">Trimite pe Blogger</button>
+          <button class="btn-primary" id="saveBannerBtn" type="button">Salvează</button>
+        </div>
+      </div>
+      <div class="editor-layout">
+        <div class="editor-card">
+          <label class="field"><span>Titlu</span><input type="text" id="hbTitle" value="${esc(b.title)}" /></label>
+          <label class="field"><span>Descriere</span><input type="text" id="hbDesc" value="${esc(b.desc)}" /></label>
+          <div class="form-grid-2">
+            <label class="field"><span>Text buton</span><input type="text" id="hbBtnText" value="${esc(b.btnText)}" /></label>
+            <label class="field"><span>Link buton</span><input type="text" id="hbBtnLink" value="${esc(b.btnLink)}" /></label>
+          </div>
+          <div class="form-grid-2">
+            <label class="field"><span>Culoare fundal</span><div class="color-input-row"><input type="color" id="hbBgPick" value="${/^#[0-9a-f]{6}$/i.test(b.boxBg) ? b.boxBg : '#0A3087'}" /><input type="text" id="hbBg" value="${esc(b.boxBg)}" /></div></label>
+            <label class="field"><span>Culoare buton</span><div class="color-input-row"><input type="color" id="hbBtnBgPick" value="${/^#[0-9a-f]{6}$/i.test(b.btnBg) ? b.btnBg : '#FF7400'}" /><input type="text" id="hbBtnBg" value="${esc(b.btnBg)}" /></div></label>
+          </div>
+          <label class="field">
+            <span>Imagine Banner (URL sau upload WebP)</span>
+            <div class="input-with-upload">
+              <input type="text" id="hbImg" value="${esc(b.imgUrl)}" />
+              <label class="btn-secondary btn-sm file-upload-label">↑ WebP<input type="file" id="hbImgFile" accept="image/*" hidden /></label>
+            </div>
+          </label>
+        </div>
+        <div class="panel-card">
+          <h3>Preview live</h3>
+          <div id="hbLiveBox" style="background:${esc(b.boxBg)};padding:22px;border-radius:12px;color:#fff;">
+            <h2 style="font-size:21px;font-style:italic;margin-bottom:6px;">${esc(b.title)}</h2>
+            <p style="font-size:13px;color:#b3c8f9;margin-bottom:16px;">${esc(b.desc)}</p>
+            <span style="display:inline-block;background:${esc(b.btnBg)};color:${esc(b.btnTextColor)};padding:8px 16px;border-radius:8px;font-weight:700;font-size:12.5px;">${esc(b.btnText)}</span>
+          </div>
+        </div>
+      </div>
+      ${htmlAccordion('/p/home-banner.html', htmlOut, 'copyHbHtmlBtn')}
+    `;
+
+    container.querySelector('#hbBgPick').addEventListener('input', e => { container.querySelector('#hbBg').value = e.target.value.toUpperCase(); });
+    container.querySelector('#hbBtnBgPick').addEventListener('input', e => { container.querySelector('#hbBtnBg').value = e.target.value.toUpperCase(); });
+    container.querySelector('#hbImgFile').addEventListener('change', async e => {
+      const f = e.target.files?.[0];
+      if (!f) return;
+      try { container.querySelector('#hbImg').value = await handleWebpFile(f, ctx, { maxWidth: 1200 }); }
+      catch (err) { ctx.toast(err.message, 'warn'); }
+    });
+    container.querySelector('#saveBannerBtn').addEventListener('click', () => {
+      b.title = container.querySelector('#hbTitle').value.trim();
+      b.desc = container.querySelector('#hbDesc').value.trim();
+      b.btnText = container.querySelector('#hbBtnText').value.trim();
+      b.btnLink = container.querySelector('#hbBtnLink').value.trim();
+      b.boxBg = container.querySelector('#hbBg').value.trim() || '#0A3087';
+      b.btnBg = container.querySelector('#hbBtnBg').value.trim() || '#FF7400';
+      b.imgUrl = container.querySelector('#hbImg').value.trim();
+      ctx.addBackup('Home Banner');
+      ctx.persist();
+      renderBanner(container, ctx);
+      ctx.toast('Home Banner actualizat!', 'success');
+    });
+    container.querySelector('#pushBannerBtn').addEventListener('click', () => ctx.pushStaticPage('home-banner', 'Home Banner', htmlOut));
+    wireCopyBtn(container, 'copyHbHtmlBtn', htmlOut, ctx.toast);
+  }
+
+  // ===================== 12. BRANDING & TEME =====================
+  function renderBranding(container, ctx) {
+    const { state } = ctx;
+    container.innerHTML = `
+      <div class="cms-header-row">
+        <div>
+          <h1>Branding &amp; Teme de Proiect</h1>
+          <p class="muted small">Importă JSON-ul cu culorile de brand din Figma și încarcă siglele/iconițele (WebP sau SVG păstrat vector).</p>
+        </div>
+        <div class="head-actions">
+          <label class="btn-secondary btn-sm file-upload-label">↑ Importă JSON Figma<input id="importBrandJsonInput" type="file" accept=".json,application/json" hidden /></label>
+          <button class="btn-primary btn-sm" id="btnAddBrand" type="button">+ Temă nouă</button>
+        </div>
+      </div>
+      <div class="cms-cards-grid" style="grid-template-columns:repeat(auto-fill,minmax(265px,1fr));">
+        ${state.brands.map(br => {
+          const swatches = (Array.isArray(br.palette) && br.palette.length)
+            ? br.palette
+            : [br.primary, br.secondary, br.accent, br.surface].filter(Boolean);
+          return `
+          <div class="panel-card">
+            <div class="card-head">
+              <h3>${esc(br.name)}</h3>
+              <button class="btn-danger btn-sm" data-del-brand="${br.id}" type="button" aria-label="Șterge tema ${esc(br.name)}">×</button>
+            </div>
+            <div class="palette-row">
+              ${swatches.map(hex => `<span class="swatch-dot" title="${esc(hex)}" style="background:${esc(hex)};"></span>`).join('')}
+            </div>
+            <div class="muted small">Primary <code>${esc(br.primary)}</code> · Accent <code>${esc(br.accent)}</code></div>
+            ${br.logoUrl ? `<img src="${esc(br.logoUrl)}" alt="${esc(br.name)}" style="max-height:48px;object-fit:contain;align-self:flex-start;"/>` : `<span class="muted small">Fără siglă încărcată</span>`}
+            <label class="btn-secondary btn-sm file-upload-label" style="align-self:flex-start;">
+              ↑ Încarcă siglă (WebP/SVG)
+              <input type="file" accept="image/*" data-brand-logo="${br.id}" hidden />
+            </label>
+          </div>`;
+        }).join('')}
+      </div>
+    `;
+
+    container.querySelector('#importBrandJsonInput').addEventListener('change', e => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const raw = JSON.parse(reader.result);
+          const parsed = api.parseFigmaBrandsJson(raw, file.name.replace(/\.json$/i, ''));
+          if (!parsed.length) {
+            ctx.toast('Nu s-au găsit culori valide în JSON. Trimite-mi fișierul să îl mapăm exact.', 'warn');
+            return;
+          }
+          parsed.forEach(item => state.brands.push(item));
+          ctx.persist();
+          if (api.accessToken) api.saveBrandsToDrive(ctx.getConfig(), state.brands).catch(() => {});
+          renderBranding(container, ctx);
+          ctx.toast(`Importate ${parsed.length} ${parsed.length === 1 ? 'temă' : 'teme'} din Figma JSON!`, 'success');
+        } catch (err) { ctx.toast('Fișier JSON invalid.', 'warn'); }
+      };
+      reader.readAsText(file);
+    });
+
+    container.querySelector('#btnAddBrand').addEventListener('click', () => {
+      ctx.openFormModal('Temă nouă de brand', [
+        { name: 'name', label: 'Nume proiect / temă', required: true },
+        { name: 'primary', label: 'Culoare principală (hex)', value: '#0A3087', required: true },
+        { name: 'secondary', label: 'Culoare secundară (hex)', value: '#3A77EA' },
+        { name: 'accent', label: 'Culoare accent (hex)', value: '#FF7400' },
+        { name: 'surface', label: 'Culoare fundal (hex)', value: '#F3F5F9' }
+      ], vals => {
+        state.brands.push({ id: 'br-' + Date.now(), ...vals, logoUrl: '' });
+        ctx.persist();
+        if (api.accessToken) api.saveBrandsToDrive(ctx.getConfig(), state.brands).catch(() => {});
+        renderBranding(container, ctx);
+        ctx.toast('Temă adăugată!', 'success');
+      });
+    });
+
+    container.querySelectorAll('[data-brand-logo]').forEach(inp => {
+      inp.addEventListener('change', async () => {
+        const f = inp.files?.[0];
+        const br = state.brands.find(x => x.id === inp.dataset.brandLogo);
+        if (!f || !br) return;
+        try {
+          br.logoUrl = await handleWebpFile(f, ctx, { maxWidth: 600, quality: 0.9 });
+          ctx.persist();
+          if (api.accessToken) api.saveBrandsToDrive(ctx.getConfig(), state.brands).catch(() => {});
+          renderBranding(container, ctx);
+        } catch (err) { ctx.toast(err.message, 'warn'); }
+      });
+    });
+
+    container.querySelectorAll('[data-del-brand]').forEach(b => b.addEventListener('click', () => {
+      state.brands = state.brands.filter(x => x.id !== b.dataset.delBrand);
+      ctx.persist();
+      renderBranding(container, ctx);
+    }));
+  }
+
+  window.ELSA_EDITORS = {
+    documents: renderDocuments,
+    projects: renderProjects,
+    board: renderBoard,
+    team: renderNationalTeam,
+    'former-board': renderFormerBoard,
+    'local-groups': renderLocalGroups,
+    contact: renderContact,
+    about: renderAbout,
+    legal: renderLegal,
+    error404: render404,
+    banner: renderBanner,
+    branding: renderBranding
+  };
+})();
