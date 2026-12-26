@@ -7,9 +7,17 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=7" />
+  <link rel="stylesheet" href="styles.css?v=9" />
 </head>
 <body class="is-locked">
+  <script>
+    try {
+      var _s = JSON.parse(localStorage.getItem('elsa_cms_session_v1') || 'null');
+      if (_s && _s.email && _s.expiresAt && Date.now() < _s.expiresAt) {
+        document.body.classList.remove('is-locked');
+      }
+    } catch (e) {}
+  </script>
   <!-- ================= AUTH GATE (PRE-LOGIN SCREEN) ================= -->
   <section class="auth-gate" id="authGate" aria-label="Autentificare ELSA România">
     <div class="auth-card">
@@ -449,10 +457,10 @@
   <!-- ================= TOASTS ================= -->
   <div class="toast-container" id="toastContainer" role="status" aria-live="polite"></div>
 
-  <script src="data.js?v=8"></script>
-  <script src="webp.js?v=8"></script>
-  <script src="api.js?v=8"></script>
-  <script src="editors.js?v=8"></script>
-  <script src="app.js?v=8"></script>
+  <script src="data.js?v=9"></script>
+  <script src="webp.js?v=9"></script>
+  <script src="api.js?v=9"></script>
+  <script src="editors.js?v=9"></script>
+  <script src="app.js?v=9"></script>
 </body>
 </html>
