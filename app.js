@@ -511,8 +511,11 @@
     loadLiveSiteUrl(input.value || config.blogUrl);
   }
 
+  let easyArticleDraft = null;
+
   document.querySelectorAll('[data-site-route]').forEach(btn => {
     btn.addEventListener('click', () => {
+      exitBrowserContextualMode();
       document.querySelectorAll('[data-site-route]').forEach(b => b.classList.toggle('is-active', b === btn));
       const base = (config.blogUrl || 'https://elsaromania.blogspot.com').replace(/\/+$/, '');
       loadLiveSiteUrl(base + btn.dataset.siteRoute);
@@ -520,26 +523,28 @@
   });
 
   document.getElementById('previewUrlInput').addEventListener('keydown', e => {
-    if (e.key === 'Enter') loadLiveSiteUrl(e.target.value);
+    if (e.key === 'Enter') {
+      exitBrowserContextualMode();
+      loadLiveSiteUrl(e.target.value);
+    }
   });
 
   document.querySelectorAll('[data-vp]').forEach(btn => {
     btn.addEventListener('click', () => {
       document.querySelectorAll('[data-vp]').forEach(b => b.classList.toggle('is-active', b === btn));
-      const frame = document.getElementById('livePreviewIframe');
-      const pb = document.getElementById('pageBuilderCanvas');
-      frame.classList.toggle('is-tablet', btn.dataset.vp === 'tablet');
-      frame.classList.toggle('is-mobile', btn.dataset.vp === 'mobile');
-      if (pb) {
-        pb.classList.toggle('is-tablet', btn.dataset.vp === 'tablet');
-        pb.classList.toggle('is-mobile', btn.dataset.vp === 'mobile');
-      }
+      ['livePreviewIframe', 'pageBuilderCanvas', 'easyArticleCanvas'].forEach(id => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.classList.toggle('is-tablet', btn.dataset.vp === 'tablet');
+        el.classList.toggle('is-mobile', btn.dataset.vp === 'mobile');
+      });
     });
   });
 
   document.getElementById('previewReloadBtn').addEventListener('click', () => {
-    if (pageBuilderActive) {
-      closePageBuilderPreview();
+    if (pageBuilderActive || easyArticleDraft) {
+      exitBrowserContextualMode();
+      loadLiveSiteUrl(config.blogUrl);
       return;
     }
     const frame = document.getElementById('livePreviewIframe');
@@ -548,13 +553,403 @@
     toast('Site live reîncărcat');
   });
 
-  function closePageBuilderPreview() {
+  function exitBrowserContextualMode() {
     pageBuilderActive = false;
-    document.getElementById('livePreviewIframe').classList.remove('is-hidden');
-    document.getElementById('pageBuilderCanvas').classList.add('is-hidden');
+    easyArticleDraft = null;
+    document.getElementById('browserSidebarDefault')?.classList.remove('is-hidden');
+    document.getElementById('browserSidebarContextual')?.classList.add('is-hidden');
+    document.getElementById('livePreviewIframe')?.classList.remove('is-hidden');
+    document.getElementById('pageBuilderCanvas')?.classList.add('is-hidden');
+    document.getElementById('easyArticleCanvas')?.classList.add('is-hidden');
   }
 
+  // ---------------- EASY MODE: VISUAL ARTICLE EDITOR ON ELSA TEMPLATE ----------------
+  function openEasyArticleMode() {
+    if (!getActiveProfile().canWriteArticles) {
+      return toast('Contul tău actual nu are permisiune de scriere articole.', 'warn');
+    }
+    pageBuilderActive = false;
+    const allowedAreas = getAllowedArticleAreas();
+    const writerAreas = allowedAreas === '*'
+      ? window.ELSA_AREAS
+      : window.ELSA_AREAS.filter(a => Array.isArray(allowedAreas) && allowedAreas.includes(a.code));
+    const defaultArea = getActiveProfile().defaultArea || (writerAreas[0]?.code) || 'AA';
+
+    easyArticleDraft = {
+      id: 'art-' + Date.now(),
+      title: '',
+      author: getActiveUser().name,
+      area: defaultArea,
+      project: '',
+      tags: [],
+      isHero: false,
+      isFeatured: false,
+      status: 'draft',
+      coverUrl: '',
+      bodyHtml: '<p>Începe să scrii articolul direct pe template-ul ELSA România...</p>',
+      scheduledAt: '',
+      updatedAt: nowStamp(),
+      comments: []
+    };
+
+    document.getElementById('browserSidebarDefault').classList.add('is-hidden');
+    document.getElementById('browserSidebarContextual').classList.remove('is-hidden');
+    document.getElementById('livePreviewIframe').classList.add('is-hidden');
+    document.getElementById('pageBuilderCanvas').classList.add('is-hidden');
+    document.getElementById('easyArticleCanvas').classList.remove('is-hidden');
+
+    renderEasyArticleEditor(writerAreas);
+  }
+
+  function renderEasyArticleEditor(writerAreas) {
+    const art = easyArticleDraft;
+    if (!art) return;
+    const side = document.getElementById('browserSidebarContextual');
+    const canvas = document.getElementById('easyArticleCanvas');
+    const canPub = canPublish();
+    document.getElementById('previewUrlInput').value = `Easy Mode · Articol nou (${art.area})`;
+
+    const areasList = writerAreas && writerAreas.length ? writerAreas : window.ELSA_AREAS;
+
+    // 1. LEFT SIDEBAR: Metadata & Checklist (exact ca în Writer Studio)
+    side.innerHTML = `
+      <div class="ctx-side-head">
+        <button class="btn-secondary btn-sm" id="eaExitBtn" type="button">← Site Live</button>
+        <strong>Articol nou</strong>
+      </div>
+
+      <label class="field">
+        <span>Autor</span>
+        <input type="text" id="eaAuthor" value="${esc(art.author)}" />
+      </label>
+
+      <label class="field">
+        <span>Imagine Hero (WebP)</span>
+        <div class="input-with-upload">
+          <input type="url" id="eaCoverUrl" value="${esc(art.coverUrl)}" placeholder="https://..." />
+          <label class="btn-secondary btn-sm file-upload-label">↑ WebP<input type="file" id="eaCoverUpload" accept="image/*" hidden /></label>
+        </div>
+      </label>
+
+      <label class="field">
+        <span>Arie de activitate</span>
+        <select id="eaArea" ${areasList.length === 1 ? 'disabled' : ''}>
+          ${areasList.map(a => `<option value="${a.code}" ${art.area === a.code ? 'selected' : ''}>${a.code} · ${a.name}</option>`).join('')}
+        </select>
+      </label>
+
+      <label class="field">
+        <span>Proiect asociat (Project Card)</span>
+        <select id="eaProject">
+          <option value="">Fără proiect</option>
+          ${state.projects.map(p => `<option value="${esc(p.label)}" ${art.project === p.label ? 'selected' : ''}>${esc(p.label)}</option>`).join('')}
+        </select>
+      </label>
+
+      <div class="toggle-row">
+        <div><strong>Hero pentru această arie</strong><small>Primul articol afișat sus pe pagina ariei</small></div>
+        <input type="checkbox" id="eaIsHero" ${art.isHero ? 'checked' : ''} />
+      </div>
+      <div class="hero-warning is-hidden" id="eaHeroWarn" role="alert"></div>
+
+      <div class="toggle-row">
+        <div><strong>Featured pe Blog Home</strong><small>Apare în caruselul principal din Blog</small></div>
+        <input type="checkbox" id="eaIsFeatured" ${art.isFeatured ? 'checked' : ''} />
+      </div>
+
+      <div class="field tag-input-wrap">
+        <span>Taguri (autocomplete + contor)</span>
+        <div class="tags-selected" id="eaTagsSelected"></div>
+        <input type="text" id="eaTagInput" placeholder="Scrie un tag (ex: GDPR) + Enter" autocomplete="off" />
+        <div class="tag-suggestions is-hidden" id="eaTagSugg"></div>
+      </div>
+
+      <label class="field">
+        <span>Programare publicare (opțional)</span>
+        <input type="datetime-local" id="eaScheduledAt" value="${esc(art.scheduledAt || '')}" style="background:var(--bg-input);border:1px solid var(--border-strong);border-radius:7px;padding:7px 10px;" />
+      </label>
+
+      <div class="checklist-card" id="eaChecklist"></div>
+      <div class="serp-preview" id="eaSerpPreview"></div>
+    `;
+
+    // 2. RIGHT PANE: Action Bar + Live ELSA Blog Article Template
+    canvas.innerHTML = `
+      <div class="ea-topbar">
+        <div class="ea-fmt-group">
+          <button class="rt-btn" data-ea-cmd="bold" type="button" title="Bold"><strong>B</strong></button>
+          <button class="rt-btn" data-ea-cmd="italic" type="button" title="Italic"><em>I</em></button>
+          <button class="rt-btn" data-ea-cmd="h2" type="button" title="Subtitlu H2">H2</button>
+          <button class="rt-btn" data-ea-cmd="h3" type="button" title="Subtitlu H3">H3</button>
+          <button class="rt-btn" data-ea-cmd="ul" type="button" title="Listă">• Listă</button>
+          <button class="rt-btn" data-ea-cmd="quote" type="button" title="Citat">“ Citat</button>
+          <label class="rt-btn file-upload-label" title="Inserează imagine WebP în articol">+ Imagine WebP<input type="file" id="eaInlineImgUpload" accept="image/*" hidden /></label>
+        </div>
+        <div class="ea-actions-group">
+          <button class="btn-secondary btn-sm" id="eaSaveDraftBtn" type="button">Salvează Draft</button>
+          <button class="btn-secondary btn-sm" id="eaSendReviewBtn" type="button">Trimite la Review</button>
+          ${canPub ? '<button class="btn-primary btn-sm" id="eaPublishBtn" type="button">Publish</button>' : ''}
+        </div>
+      </div>
+
+      <div class="ea-paper-scroll">
+        <article class="ea-elsa-template">
+          <div class="ea-badges-row" id="eaLiveBadges"></div>
+
+          <h1 class="ea-editable-title" id="eaTitleLive" contenteditable="true" data-placeholder="Scrie titlul articolului aici...">${esc(art.title)}</h1>
+
+          <div class="ea-meta-line" id="eaMetaLine"></div>
+
+          <div class="ea-cover-slot" id="eaCoverSlot"></div>
+
+          <div class="ea-template-grid">
+            <div class="ea-editable-body" id="eaBodyLive" contenteditable="true">${art.bodyHtml}</div>
+            <aside class="ea-project-slot" id="eaProjectSlot"></aside>
+          </div>
+        </article>
+      </div>
+    `;
+
+    const titleEl = canvas.querySelector('#eaTitleLive');
+    const bodyEl = canvas.querySelector('#eaBodyLive');
+
+    function syncLiveTemplate() {
+      const areaObj = window.ELSA_AREAS.find(a => a.code === art.area);
+      const plainText = (bodyEl.innerText || '').trim();
+      const words = plainText ? plainText.split(/\s+/).length : 0;
+      const mins = Math.max(1, Math.round(words / 200));
+
+      canvas.querySelector('#eaLiveBadges').innerHTML = `
+        <span class="ea-badge area">${esc(areaObj ? areaObj.name : art.area)}</span>
+        ${art.project ? `<span class="ea-badge proj">${esc(art.project)}</span>` : ''}
+        ${art.isHero ? `<span class="ea-badge hero">HERO ${esc(art.area)}</span>` : ''}
+        ${art.isFeatured ? '<span class="ea-badge feat">Featured</span>' : ''}
+      `;
+
+      canvas.querySelector('#eaMetaLine').innerHTML = `By <strong>${esc(art.author || 'ELSA România')}</strong> · ${art.scheduledAt ? `Programat ${esc(art.scheduledAt.replace('T', ' '))}` : 'Astăzi'} · ~${mins} min citire`;
+
+      const coverSlot = canvas.querySelector('#eaCoverSlot');
+      if (art.coverUrl) {
+        coverSlot.innerHTML = `
+          <div class="ea-cover-img-wrap">
+            <img src="${esc(art.coverUrl)}" alt="${esc(art.title || 'Cover')}" />
+            <label class="ea-cover-change-btn file-upload-label">Schimbă imaginea (WebP)<input type="file" id="eaCoverSlotUpload" accept="image/*" hidden /></label>
+          </div>`;
+      } else {
+        coverSlot.innerHTML = `
+          <label class="ea-cover-empty file-upload-label">
+            <span>↑ Încarcă Imagine Hero (conversie automată WebP)</span>
+            <small>Recomandat 16:9 · apare sus pe articol și pe cardul din Blog</small>
+            <input type="file" id="eaCoverSlotUpload" accept="image/*" hidden />
+          </label>`;
+      }
+      coverSlot.querySelector('#eaCoverSlotUpload')?.addEventListener('change', e => handleEasyCoverFile(e.target.files?.[0]));
+
+      // Live Project Card inside article template
+      const pSlot = canvas.querySelector('#eaProjectSlot');
+      const proj = state.projects.find(p => p.label === art.project);
+      if (proj) {
+        pSlot.innerHTML = `
+          <div class="ea-pc-label">Project Card asociat</div>
+          <div class="pc-preview-frame">
+            <img src="${esc(proj.imgUrl)}" alt="${esc(proj.label)}" />
+            <span class="pc-preview-btn" style="background:${esc(proj.btnBg)};color:${esc(proj.btnColor)};">${esc(proj.btnText || 'About project')}</span>
+          </div>
+          <button class="btn-secondary btn-sm btn-full" id="eaRemoveProjBtn" type="button" style="margin-top:8px;">Elimină Project Card</button>
+        `;
+        pSlot.querySelector('#eaRemoveProjBtn')?.addEventListener('click', () => {
+          art.project = '';
+          side.querySelector('#eaProject').value = '';
+          syncLiveTemplate();
+        });
+      } else {
+        pSlot.innerHTML = `
+          <div class="ea-pc-empty">
+            <strong>Project Card</strong>
+            <p>Atașează un card de proiect direct pe articol.</p>
+            <select id="eaInlineProjectPick">
+              <option value="">+ Alege proiect...</option>
+              ${state.projects.map(p => `<option value="${esc(p.label)}">${esc(p.label)}</option>`).join('')}
+            </select>
+          </div>
+        `;
+        pSlot.querySelector('#eaInlineProjectPick')?.addEventListener('change', e => {
+          art.project = e.target.value;
+          side.querySelector('#eaProject').value = art.project;
+          syncLiveTemplate();
+        });
+      }
+
+      // Hero conflict check
+      const existingHero = state.articles.find(a => a.isHero && a.area === art.area && a.id !== art.id);
+      const warn = side.querySelector('#eaHeroWarn');
+      if (art.isHero && existingHero) {
+        warn.textContent = `Atenție: „${existingHero.title}” este Hero pentru ${art.area}. La salvare îl va înlocui automat.`;
+        warn.classList.remove('is-hidden');
+      } else {
+        warn.classList.add('is-hidden');
+      }
+
+      // Quality Checklist + SERP
+      const titleLen = (art.title || '').trim().length;
+      const checks = [
+        { ok: titleLen >= 10 && titleLen <= 85, label: `Titlu optim (${titleLen}/85 car.)` },
+        { ok: !!art.coverUrl, label: 'Imagine Hero setată (WebP)' },
+        { ok: words >= 20, label: `Conținut (${words} cuvinte · ~${mins} min)` },
+        { ok: art.tags.length > 0, label: `Taguri adăugate (${art.tags.length})` }
+      ];
+      const score = checks.filter(c => c.ok).length;
+      side.querySelector('#eaChecklist').innerHTML = `
+        <div class="card-head"><strong>Checklist calitate</strong><span class="badge-soft">${score}/${checks.length}</span></div>
+        ${checks.map(c => `<div class="check-row ${c.ok ? 'is-ok' : ''}"><span>${c.ok ? '✓' : '!'}</span><span>${c.label}</span></div>`).join('')}
+      `;
+      const slug = (art.title || 'articol-nou').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+      side.querySelector('#eaSerpPreview').innerHTML = `
+        <div class="serp-url">elsaromania.blogspot.com › ${esc(slug || 'articol')}</div>
+        <div class="serp-title">${esc(art.title || 'Titlul articolului tău')} — ELSA România</div>
+        <div class="serp-desc">${esc(plainText.slice(0, 120) || 'Descrierea articolului din rezultatele Google...')}</div>
+      `;
+    }
+
+    async function handleEasyCoverFile(file) {
+      if (!file) return;
+      try {
+        toast('Se convertește imaginea Hero în WebP...');
+        const up = await api.uploadWebpImage(file, config, { maxWidth: 1600, quality: 0.84 });
+        art.coverUrl = up.url;
+        side.querySelector('#eaCoverUrl').value = up.url;
+        state.media.unshift({ id: up.id, name: up.name, folder: 'Articole', size: up.size, url: up.url });
+        persist();
+        syncLiveTemplate();
+        toast(`Cover WebP încărcat (${up.summary})`, 'success');
+      } catch (err) { toast(err.message, 'warn'); }
+    }
+
+    // Tags autocomplete in sidebar
+    const tagSelWrap = side.querySelector('#eaTagsSelected');
+    const tagInput = side.querySelector('#eaTagInput');
+    const tagSugg = side.querySelector('#eaTagSugg');
+    function renderEasyTags() {
+      tagSelWrap.innerHTML = art.tags.map((t, i) => `<span class="tag-chip">#${esc(t)} <button type="button" data-ea-rm-tag="${i}" aria-label="Elimină ${esc(t)}">×</button></span>`).join('');
+      tagSelWrap.querySelectorAll('[data-ea-rm-tag]').forEach(b => b.addEventListener('click', () => {
+        art.tags.splice(Number(b.dataset.eaRmTag), 1);
+        renderEasyTags();
+        syncLiveTemplate();
+      }));
+    }
+    function addEasyTag(raw) {
+      const clean = raw.replace(/^#/, '').trim();
+      if (clean && !art.tags.some(t => t.toLowerCase() === clean.toLowerCase())) {
+        art.tags.push(clean);
+        renderEasyTags();
+        syncLiveTemplate();
+      }
+      tagInput.value = '';
+      tagSugg.classList.add('is-hidden');
+    }
+    function showEasyTagSugg() {
+      const q = tagInput.value.trim().toLowerCase();
+      const matches = Object.entries(getTagUsageMap())
+        .filter(([t]) => (!q || t.toLowerCase().includes(q)) && !art.tags.some(x => x.toLowerCase() === t.toLowerCase()))
+        .sort((a, b) => b[1] - a[1]).slice(0, 6);
+      if (!matches.length) { tagSugg.classList.add('is-hidden'); return; }
+      tagSugg.innerHTML = matches.map(([t, c]) => `<button class="tag-sugg-item" data-ea-pick="${esc(t)}" type="button"><span>#${esc(t)}</span><span class="tag-count">${c}</span></button>`).join('');
+      tagSugg.classList.remove('is-hidden');
+      tagSugg.querySelectorAll('[data-ea-pick]').forEach(b => b.addEventListener('mousedown', e => { e.preventDefault(); addEasyTag(b.dataset.eaPick); }));
+    }
+    tagInput.addEventListener('focus', showEasyTagSugg);
+    tagInput.addEventListener('input', showEasyTagSugg);
+    tagInput.addEventListener('blur', () => setTimeout(() => tagSugg.classList.add('is-hidden'), 150));
+    tagInput.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); addEasyTag(tagInput.value); } });
+    renderEasyTags();
+
+    // Wire sidebar inputs
+    side.querySelector('#eaExitBtn').addEventListener('click', () => { exitBrowserContextualMode(); loadLiveSiteUrl(config.blogUrl); });
+    side.querySelector('#eaAuthor').addEventListener('input', e => { art.author = e.target.value; syncLiveTemplate(); });
+    side.querySelector('#eaCoverUrl').addEventListener('input', e => { art.coverUrl = e.target.value.trim(); syncLiveTemplate(); });
+    side.querySelector('#eaCoverUpload').addEventListener('change', e => handleEasyCoverFile(e.target.files?.[0]));
+    side.querySelector('#eaArea').addEventListener('change', e => { art.area = e.target.value; document.getElementById('previewUrlInput').value = `Easy Mode · Articol nou (${art.area})`; syncLiveTemplate(); });
+    side.querySelector('#eaProject').addEventListener('change', e => { art.project = e.target.value; syncLiveTemplate(); });
+    side.querySelector('#eaIsHero').addEventListener('change', e => { art.isHero = e.target.checked; syncLiveTemplate(); });
+    side.querySelector('#eaIsFeatured').addEventListener('change', e => { art.isFeatured = e.target.checked; syncLiveTemplate(); });
+    side.querySelector('#eaScheduledAt').addEventListener('change', e => { art.scheduledAt = e.target.value; syncLiveTemplate(); });
+
+    // Wire inline editing & formatting
+    titleEl.addEventListener('input', () => { art.title = titleEl.innerText.trim(); syncLiveTemplate(); });
+    bodyEl.addEventListener('input', () => { art.bodyHtml = bodyEl.innerHTML; syncLiveTemplate(); });
+
+    canvas.querySelectorAll('[data-ea-cmd]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        bodyEl.focus();
+        const cmd = btn.dataset.eaCmd;
+        if (cmd === 'bold') document.execCommand('bold');
+        if (cmd === 'italic') document.execCommand('italic');
+        if (cmd === 'h2') document.execCommand('formatBlock', false, 'H2');
+        if (cmd === 'h3') document.execCommand('formatBlock', false, 'H3');
+        if (cmd === 'ul') document.execCommand('insertUnorderedList');
+        if (cmd === 'quote') document.execCommand('formatBlock', false, 'BLOCKQUOTE');
+        art.bodyHtml = bodyEl.innerHTML;
+        syncLiveTemplate();
+      });
+    });
+
+    canvas.querySelector('#eaInlineImgUpload').addEventListener('change', async e => {
+      const f = e.target.files?.[0];
+      if (!f) return;
+      try {
+        toast('Se convertește imaginea în WebP...');
+        const up = await api.uploadWebpImage(f, config, { maxWidth: 1400, quality: 0.84 });
+        state.media.unshift({ id: up.id, name: up.name, folder: 'Articole', size: up.size, url: up.url });
+        persist();
+        bodyEl.focus();
+        document.execCommand('insertHTML', false, `<div class="separator" style="clear:both;text-align:center;margin:16px 0;"><img src="${esc(up.url)}" alt="${esc(up.name)}" style="max-width:100%;border-radius:10px;" /></div><p></p>`);
+        art.bodyHtml = bodyEl.innerHTML;
+        syncLiveTemplate();
+        toast(`Imagine inserată (${up.summary})`, 'success');
+      } catch (err) { toast(err.message, 'warn'); }
+    });
+
+    async function saveEasyArticle(targetStatus) {
+      art.title = titleEl.innerText.trim();
+      art.body = (bodyEl.innerText || '').trim();
+      art.bodyHtml = bodyEl.innerHTML;
+      if (!art.title) return toast('Scrie un titlu pentru articol înainte de salvare.', 'warn');
+      if (targetStatus === 'live' && !canPublish()) return toast('Contul tău poate salva Draft sau trimite la Review.', 'warn');
+
+      if (art.isHero) {
+        state.articles.forEach(other => {
+          if (other.id !== art.id && other.area === art.area && other.isHero) other.isHero = false;
+        });
+      }
+      art.status = targetStatus;
+      art.updatedAt = nowStamp();
+      const idx = state.articles.findIndex(x => x.id === art.id);
+      if (idx >= 0) state.articles[idx] = JSON.parse(JSON.stringify(art));
+      else state.articles.unshift(JSON.parse(JSON.stringify(art)));
+      addBackup(`Articol: ${art.title}`);
+      persist();
+
+      if (api.accessToken && config.blogId) {
+        try {
+          const res = await api.pushArticleToBlogger(art, config);
+          if (res.data?.id) { art.remoteId = String(res.data.id); persist(); }
+          toast(targetStatus === 'live' ? 'Articol publicat live pe Blogger!' : 'Articol salvat ca Draft în Blogger!', 'success');
+        } catch (err) { toast(err.message, 'warn'); }
+      } else {
+        toast(targetStatus === 'review' ? 'Articol trimis la Review!' : targetStatus === 'live' ? 'Articol publicat!' : 'Draft salvat!', 'success');
+      }
+    }
+
+    canvas.querySelector('#eaSaveDraftBtn').addEventListener('click', () => saveEasyArticle('draft'));
+    canvas.querySelector('#eaSendReviewBtn').addEventListener('click', () => saveEasyArticle('review'));
+    canvas.querySelector('#eaPublishBtn')?.addEventListener('click', () => saveEasyArticle('live'));
+
+    syncLiveTemplate();
+  }
+
+  // ---------------- PAGE BUILDER (CONTROLS IN LEFT SIDEBAR + PURE PREVIEW ON RIGHT) ----------------
   function openPageBuilderPreview() {
+    easyArticleDraft = null;
     pageBuilderActive = true;
     const allowedAreas = getAllowedArticleAreas();
     const defaultArea = (Array.isArray(allowedAreas) && allowedAreas[0]) || getActiveProfile().defaultArea || 'AA';
@@ -571,9 +966,11 @@
         ]
       };
     }
+    document.getElementById('browserSidebarDefault').classList.add('is-hidden');
+    document.getElementById('browserSidebarContextual').classList.remove('is-hidden');
     document.getElementById('livePreviewIframe').classList.add('is-hidden');
-    const canvas = document.getElementById('pageBuilderCanvas');
-    canvas.classList.remove('is-hidden');
+    document.getElementById('easyArticleCanvas').classList.add('is-hidden');
+    document.getElementById('pageBuilderCanvas').classList.remove('is-hidden');
     renderPageBuilderPreview();
   }
 
@@ -607,41 +1004,71 @@
   }
 
   function renderPageBuilderPreview() {
+    const side = document.getElementById('browserSidebarContextual');
     const canvas = document.getElementById('pageBuilderCanvas');
     const d = pageBuilderDraft;
     const brand = state.brands.find(b => b.id === d.brandId) || { primary: '#0A3087', accent: '#FF7400', surface: '#F3F5F9', name: 'ELSA România' };
     const slugPreview = '/p/' + (d.title || 'pagina-noua').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + '.html';
     document.getElementById('previewUrlInput').value = `Preview Builder · ${slugPreview}`;
 
-    canvas.innerHTML = `
-      <div class="pb-toolbar">
-        <div class="pb-toolbar-left">
-          <button class="btn-secondary btn-sm" id="pbExitBtn" type="button">← Site Live</button>
-          <input id="pbTitleInput" type="text" value="${esc(d.title)}" placeholder="Titlu pagină..." aria-label="Titlu pagină" />
-          <select id="pbAreaSel" aria-label="Arie">
-            ${window.ELSA_AREAS.map(a => `<option value="${a.code}" ${d.area === a.code ? 'selected' : ''}>${a.code} · ${a.name}</option>`).join('')}
-          </select>
-          <select id="pbBrandSel" aria-label="Temă brand">
-            ${state.brands.map(b => `<option value="${b.id}" ${d.brandId === b.id ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}
-          </select>
-        </div>
-        <div class="pb-toolbar-right">
-          <button class="btn-secondary btn-sm" data-pb-add="text" type="button">+ Text</button>
-          <button class="btn-secondary btn-sm" data-pb-add="cards" type="button">+ 3 Carduri</button>
-          <button class="btn-secondary btn-sm" data-pb-add="quote" type="button">+ Citat</button>
-          <button class="btn-primary btn-sm" id="pbPublishBtn" type="button">Publish</button>
-        </div>
+    // ALL controls live cleanly in the LEFT sidebar
+    side.innerHTML = `
+      <div class="ctx-side-head">
+        <button class="btn-secondary btn-sm" id="pbExitBtn" type="button">← Site Live</button>
+        <strong>Pagină nouă</strong>
       </div>
 
-      <div class="pb-sheet">
+      <label class="field">
+        <span>Titlu pagină</span>
+        <input id="pbTitleInput" type="text" value="${esc(d.title)}" placeholder="Ex: ELSA Law School 2027" />
+      </label>
+
+      <label class="field">
+        <span>Arie de activitate</span>
+        <select id="pbAreaSel">
+          ${window.ELSA_AREAS.map(a => `<option value="${a.code}" ${d.area === a.code ? 'selected' : ''}>${a.code} · ${a.name}</option>`).join('')}
+        </select>
+      </label>
+
+      <label class="field">
+        <span>Temă de brand</span>
+        <select id="pbBrandSel">
+          ${state.brands.map(b => `<option value="${b.id}" ${d.brandId === b.id ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}
+        </select>
+      </label>
+
+      <div class="group-label" style="margin-top:4px;">Adaugă blocuri</div>
+      <div class="pb-add-grid">
+        <button class="btn-secondary btn-sm" data-pb-add="hero" type="button">+ Hero</button>
+        <button class="btn-secondary btn-sm" data-pb-add="text" type="button">+ Text</button>
+        <button class="btn-secondary btn-sm" data-pb-add="cards" type="button">+ 3 Carduri</button>
+        <button class="btn-secondary btn-sm" data-pb-add="quote" type="button">+ Citat</button>
+      </div>
+
+      <div class="group-label" style="margin-top:4px;">Ordine blocuri (${d.blocks.length})</div>
+      <div class="pb-layers-list">
         ${d.blocks.map((blk, i) => `
-          <div class="pb-block-wrap">
-            <div class="pb-block-controls">
-              <span class="badge-soft">${esc(blk.type.toUpperCase())}</span>
+          <div class="pb-layer-row">
+            <span>${i + 1}. <strong>${esc(blk.type.toUpperCase())}</strong></span>
+            <div class="panel-actions" style="gap:4px;">
               <button class="btn-secondary btn-sm" data-pb-move="${i}:-1" type="button" ${i === 0 ? 'disabled' : ''}>↑</button>
               <button class="btn-secondary btn-sm" data-pb-move="${i}:1" type="button" ${i === d.blocks.length - 1 ? 'disabled' : ''}>↓</button>
               <button class="btn-danger btn-sm" data-pb-del="${i}" type="button">×</button>
             </div>
+          </div>
+        `).join('')}
+      </div>
+
+      <div class="pb-side-actions">
+        ${canPublish() ? '<button class="btn-primary btn-full" id="pbPublishBtn" type="button">Publish</button>' : '<button class="btn-secondary btn-full" id="pbPublishBtn" type="button">Salvează Draft</button>'}
+      </div>
+    `;
+
+    // Pure live preview sheet on the RIGHT (zero clutter)
+    canvas.innerHTML = `
+      <div class="pb-sheet">
+        ${d.blocks.map((blk, i) => `
+          <div class="pb-block-wrap">
             ${blk.type === 'hero' ? `
               <div class="pb-live-hero" style="background:${esc(brand.primary)};">
                 <h1 contenteditable="true" data-pb-field="${i}:heading">${esc(blk.heading)}</h1>
@@ -668,36 +1095,22 @@
       </div>
     `;
 
-    canvas.querySelector('#pbExitBtn').addEventListener('click', () => {
-      closePageBuilderPreview();
-      loadLiveSiteUrl(config.blogUrl);
-    });
-    canvas.querySelector('#pbTitleInput').addEventListener('input', e => { d.title = e.target.value; });
-    canvas.querySelector('#pbAreaSel').addEventListener('change', e => { d.area = e.target.value; });
-    canvas.querySelector('#pbBrandSel').addEventListener('change', e => { d.brandId = e.target.value; renderPageBuilderPreview(); });
+    side.querySelector('#pbExitBtn').addEventListener('click', () => { exitBrowserContextualMode(); loadLiveSiteUrl(config.blogUrl); });
+    side.querySelector('#pbTitleInput').addEventListener('input', e => { d.title = e.target.value; });
+    side.querySelector('#pbAreaSel').addEventListener('change', e => { d.area = e.target.value; });
+    side.querySelector('#pbBrandSel').addEventListener('change', e => { d.brandId = e.target.value; renderPageBuilderPreview(); });
 
-    canvas.querySelectorAll('[data-pb-field]').forEach(el => {
-      el.addEventListener('blur', () => {
-        const [bi, field] = el.dataset.pbField.split(':');
-        if (d.blocks[Number(bi)]) d.blocks[Number(bi)][field] = el.textContent.trim();
-      });
-    });
-    canvas.querySelectorAll('[data-pb-card]').forEach(el => {
-      el.addEventListener('blur', () => {
-        const [bi, ci] = el.dataset.pbCard.split(':').map(Number);
-        if (d.blocks[bi]?.items) d.blocks[bi].items[ci] = el.textContent.trim();
-      });
-    });
-    canvas.querySelectorAll('[data-pb-add]').forEach(btn => {
+    side.querySelectorAll('[data-pb-add]').forEach(btn => {
       btn.addEventListener('click', () => {
         const t = btn.dataset.pbAdd;
-        if (t === 'cards') d.blocks.push({ id: 'blk-' + Date.now(), type: 'cards', heading: 'Secțiune Carduri', items: ['Card 1', 'Card 2', 'Card 3'] });
+        if (t === 'hero') d.blocks.unshift({ id: 'blk-' + Date.now(), type: 'hero', heading: 'Titlu Campanie', sub: 'Subtitlu scurt...', ctaText: 'Află mai multe', ctaUrl: '/p/contact.html' });
+        else if (t === 'cards') d.blocks.push({ id: 'blk-' + Date.now(), type: 'cards', heading: 'Secțiune Carduri', items: ['Card 1', 'Card 2', 'Card 3'] });
         else if (t === 'quote') d.blocks.push({ id: 'blk-' + Date.now(), type: 'quote', body: 'Un citat relevant sau o informație evidențiată.' });
         else d.blocks.push({ id: 'blk-' + Date.now(), type: 'text', heading: 'Secțiune nouă', body: 'Scrie aici conținutul secțiunii...' });
         renderPageBuilderPreview();
       });
     });
-    canvas.querySelectorAll('[data-pb-move]').forEach(btn => {
+    side.querySelectorAll('[data-pb-move]').forEach(btn => {
       btn.addEventListener('click', () => {
         const [i, dir] = btn.dataset.pbMove.split(':').map(Number);
         const tgt = i + dir;
@@ -706,13 +1119,13 @@
         renderPageBuilderPreview();
       });
     });
-    canvas.querySelectorAll('[data-pb-del]').forEach(btn => {
+    side.querySelectorAll('[data-pb-del]').forEach(btn => {
       btn.addEventListener('click', () => {
         d.blocks.splice(Number(btn.dataset.pbDel), 1);
         renderPageBuilderPreview();
       });
     });
-    canvas.querySelector('#pbPublishBtn').addEventListener('click', async () => {
+    side.querySelector('#pbPublishBtn').addEventListener('click', async () => {
       const slug = slugPreview.replace('/p/', '').replace('.html', '');
       const html = compilePageBuilderHtml(d);
       state.pages.unshift({
@@ -728,13 +1141,22 @@
       persist();
       await pushStaticPage(slug, d.title || 'Pagină nouă', html);
     });
+
+    canvas.querySelectorAll('[data-pb-field]').forEach(el => {
+      el.addEventListener('blur', () => {
+        const [bi, field] = el.dataset.pbField.split(':');
+        if (d.blocks[Number(bi)]) d.blocks[Number(bi)][field] = el.textContent.trim();
+      });
+    });
+    canvas.querySelectorAll('[data-pb-card]').forEach(el => {
+      el.addEventListener('blur', () => {
+        const [bi, ci] = el.dataset.pbCard.split(':').map(Number);
+        if (d.blocks[bi]?.items) d.blocks[bi].items[ci] = el.textContent.trim();
+      });
+    });
   }
 
-  document.getElementById('scNewArticle').addEventListener('click', () => {
-    editingArticleId = 'NEW';
-    prefillScheduleDate = '';
-    switchTab('write');
-  });
+  document.getElementById('scNewArticle').addEventListener('click', openEasyArticleMode);
   document.getElementById('scNewPage').addEventListener('click', openPageBuilderPreview);
   document.getElementById('scOpenReview').addEventListener('click', () => switchTab('review'));
   document.getElementById('scConnectGoogle').addEventListener('click', () => openAdminModal('api'));
