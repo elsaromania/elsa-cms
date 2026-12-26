@@ -50,7 +50,7 @@ window.ELSA_EMAIL_PROFILES = {
     role: 'Editor',
     initials: 'PR',
     tabs: ['browser', 'cms', 'files', 'write', 'review'],
-    collections: ['dashboard', 'articles', 'pages', 'board', 'team', 'former-board', 'local-groups', 'projects', 'documents', 'banner', 'about', 'contact', 'legal', 'error404'],
+    collections: ['dashboard', 'articles', 'pages', 'board', 'team', 'former-board', 'local-groups', 'projects', 'partners', 'documents', 'banner', 'about', 'contact', 'legal', 'error404'],
     docAreas: ['PR'],
     canWriteArticles: true,
     canPublish: true,
@@ -134,10 +134,10 @@ window.ELSA_EMAIL_PROFILES = {
     role: 'Editor',
     initials: 'FR',
     tabs: ['browser', 'cms', 'files'],
-    collections: ['dashboard', 'documents'],
+    collections: ['dashboard', 'documents', 'partners'],
     docAreas: ['FR'],
     canWriteArticles: false,
-    canPublish: false,
+    canPublish: true,
     canAccessReview: false,
     canApproveReview: false,
     canEditInReview: false,
@@ -173,6 +173,25 @@ window.ELSA_EMAIL_PROFILES = {
   }
 };
 
+window.ELSA_PERMISSION_CATALOG = [
+  { key: 'articles', label: 'Articole Blog & Articol nou', desc: 'Poate scrie și edita articole' },
+  { key: 'review', label: 'Review Queue (comentarii)', desc: 'Acces la coada de review' },
+  { key: 'approveReview', label: 'Aprobare & Publicare Review', desc: 'Poate aproba articole spre publicare' },
+  { key: 'documents', label: 'National Documents', desc: 'Adaugă/editează documente naționale' },
+  { key: 'projects', label: 'Project Cards', desc: 'Carduri de proiecte și taguri' },
+  { key: 'partners', label: 'Sigle Parteneri', desc: 'Adaugă/editează partenerii site-ului' },
+  { key: 'board', label: 'National Board (BN)', desc: 'Membrii Biroului Național' },
+  { key: 'team', label: 'National Team', desc: 'Directori și asistenți' },
+  { key: 'former-board', label: 'Former Board History', desc: 'Istoricul mandatelor BN' },
+  { key: 'local-groups', label: 'Local Groups', desc: 'Filiale și harta grupurilor' },
+  { key: 'banner', label: 'Home Banner', desc: 'Bannerul principal' },
+  { key: 'about', label: 'About Us', desc: 'Pagina Despre noi' },
+  { key: 'contact', label: 'Contact & FAQ', desc: 'Formular, rutare și FAQ' },
+  { key: 'legal', label: 'Legal & Confidențialitate', desc: 'GDPR și politici' },
+  { key: 'error404', label: 'Pagina 404', desc: 'Configurare eroare 404' },
+  { key: 'branding', label: 'Branding & Proiecte', desc: 'Palete culori și sigle' }
+];
+
 window.ELSA_SEED_DATA = {
   articles: [
     {
@@ -194,7 +213,7 @@ window.ELSA_SEED_DATA = {
       id: 'art-2',
       title: 'Ghid complet pentru înscrierea la Helga Pedersen Moot Court',
       author: 'Mihai Ionescu',
-      area: 'MCC',
+      area: 'C',
       project: 'Helga Pedersen Moot Court',
       tags: ['MootCourt', 'CEDO', 'StudentiDrept'],
       isHero: true,
@@ -412,6 +431,11 @@ window.ELSA_SEED_DATA = {
       { title: 'Despre ELSA România', url: '/p/about-us.html', desc: 'Află valorile noastre, misiunea și structura Biroului Național.' }
     ]
   },
+
+  partners: [
+    { id: 'pt-1', name: 'Partener Instituțional', category: 'Instituțional', url: 'https://elsaromania.blogspot.com/p/parteneri.html', logoUrl: 'https://placehold.co/220x80/FFFFFF/0A3087?text=Partener+1', active: true },
+    { id: 'pt-2', name: 'Casa de Avocatură Parteneră', category: 'Gold', url: 'https://elsaromania.blogspot.com/p/parteneri.html', logoUrl: 'https://placehold.co/220x80/FFFFFF/1B69EE?text=Partener+2', active: true }
+  ],
 
   brands: [
     { id: 'br-elsa', name: 'ELSA România (Default)', primary: '#0A3087', secondary: '#3A77EA', accent: '#FF7400', surface: '#F3F5F9', logoUrl: '' },
