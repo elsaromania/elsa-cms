@@ -134,15 +134,35 @@
     });
     const lines = [];
     Object.keys(byDept).forEach(dept => {
-      lines.push(`<p>Arie: ${escapeHtml(dept)}</p>`);
+      lines.push(`      <p>Arie: ${escapeHtml(dept)}</p>`);
       Object.keys(byDept[dept]).forEach(flt => {
-        lines.push(`<p>Filtru: ${escapeHtml(flt)}</p>`);
+        lines.push(`      <p>Filtru: ${escapeHtml(flt)}</p>`);
         byDept[dept][flt].forEach(item => {
-          lines.push(`<p><a href="${escapeAttr(item.url)}">${escapeHtml(item.title)}</a></p>`);
+          lines.push(`      <p><a href="${escapeAttr(item.url)}">${escapeHtml(item.title)}</a></p>`);
         });
       });
     });
-    return `<div class="nd-compose-source" id="ndComposeSource">\n${lines.join('\n')}\n</div>`;
+    return `<div class="nd-page">
+  <header class="nd-hero">
+    <h1>National Documents</h1>
+  </header>
+  <div class="nd-container">
+    <div class="nd-toolbar">
+      <div class="nd-search-box">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#666666" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.35-4.35"></path></svg>
+        <input class="nd-search-input" id="ndSearchInput" placeholder="Search document" type="text" />
+      </div>
+      <div class="nd-filters-bar" id="ndFiltersBar"></div>
+    </div>
+    <div class="nd-main-grid">
+      <div class="nd-tabs-col" id="ndTabsCol"></div>
+      <div class="nd-content-col" id="ndContentCol"></div>
+    </div>
+    <div class="nd-compose-source" id="ndComposeSource">
+${lines.join('\n')}
+    </div>
+  </div>
+</div>`;
   }
 
   function compileProjectCardsHtml(projects) {
@@ -198,15 +218,35 @@ ${cards}
   }
 
   function compileFormerBoardsHtml(boards) {
-    return `<div class="fb-raw-data">\n` + boards.map(b => {
+    const rawItems = boards.map(b => {
       const items = (b.members || []).map(m => {
         const namePart = m.linkedin
           ? `<a href="${escapeAttr(m.linkedin)}" target="_blank" rel="noopener">${escapeHtml(m.name)}</a>`
           : escapeHtml(m.name);
-        return `    <li>${escapeHtml(m.role)} - ${namePart}</li>`;
+        return `      <li>${escapeHtml(m.role)} - ${namePart}</li>`;
       }).join('\n');
-      return `  <h2>${escapeHtml(b.year)}</h2>\n  <ul>\n${items}\n  </ul>`;
-    }).join('\n') + `\n</div>`;
+      return `    <h2>${escapeHtml(b.year)}</h2>\n    <ul>\n${items}\n    </ul>`;
+    }).join('\n');
+
+    return `<div class="fb-page">
+  <header class="fb-hero">
+    <h1>Former Board Members</h1>
+  </header>
+  <div class="fb-container">
+    <p class="fb-intro">Istoricul Birourilor Naționale ELSA România de-a lungul mandatelor.</p>
+    <div class="fb-cta-wrap"><a class="fb-cta-btn" href="/p/elsa-romania.html">Current National Board</a></div>
+    <div class="fb-layout">
+      <div class="fb-years-col">
+        <div class="fb-years-list" id="fbYearsList"></div>
+        <div class="fb-scroll-track" id="fbScrollTrack"><div class="fb-scroll-thumb" id="fbScrollThumb"></div></div>
+      </div>
+      <div class="fb-board-col" id="fbPanelsContainer"></div>
+    </div>
+    <div class="fb-raw-data">
+${rawItems}
+    </div>
+  </div>
+</div>`;
   }
 
   function compileContactHtml(c) {
