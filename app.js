@@ -1051,16 +1051,15 @@
       </label>
 
       <label class="field">
-        <span>Afișare în Header (opțional)</span>
+        <span>Submeniu în Header (opțional)</span>
         <select id="pbHeaderPlaceSel">
           <option value="" ${headerPlacement === '' ? 'selected' : ''}>Nu adăuga în Header</option>
-          <option value="top" ${headerPlacement === 'top' ? 'selected' : ''}>Link principal în meniu</option>
-          ${navParents.map((nl, idx) => `<option value="sub:${idx}" ${headerPlacement === `sub:${idx}` ? 'selected' : ''}>Sublink sub „${esc(nl.label)}”</option>`).join('')}
+          ${navParents.map((nl, idx) => `<option value="sub:${idx}" ${headerPlacement === `sub:${idx}` ? 'selected' : ''}>Sub „${esc(nl.label)}”</option>`).join('')}
         </select>
       </label>
 
       <label class="field ${headerPlacement ? '' : 'is-hidden'}" id="pbHeaderLabelField">
-        <span>Text afișat în meniu</span>
+        <span>Text afișat în submeniu</span>
         <input id="pbHeaderLabelInput" type="text" value="${esc(navLabelVal)}" placeholder="Ex: Campania 2027" />
       </label>
 
@@ -1172,23 +1171,16 @@
       });
 
       let addedToHeader = false;
-      if (d.headerPlacement) {
+      if (d.headerPlacement && d.headerPlacement.startsWith('sub:')) {
         if (!state.headerFooter) state.headerFooter = JSON.parse(JSON.stringify(window.ELSA_SEED_DATA.headerFooter));
         const label = (d.headerLabel || d.title || 'Pagină nouă').trim();
-        if (d.headerPlacement === 'top') {
-          if (!state.headerFooter.navLinks.some(x => x.url === slugPreview)) {
-            state.headerFooter.navLinks.push({ label, url: slugPreview, sublinks: [] });
+        const pIdx = Number(d.headerPlacement.split(':')[1]);
+        const parent = state.headerFooter.navLinks[pIdx];
+        if (parent) {
+          if (!Array.isArray(parent.sublinks)) parent.sublinks = [];
+          if (!parent.sublinks.some(x => x.url === slugPreview)) {
+            parent.sublinks.push({ label, url: slugPreview });
             addedToHeader = true;
-          }
-        } else if (d.headerPlacement.startsWith('sub:')) {
-          const pIdx = Number(d.headerPlacement.split(':')[1]);
-          const parent = state.headerFooter.navLinks[pIdx];
-          if (parent) {
-            if (!Array.isArray(parent.sublinks)) parent.sublinks = [];
-            if (!parent.sublinks.some(x => x.url === slugPreview)) {
-              parent.sublinks.push({ label, url: slugPreview });
-              addedToHeader = true;
-            }
           }
         }
       }
@@ -1200,7 +1192,7 @@
         if (api.accessToken && config.blogId && api.compileHeaderFooterHtml) {
           pushStaticPage('site-chrome', 'Site Header & Footer Config', api.compileHeaderFooterHtml(state.headerFooter)).catch(() => {});
         }
-        toast(`Pagina a fost adăugată și în Header (${d.headerPlacement === 'top' ? 'link principal' : 'sublink'})!`, 'success');
+        toast('Pagina a fost adăugată în submeniul selectat din Header!', 'success');
       }
     });
 
