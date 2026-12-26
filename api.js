@@ -390,6 +390,19 @@ ${formatRichTextBlock(fullText)}
 </div>`;
   }
 
+  function compilePartnersHtml(partners) {
+    const activeList = (partners || []).filter(p => p.active !== false);
+    const items = activeList.map(p => {
+      const href = p.url || '/p/parteneri.html';
+      return `  <a class="partner-item" href="${escapeAttr(href)}" target="_blank" rel="noopener" data-category="${escapeAttr(p.category || 'Partener')}">
+    <img src="${escapeAttr(p.logoUrl || '')}" alt="${escapeAttr(p.name)}" loading="lazy" />
+  </a>`;
+    }).join('\n');
+    return `<div class="partners-cms-source" data-updated="${new Date().toISOString().slice(0, 10)}">
+${items}
+</div>`;
+  }
+
   function compile404Html(e) {
     const linksHtml = (e.links || []).map(l => `  <p><a href="${escapeAttr(l.url)}">${escapeHtml(l.title)}</a></p>\n  <p>${escapeHtml(l.desc)}</p>`).join('\n');
     return `<div class="err-editor-config">
@@ -945,8 +958,21 @@ ${linksHtml}
       readJsonFromDrive('folders.json', rootId),
       readJsonFromDrive('brands.json', rootId)
     ]);
-    if (Array.isArray(remoteUsers) && remoteUsers.length) state.users = remoteUsers;
-    else await writeJsonToDrive('users-roles.json', rootId, state.users);
+    if (Array.isArray(remoteUsers) && remoteUsers.length) {
+      const officialSeed = JSON.parse(JSON.stringify(window.ELSA_SEED_DATA.users));
+      const officialEmails = new Set(officialSeed.map(u => u.email.toLowerCase()));
+      const invited = remoteUsers.filter(u => {
+        const em = (u.email || '').toLowerCase().trim();
+        return em && em !== 'admin@ro.elsa.org' && !officialEmails.has(em);
+      });
+      state.users = officialSeed.concat(invited);
+      // Curățăm imediat Drive-ul dacă conținea date vechi (ex: admin@ro.elsa.org)
+      if (remoteUsers.some(u => (u.email || '').toLowerCase() === 'admin@ro.elsa.org') || remoteUsers.length < officialSeed.length) {
+        writeJsonToDrive('users-roles.json', rootId, state.users).catch(() => {});
+      }
+    } else {
+      await writeJsonToDrive('users-roles.json', rootId, state.users);
+    }
 
     if (Array.isArray(remoteFolders) && remoteFolders.length) state.folders = remoteFolders;
     else await writeJsonToDrive('folders.json', rootId, state.folders);
@@ -1015,6 +1041,7 @@ ${linksHtml}
     compileContactHtml,
     compileAboutHtml,
     compileLegalPageHtml,
+    compilePartnersHtml,
     compile404Html,
     connectGoogleOAuth,
     fetchGoogleUserInfo,
