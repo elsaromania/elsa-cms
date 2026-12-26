@@ -1017,47 +1017,122 @@
       reader.readAsText(file);
     });
 
-    container.querySelector('#btnAddBrand').addEventListener('click', () => {
-      ctx.openFormModal('Proiect nou de brand', [
-        { name: 'name', label: 'Nume proiect / brand', required: true },
-        { name: 'primary', label: 'Culoare principală (hex)', value: '#0A3087', required: true },
-        { name: 'secondary', label: 'Culoare secundară (hex)', value: '#3A77EA' },
-        { name: 'accent', label: 'Culoare accent (hex)', value: '#FF7400' },
-        { name: 'surface', label: 'Culoare fundal (hex)', value: '#F3F5F9' }
-      ], vals => {
-        state.brands.push({ id: 'br-' + Date.now(), ...vals, palette: [vals.primary, vals.secondary, vals.accent, vals.surface].filter(Boolean), logoUrl: '' });
+    function openBrandModal(existing = null) {
+      const modal = document.getElementById('formModal');
+      const form = document.getElementById('formModalBody');
+      document.getElementById('formModalTitle').textContent = existing ? `Editează: ${existing.name}` : 'Proiect nou de brand';
+
+      const normHex = (val, fallback) => /^#[0-9a-f]{6}$/i.test((val || '').trim()) ? val.trim().toUpperCase() : fallback;
+      const draft = {
+        name: existing?.name || '',
+        primary: normHex(existing?.primary, '#0A3087'),
+        secondary: normHex(existing?.secondary, '#3A77EA'),
+        accent: normHex(existing?.accent, '#FF7400'),
+        surface: normHex(existing?.surface, '#F3F5F9'),
+        logoUrl: existing?.logoUrl || ''
+      };
+
+      const colorField = (id, label, val) => `
+        <label class="field">
+          <span>${label}</span>
+          <div class="color-hex-preview-row">
+            <input type="text" id="brHex_${id}" name="${id}" value="${esc(val)}" maxlength="7" required />
+            <input type="color" id="brPick_${id}" value="${esc(val)}" aria-label="Alege ${label}" />
+          </div>
+        </label>`;
+
+      form.innerHTML = `
+        <label class="field">
+          <span>Nume proiect / brand</span>
+          <input type="text" name="name" value="${esc(draft.name)}" required placeholder="Ex: ELSA Law Schools" />
+        </label>
+        <div class="form-grid-2">
+          ${colorField('primary', 'Culoare principală (hex)', draft.primary)}
+          ${colorField('secondary', 'Culoare secundară (hex)', draft.secondary)}
+          ${colorField('accent', 'Culoare accent (hex)', draft.accent)}
+          ${colorField('surface', 'Culoare fundal (hex)', draft.surface)}
+        </div>
+        <div class="field">
+          <span>Siglă proiect (WebP / SVG)</span>
+          <div class="brand-logo-upload-row">
+            <div class="brand-logo-thumb" id="brModalLogoThumb">
+              ${draft.logoUrl ? `<img src="${esc(draft.logoUrl)}" alt="Siglă" />` : '<span class="muted small">Fără siglă</span>'}
+            </div>
+            <div class="panel-actions">
+              <label class="btn-secondary btn-sm file-upload-label">
+                ↑ Încarcă siglă (WebP/SVG)
+                <input type="file" id="brModalLogoInput" accept="image/*" hidden />
+              </label>
+              <button class="btn-danger btn-sm ${draft.logoUrl ? '' : 'is-hidden'}" id="brModalLogoClear" type="button">Elimină</button>
+            </div>
+          </div>
+        </div>
+        <div class="panel-actions" style="justify-content:flex-end;margin-top:6px;">
+          <button class="btn-secondary btn-sm" type="button" data-cancel-form>Anulează</button>
+          <button class="btn-primary btn-sm" type="submit">Salvează</button>
+        </div>
+      `;
+
+      ['primary', 'secondary', 'accent', 'surface'].forEach(k => {
+        const hexIn = form.querySelector(`#brHex_${k}`);
+        const pickIn = form.querySelector(`#brPick_${k}`);
+        pickIn.addEventListener('input', () => { hexIn.value = pickIn.value.toUpperCase(); });
+        hexIn.addEventListener('input', () => {
+          const v = hexIn.value.trim();
+          if (/^#[0-9a-f]{6}$/i.test(v)) pickIn.value = v;
+        });
+      });
+
+      const thumb = form.querySelector('#brModalLogoThumb');
+      const clearBtn = form.querySelector('#brModalLogoClear');
+      form.querySelector('#brModalLogoInput').addEventListener('change', async e => {
+        const f = e.target.files?.[0];
+        if (!f) return;
+        try {
+          draft.logoUrl = await handleWebpFile(f, ctx, { maxWidth: 600, quality: 0.9 });
+          thumb.innerHTML = `<img src="${esc(draft.logoUrl)}" alt="Siglă" />`;
+          clearBtn.classList.remove('is-hidden');
+        } catch (err) { ctx.toast(err.message, 'warn'); }
+      });
+      clearBtn.addEventListener('click', () => {
+        draft.logoUrl = '';
+        thumb.innerHTML = '<span class="muted small">Fără siglă</span>';
+        clearBtn.classList.add('is-hidden');
+      });
+
+      form.querySelector('[data-cancel-form]').addEventListener('click', () => modal.classList.add('is-hidden'));
+      form.onsubmit = e => {
+        e.preventDefault();
+        const name = form.querySelector('input[name="name"]').value.trim();
+        if (!name) return;
+        const primary = normHex(form.querySelector('#brHex_primary').value, '#0A3087');
+        const secondary = normHex(form.querySelector('#brHex_secondary').value, '#3A77EA');
+        const accent = normHex(form.querySelector('#brHex_accent').value, '#FF7400');
+        const surface = normHex(form.querySelector('#brHex_surface').value, '#F3F5F9');
+        const palette = [primary, secondary, accent, surface];
+
+        if (existing) {
+          Object.assign(existing, { name, primary, secondary, accent, surface, palette, logoUrl: draft.logoUrl });
+          ctx.addBackup(`Branding: ${name}`);
+        } else {
+          state.brands.push({ id: 'br-' + Date.now(), name, primary, secondary, accent, surface, palette, logoUrl: draft.logoUrl });
+        }
+        modal.classList.add('is-hidden');
         ctx.persist();
         if (api.accessToken) api.saveBrandsToDrive(ctx.getConfig(), state.brands).catch(() => {});
         renderBranding(container, ctx);
-        ctx.toast('Proiect adăugat!', 'success');
-      });
-    });
+        ctx.toast(existing ? `Proiectul „${name}” actualizat!` : 'Proiect adăugat!', 'success');
+      };
 
+      modal.classList.remove('is-hidden');
+      setTimeout(() => form.querySelector('input[name="name"]')?.focus(), 20);
+    }
+
+    container.querySelector('#btnAddBrand').addEventListener('click', () => openBrandModal(null));
     container.querySelectorAll('[data-edit-brand]').forEach(btn => {
       btn.addEventListener('click', () => {
         const br = state.brands.find(x => x.id === btn.dataset.editBrand);
-        if (!br) return;
-        ctx.openFormModal(`Editează: ${br.name}`, [
-          { name: 'name', label: 'Nume proiect / brand', value: br.name, required: true },
-          { name: 'primary', label: 'Culoare principală (hex)', value: br.primary || '#0A3087', required: true },
-          { name: 'secondary', label: 'Culoare secundară (hex)', value: br.secondary || '#3A77EA' },
-          { name: 'accent', label: 'Culoare accent (hex)', value: br.accent || '#FF7400' },
-          { name: 'surface', label: 'Culoare fundal (hex)', value: br.surface || '#F3F5F9' },
-          { name: 'logoUrl', label: 'URL Siglă (opțional)', value: br.logoUrl || '', placeholder: 'https://...' }
-        ], vals => {
-          br.name = vals.name;
-          br.primary = vals.primary || br.primary;
-          br.secondary = vals.secondary || br.secondary;
-          br.accent = vals.accent || br.accent;
-          br.surface = vals.surface || br.surface;
-          br.logoUrl = vals.logoUrl;
-          br.palette = [br.primary, br.secondary, br.accent, br.surface].filter(Boolean);
-          ctx.addBackup(`Branding: ${br.name}`);
-          ctx.persist();
-          if (api.accessToken) api.saveBrandsToDrive(ctx.getConfig(), state.brands).catch(() => {});
-          renderBranding(container, ctx);
-          ctx.toast(`Proiectul „${br.name}” a fost actualizat!`, 'success');
-        });
+        if (br) openBrandModal(br);
       });
     });
 
@@ -1245,10 +1320,226 @@
     });
   }
 
+  // ===================== 14. HEADER & FOOTER (MKT, PR, BEE) =====================
+  function renderHeaderFooter(container, ctx) {
+    const { state } = ctx;
+    if (!state.headerFooter) {
+      state.headerFooter = JSON.parse(JSON.stringify(window.ELSA_SEED_DATA.headerFooter));
+    }
+    const hf = state.headerFooter;
+    if (!Array.isArray(hf.navLinks)) hf.navLinks = [];
+    if (!Array.isArray(hf.footerCols)) hf.footerCols = [];
+    if (!hf.social) hf.social = { instagram: '', linkedin: '', tiktok: '' };
+
+    container.innerHTML = `
+      <div class="cms-header-row">
+        <div>
+          <h1>Header &amp; Footer</h1>
+          <p class="muted small">Configurează meniul principal de navigare, butonul CTA și coloanele din subsolul site-ului (disponibil pentru Marketing, PR și BEE).</p>
+        </div>
+        <div class="head-actions">
+          <button class="btn-secondary" id="pushHfBtn" type="button">Publish</button>
+          <button class="btn-primary" id="saveHfBtn" type="button">Salvează</button>
+        </div>
+      </div>
+
+      <!-- LIVE HEADER PREVIEW -->
+      <div class="panel-card" style="margin-bottom:16px;">
+        <div class="card-head"><h3>Preview Header</h3></div>
+        <div class="hf-preview-header">
+          <div class="hf-preview-logo">
+            ${hf.logoUrl ? `<img src="${esc(hf.logoUrl)}" alt="ELSA" />` : '<strong>ELSA România</strong>'}
+          </div>
+          <nav class="hf-preview-nav">
+            ${hf.navLinks.map(l => `<span>${esc(l.label)}</span>`).join('')}
+          </nav>
+          <span class="hf-preview-cta">${esc(hf.ctaText || 'Contact Us')}</span>
+        </div>
+      </div>
+
+      <!-- HEADER EDITOR -->
+      <div class="panel-card" style="margin-bottom:16px;">
+        <div class="card-head">
+          <h3>Setări Header &amp; Meniu</h3>
+          <button class="btn-secondary btn-sm" id="addNavLinkBtn" type="button">+ Link meniu</button>
+        </div>
+        <div class="form-grid-3">
+          <div class="field">
+            <span>Siglă Header (WebP/SVG)</span>
+            <label class="btn-secondary btn-sm file-upload-label" style="align-self:flex-start;">
+              ↑ Încarcă siglă
+              <input type="file" id="hfLogoUpload" accept="image/*" hidden />
+            </label>
+          </div>
+          <label class="field"><span>Text buton CTA</span><input id="hfCtaText" type="text" value="${esc(hf.ctaText || '')}" /></label>
+          <label class="field"><span>Link buton CTA</span><input id="hfCtaUrl" type="text" value="${esc(hf.ctaUrl || '')}" /></label>
+        </div>
+        <div class="table-scroll-wrap">
+          <table class="list-table nt-aligned-table">
+            <colgroup><col style="width:36%"/><col style="width:42%"/><col style="width:22%"/></colgroup>
+            <thead><tr><th>Etichetă meniu</th><th>URL destinație</th><th style="text-align:right;"></th></tr></thead>
+            <tbody>
+              ${hf.navLinks.map((l, i) => `
+                <tr>
+                  <td><strong>${esc(l.label)}</strong></td>
+                  <td><code>${esc(l.url)}</code></td>
+                  <td style="text-align:right;">
+                    <div class="panel-actions" style="justify-content:flex-end;gap:4px;">
+                      <button class="btn-secondary btn-sm" data-move-nav="${i}:-1" type="button" ${i === 0 ? 'disabled' : ''}>↑</button>
+                      <button class="btn-secondary btn-sm" data-move-nav="${i}:1" type="button" ${i === hf.navLinks.length - 1 ? 'disabled' : ''}>↓</button>
+                      <button class="btn-secondary btn-sm" data-edit-nav="${i}" type="button">Edit</button>
+                      <button class="btn-danger btn-sm" data-del-nav="${i}" type="button">×</button>
+                    </div>
+                  </td>
+                </tr>
+              `).join('') || '<tr><td colspan="3" class="muted">Niciun link în meniu.</td></tr>'}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- LIVE FOOTER PREVIEW -->
+      <div class="panel-card" style="margin-bottom:16px;">
+        <div class="card-head"><h3>Preview Footer</h3></div>
+        <div class="hf-preview-footer">
+          <div class="hf-pf-brand">
+            <strong>${esc(hf.footerTitle || 'ELSA Romania')}</strong>
+            <p>${esc(hf.footerDesc || '')}</p>
+          </div>
+          ${hf.footerCols.map(col => `
+            <div class="hf-pf-col">
+              <strong>${esc(col.heading)}</strong>
+              ${(col.links || []).map(l => `<span>${esc(l.label)}</span>`).join('')}
+            </div>
+          `).join('')}
+        </div>
+      </div>
+
+      <!-- FOOTER EDITOR -->
+      <div class="panel-card">
+        <div class="card-head"><h3>Setări Footer &amp; Coloane</h3></div>
+        <div class="form-grid-2">
+          <label class="field"><span>Titlu Footer</span><input id="hfFootTitle" type="text" value="${esc(hf.footerTitle || '')}" /></label>
+          <label class="field"><span>Descriere scurtă</span><input id="hfFootDesc" type="text" value="${esc(hf.footerDesc || '')}" /></label>
+        </div>
+        <div class="form-grid-3">
+          <label class="field"><span>Instagram URL</span><input id="hfSocIg" type="url" value="${esc(hf.social.instagram || '')}" /></label>
+          <label class="field"><span>LinkedIn URL</span><input id="hfSocLi" type="url" value="${esc(hf.social.linkedin || '')}" /></label>
+          <label class="field"><span>TikTok URL</span><input id="hfSocTt" type="url" value="${esc(hf.social.tiktok || '')}" /></label>
+        </div>
+        <div class="form-grid-3" style="margin-top:6px;">
+          ${hf.footerCols.map((col, ci) => `
+            <div class="panel-card" style="padding:12px;background:var(--bg-input);">
+              <div class="card-head">
+                <input data-fcol-head="${ci}" type="text" value="${esc(col.heading)}" style="background:var(--bg-panel);border:1px solid var(--border-strong);border-radius:6px;padding:5px 8px;font-weight:600;width:100%;" />
+                <button class="btn-secondary btn-sm" data-add-flink="${ci}" type="button">+</button>
+              </div>
+              <div style="display:flex;flex-direction:column;gap:6px;">
+                ${(col.links || []).map((l, li) => `
+                  <div class="pb-layer-row">
+                    <span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${esc(l.url)}">${esc(l.label)}</span>
+                    <div class="panel-actions" style="gap:4px;">
+                      <button class="btn-secondary btn-sm" data-edit-flink="${ci}:${li}" type="button">Edit</button>
+                      <button class="btn-danger btn-sm" data-del-flink="${ci}:${li}" type="button">×</button>
+                    </div>
+                  </div>
+                `).join('') || '<span class="muted small">Fără linkuri.</span>'}
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      </div>
+    `;
+
+    container.querySelector('#hfLogoUpload').addEventListener('change', async e => {
+      const f = e.target.files?.[0];
+      if (!f) return;
+      try {
+        hf.logoUrl = await handleWebpFile(f, ctx, { maxWidth: 400, quality: 0.9 });
+        ctx.persist();
+        renderHeaderFooter(container, ctx);
+      } catch (err) { ctx.toast(err.message, 'warn'); }
+    });
+
+    container.querySelector('#addNavLinkBtn').addEventListener('click', () => {
+      ctx.openFormModal('Link nou în Header', [
+        { name: 'label', label: 'Etichetă', required: true, placeholder: 'Ex: Events' },
+        { name: 'url', label: 'URL destinație', required: true, placeholder: '/p/events.html' }
+      ], vals => { hf.navLinks.push(vals); ctx.persist(); renderHeaderFooter(container, ctx); });
+    });
+    container.querySelectorAll('[data-edit-nav]').forEach(b => b.addEventListener('click', () => {
+      const i = Number(b.dataset.editNav);
+      const item = hf.navLinks[i];
+      ctx.openFormModal('Editează link Header', [
+        { name: 'label', label: 'Etichetă', value: item.label, required: true },
+        { name: 'url', label: 'URL destinație', value: item.url, required: true }
+      ], vals => { hf.navLinks[i] = vals; ctx.persist(); renderHeaderFooter(container, ctx); });
+    }));
+    container.querySelectorAll('[data-move-nav]').forEach(b => b.addEventListener('click', () => {
+      const [i, d] = b.dataset.moveNav.split(':').map(Number);
+      const t = i + d;
+      if (t < 0 || t >= hf.navLinks.length) return;
+      const tmp = hf.navLinks[i]; hf.navLinks[i] = hf.navLinks[t]; hf.navLinks[t] = tmp;
+      ctx.persist(); renderHeaderFooter(container, ctx);
+    }));
+    container.querySelectorAll('[data-del-nav]').forEach(b => b.addEventListener('click', () => {
+      hf.navLinks.splice(Number(b.dataset.delNav), 1);
+      ctx.persist(); renderHeaderFooter(container, ctx);
+    }));
+
+    container.querySelectorAll('[data-add-flink]').forEach(b => b.addEventListener('click', () => {
+      const ci = Number(b.dataset.addFlink);
+      ctx.openFormModal(`Link nou în ${hf.footerCols[ci].heading}`, [
+        { name: 'label', label: 'Text link', required: true },
+        { name: 'url', label: 'URL destinație', required: true, placeholder: '/p/...' }
+      ], vals => { hf.footerCols[ci].links.push(vals); ctx.persist(); renderHeaderFooter(container, ctx); });
+    }));
+    container.querySelectorAll('[data-edit-flink]').forEach(b => b.addEventListener('click', () => {
+      const [ci, li] = b.dataset.editFlink.split(':').map(Number);
+      const item = hf.footerCols[ci].links[li];
+      ctx.openFormModal('Editează link Footer', [
+        { name: 'label', label: 'Text link', value: item.label, required: true },
+        { name: 'url', label: 'URL destinație', value: item.url, required: true }
+      ], vals => { hf.footerCols[ci].links[li] = vals; ctx.persist(); renderHeaderFooter(container, ctx); });
+    }));
+    container.querySelectorAll('[data-del-flink]').forEach(b => b.addEventListener('click', () => {
+      const [ci, li] = b.dataset.delFlink.split(':').map(Number);
+      hf.footerCols[ci].links.splice(li, 1);
+      ctx.persist(); renderHeaderFooter(container, ctx);
+    }));
+
+    const collectFields = () => {
+      hf.ctaText = container.querySelector('#hfCtaText').value.trim();
+      hf.ctaUrl = container.querySelector('#hfCtaUrl').value.trim();
+      hf.footerTitle = container.querySelector('#hfFootTitle').value.trim();
+      hf.footerDesc = container.querySelector('#hfFootDesc').value.trim();
+      hf.social.instagram = container.querySelector('#hfSocIg').value.trim();
+      hf.social.linkedin = container.querySelector('#hfSocLi').value.trim();
+      hf.social.tiktok = container.querySelector('#hfSocTt').value.trim();
+      container.querySelectorAll('[data-fcol-head]').forEach(inp => {
+        hf.footerCols[Number(inp.dataset.fcolHead)].heading = inp.value.trim();
+      });
+    };
+
+    container.querySelector('#saveHfBtn').addEventListener('click', () => {
+      collectFields();
+      ctx.addBackup('Header & Footer');
+      ctx.persist();
+      renderHeaderFooter(container, ctx);
+      ctx.toast('Header & Footer salvate!', 'success');
+    });
+    container.querySelector('#pushHfBtn').addEventListener('click', () => {
+      collectFields();
+      ctx.persist();
+      ctx.pushStaticPage('site-chrome', 'Site Header & Footer Config', api.compileHeaderFooterHtml(hf));
+    });
+  }
+
   window.ELSA_EDITORS = {
     documents: renderDocuments,
     projects: renderProjects,
     partners: renderPartners,
+    'header-footer': renderHeaderFooter,
     board: renderBoard,
     team: renderNationalTeam,
     'former-board': renderFormerBoard,
