@@ -40,7 +40,7 @@
           <p class="muted small">${isScoped ? `Vezi și editezi documentele aferente ariei ${esc(allowedDocAreas.join(', '))}.` : 'Adaugă, editează sau etichetează documentele pe toate ariile și categoriile.'}</p>
         </div>
         <div class="head-actions">
-          <button class="btn-secondary" id="pushDocsBloggerBtn" type="button">Trimite pe Blogger</button>
+          <button class="btn-secondary" id="pushDocsBloggerBtn" type="button">Publish</button>
           <button class="btn-primary" id="btnAddDoc" type="button">+ Adaugă document</button>
         </div>
       </div>
@@ -158,7 +158,7 @@
           <p class="muted small">Definește imaginea, linkul și tag-ul care atașează automat cardul pe articole (conversie <strong>WebP</strong> automată).</p>
         </div>
         <div class="head-actions">
-          <button class="btn-secondary" id="pushPrjBloggerBtn" type="button">Trimite pe Blogger</button>
+          <button class="btn-secondary" id="pushPrjBloggerBtn" type="button">Publish</button>
           <button class="btn-primary" id="btnAddProject" type="button">+ Project Card nou</button>
         </div>
       </div>
@@ -453,7 +453,7 @@
           <p class="muted small">Mandatele anterioare ale Biroului Național (<code>/p/istoric-membrii-bn.html</code>).</p>
         </div>
         <div class="head-actions">
-          <button class="btn-secondary" id="pushFbBloggerBtn" type="button">Trimite pe Blogger</button>
+          <button class="btn-secondary" id="pushFbBloggerBtn" type="button">Publish</button>
           <button class="btn-primary" id="btnAddTerm" type="button">+ Adaugă mandat</button>
         </div>
       </div>
@@ -562,7 +562,7 @@
           <p class="muted small">Editează motivele formularului (rutare pe email), URL-ul Apps Script și întrebările frecvente.</p>
         </div>
         <div class="head-actions">
-          <button class="btn-secondary" id="pushContactBtn" type="button">Trimite pe Blogger</button>
+          <button class="btn-secondary" id="pushContactBtn" type="button">Publish</button>
           <button class="btn-primary" id="saveContactBtn" type="button">Salvează</button>
         </div>
       </div>
@@ -642,7 +642,7 @@
           <p class="muted small">Editează textele, imaginile (convertite automat în <strong>WebP</strong>), valorile și citatul paginii <code>/p/about-us.html</code>.</p>
         </div>
         <div class="head-actions">
-          <button class="btn-secondary" id="pushAboutBtn" type="button">Trimite pe Blogger</button>
+          <button class="btn-secondary" id="pushAboutBtn" type="button">Publish</button>
           <button class="btn-primary" id="saveAboutBtn" type="button">Salvează</button>
         </div>
       </div>
@@ -726,7 +726,7 @@
             ${pages.map(p => `<option value="${p.id}" ${p.id === lp.id ? 'selected' : ''}>${esc(p.title)}</option>`).join('')}
           </select>
           <button class="btn-secondary" id="addNewLegalPageBtn" type="button">+ Document legal</button>
-          <button class="btn-secondary" id="pushLpBtn" type="button">Trimite pe Blogger</button>
+          <button class="btn-secondary" id="pushLpBtn" type="button">Publish</button>
           <button class="btn-primary" id="saveLpBtn" type="button">Salvează</button>
         </div>
       </div>
@@ -836,7 +836,7 @@
           <p class="muted small">Configurează textele, butoanele și linkurile recomandate afișate când o adresă nu există.</p>
         </div>
         <div class="head-actions">
-          <button class="btn-secondary" id="push404Btn" type="button">Trimite pe Blogger</button>
+          <button class="btn-secondary" id="push404Btn" type="button">Publish</button>
           <button class="btn-primary" id="save404Btn" type="button">Salvează</button>
         </div>
       </div>
@@ -892,7 +892,7 @@
           <p class="muted small">Bannerul evidențiat de pe prima pagină (imagine convertită automat în <strong>WebP</strong>).</p>
         </div>
         <div class="head-actions">
-          <button class="btn-secondary" id="pushBannerBtn" type="button">Trimite pe Blogger</button>
+          <button class="btn-secondary" id="pushBannerBtn" type="button">Publish</button>
           <button class="btn-primary" id="saveBannerBtn" type="button">Salvează</button>
         </div>
       </div>
@@ -953,18 +953,17 @@
     wireCopyBtn(container, 'copyHbHtmlBtn', htmlOut, ctx.toast);
   }
 
-  // ===================== 12. BRANDING & TEME =====================
+  // ===================== 12. BRANDING & PROIECTE =====================
   function renderBranding(container, ctx) {
     const { state } = ctx;
     container.innerHTML = `
       <div class="cms-header-row">
         <div>
-          <h1>Branding &amp; Teme de Proiect</h1>
-          <p class="muted small">Importă JSON-ul cu culorile de brand din Figma și încarcă siglele/iconițele (WebP sau SVG păstrat vector).</p>
+          <h1>Branding &amp; Proiecte</h1>
         </div>
         <div class="head-actions">
-          <label class="btn-secondary btn-sm file-upload-label">↑ Importă JSON Figma<input id="importBrandJsonInput" type="file" accept=".json,application/json" hidden /></label>
-          <button class="btn-primary btn-sm" id="btnAddBrand" type="button">+ Temă nouă</button>
+          <label class="btn-secondary btn-sm file-upload-label">↑ Import JSON brand<input id="importBrandJsonInput" type="file" accept=".json,application/json" hidden /></label>
+          <button class="btn-primary btn-sm" id="btnAddBrand" type="button">+ Proiect nou</button>
         </div>
       </div>
       <div class="cms-cards-grid" style="grid-template-columns:repeat(auto-fill,minmax(265px,1fr));">
@@ -976,7 +975,10 @@
           <div class="panel-card">
             <div class="card-head">
               <h3>${esc(br.name)}</h3>
-              <button class="btn-danger btn-sm" data-del-brand="${br.id}" type="button" aria-label="Șterge tema ${esc(br.name)}">×</button>
+              <div class="panel-actions" style="gap:6px;">
+                <button class="btn-secondary btn-sm" data-edit-brand="${br.id}" type="button">Edit</button>
+                <button class="btn-danger btn-sm" data-del-brand="${br.id}" type="button" aria-label="Șterge proiectul ${esc(br.name)}">×</button>
+              </div>
             </div>
             <div class="palette-row">
               ${swatches.map(hex => `<span class="swatch-dot" title="${esc(hex)}" style="background:${esc(hex)};"></span>`).join('')}
@@ -1001,32 +1003,60 @@
           const raw = JSON.parse(reader.result);
           const parsed = api.parseFigmaBrandsJson(raw, file.name.replace(/\.json$/i, ''));
           if (!parsed.length) {
-            ctx.toast('Nu s-au găsit culori valide în JSON. Trimite-mi fișierul să îl mapăm exact.', 'warn');
+            ctx.toast('Nu s-au găsit culori valide în JSON.', 'warn');
             return;
           }
           parsed.forEach(item => state.brands.push(item));
           ctx.persist();
           if (api.accessToken) api.saveBrandsToDrive(ctx.getConfig(), state.brands).catch(() => {});
           renderBranding(container, ctx);
-          ctx.toast(`Importate ${parsed.length} ${parsed.length === 1 ? 'temă' : 'teme'} din Figma JSON!`, 'success');
+          ctx.toast(`Importate ${parsed.length} ${parsed.length === 1 ? 'proiect' : 'proiecte'} din JSON!`, 'success');
         } catch (err) { ctx.toast('Fișier JSON invalid.', 'warn'); }
       };
       reader.readAsText(file);
     });
 
     container.querySelector('#btnAddBrand').addEventListener('click', () => {
-      ctx.openFormModal('Temă nouă de brand', [
-        { name: 'name', label: 'Nume proiect / temă', required: true },
+      ctx.openFormModal('Proiect nou de brand', [
+        { name: 'name', label: 'Nume proiect / brand', required: true },
         { name: 'primary', label: 'Culoare principală (hex)', value: '#0A3087', required: true },
         { name: 'secondary', label: 'Culoare secundară (hex)', value: '#3A77EA' },
         { name: 'accent', label: 'Culoare accent (hex)', value: '#FF7400' },
         { name: 'surface', label: 'Culoare fundal (hex)', value: '#F3F5F9' }
       ], vals => {
-        state.brands.push({ id: 'br-' + Date.now(), ...vals, logoUrl: '' });
+        state.brands.push({ id: 'br-' + Date.now(), ...vals, palette: [vals.primary, vals.secondary, vals.accent, vals.surface].filter(Boolean), logoUrl: '' });
         ctx.persist();
         if (api.accessToken) api.saveBrandsToDrive(ctx.getConfig(), state.brands).catch(() => {});
         renderBranding(container, ctx);
-        ctx.toast('Temă adăugată!', 'success');
+        ctx.toast('Proiect adăugat!', 'success');
+      });
+    });
+
+    container.querySelectorAll('[data-edit-brand]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const br = state.brands.find(x => x.id === btn.dataset.editBrand);
+        if (!br) return;
+        ctx.openFormModal(`Editează: ${br.name}`, [
+          { name: 'name', label: 'Nume proiect / brand', value: br.name, required: true },
+          { name: 'primary', label: 'Culoare principală (hex)', value: br.primary || '#0A3087', required: true },
+          { name: 'secondary', label: 'Culoare secundară (hex)', value: br.secondary || '#3A77EA' },
+          { name: 'accent', label: 'Culoare accent (hex)', value: br.accent || '#FF7400' },
+          { name: 'surface', label: 'Culoare fundal (hex)', value: br.surface || '#F3F5F9' },
+          { name: 'logoUrl', label: 'URL Siglă (opțional)', value: br.logoUrl || '', placeholder: 'https://...' }
+        ], vals => {
+          br.name = vals.name;
+          br.primary = vals.primary || br.primary;
+          br.secondary = vals.secondary || br.secondary;
+          br.accent = vals.accent || br.accent;
+          br.surface = vals.surface || br.surface;
+          br.logoUrl = vals.logoUrl;
+          br.palette = [br.primary, br.secondary, br.accent, br.surface].filter(Boolean);
+          ctx.addBackup(`Branding: ${br.name}`);
+          ctx.persist();
+          if (api.accessToken) api.saveBrandsToDrive(ctx.getConfig(), state.brands).catch(() => {});
+          renderBranding(container, ctx);
+          ctx.toast(`Proiectul „${br.name}” a fost actualizat!`, 'success');
+        });
       });
     });
 
@@ -1047,13 +1077,161 @@
     container.querySelectorAll('[data-del-brand]').forEach(b => b.addEventListener('click', () => {
       state.brands = state.brands.filter(x => x.id !== b.dataset.delBrand);
       ctx.persist();
+      if (api.accessToken) api.saveBrandsToDrive(ctx.getConfig(), state.brands).catch(() => {});
       renderBranding(container, ctx);
     }));
+  }
+
+  // ===================== 13. SIGLE PARTENERI (PARTNERSHIPS) =====================
+  function renderPartners(container, ctx) {
+    const { state } = ctx;
+    if (!Array.isArray(state.partners)) state.partners = [];
+    const htmlOut = api.compilePartnersHtml(state.partners);
+    const activePartners = state.partners.filter(p => p.active !== false);
+
+    container.innerHTML = `
+      <div class="cms-header-row">
+        <div>
+          <h1>Sigle Parteneri (Partnerships)</h1>
+          <p class="muted small">Adaugă, editează sau reordonează siglele partenerilor ELSA România (conversie automată în WebP / SVG păstrat vector).</p>
+        </div>
+        <div class="head-actions">
+          <button class="btn-secondary" id="pushPartnersBtn" type="button">Publish</button>
+          <button class="btn-primary" id="addPartnerBtn" type="button">+ Adaugă partener</button>
+        </div>
+      </div>
+
+      <div class="panel-card" style="margin-bottom:18px;">
+        <div class="card-head">
+          <h3>Preview bandă Partnerships (${activePartners.length} activi)</h3>
+        </div>
+        <div class="partners-preview-strip">
+          ${activePartners.map(p => `
+            <a class="partner-preview-chip" href="${esc(p.url || '#')}" target="_blank" rel="noopener" title="${esc(p.name)}">
+              ${p.logoUrl ? `<img src="${esc(p.logoUrl)}" alt="${esc(p.name)}" />` : `<span>${esc(p.name)}</span>`}
+            </a>
+          `).join('') || '<span class="muted small">Niciun partener activ încă.</span>'}
+        </div>
+      </div>
+
+      <div class="cms-cards-grid" style="grid-template-columns:repeat(auto-fill,minmax(270px,1fr));">
+        ${state.partners.map((p, idx) => `
+          <div class="panel-card">
+            <div class="card-head">
+              <div>
+                <h3>${esc(p.name)}</h3>
+                <span class="badge-soft">${esc(p.category || 'Partener')}</span>
+              </div>
+              <div class="panel-actions" style="gap:6px;">
+                <button class="btn-secondary btn-sm" data-edit-partner="${p.id}" type="button">Edit</button>
+                <button class="btn-danger btn-sm" data-del-partner="${p.id}" type="button" aria-label="Șterge ${esc(p.name)}">×</button>
+              </div>
+            </div>
+            <div class="partner-logo-stage">
+              ${p.logoUrl ? `<img src="${esc(p.logoUrl)}" alt="${esc(p.name)}" />` : '<span class="muted small">Fără siglă încărcată</span>'}
+            </div>
+            <div class="muted small" style="overflow-wrap:anywhere;">${esc(p.url || 'Fără link extern')}</div>
+            <div class="panel-actions" style="justify-content:space-between;margin-top:auto;">
+              <label class="btn-secondary btn-sm file-upload-label">
+                ↑ Siglă (WebP/SVG)
+                <input type="file" accept="image/*" data-partner-logo="${p.id}" hidden />
+              </label>
+              <label class="muted small" style="display:flex;align-items:center;gap:6px;cursor:pointer;">
+                <input type="checkbox" data-toggle-partner="${p.id}" ${p.active !== false ? 'checked' : ''} /> Activ
+              </label>
+            </div>
+          </div>
+        `).join('') || '<p class="muted small">Apasă „+ Adaugă partener” pentru a adăuga prima siglă.</p>'}
+      </div>
+    `;
+
+    container.querySelector('#addPartnerBtn').addEventListener('click', () => {
+      ctx.openFormModal('Partener nou', [
+        { name: 'name', label: 'Nume partener', required: true, placeholder: 'Ex: Wolf Theiss' },
+        { name: 'category', label: 'Categorie / Tier', type: 'select', value: 'Instituțional', options: [
+          { value: 'Instituțional', label: 'Instituțional' },
+          { value: 'Gold', label: 'Gold Partner' },
+          { value: 'Silver', label: 'Silver Partner' },
+          { value: 'Media', label: 'Partener Media' },
+          { value: 'Academic', label: 'Partener Academic' }
+        ]},
+        { name: 'url', label: 'Website partener (opțional)', placeholder: 'https://...' },
+        { name: 'logoUrl', label: 'URL Siglă (opțional — poți încărca direct din card)', placeholder: 'https://...' }
+      ], vals => {
+        state.partners.push({ id: 'pt-' + Date.now(), name: vals.name, category: vals.category, url: vals.url, logoUrl: vals.logoUrl, active: true });
+        ctx.addBackup(`Partener adăugat: ${vals.name}`);
+        ctx.persist();
+        renderPartners(container, ctx);
+        ctx.toast(`Partenerul „${vals.name}” a fost adăugat!`, 'success');
+      });
+    });
+
+    container.querySelectorAll('[data-edit-partner]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const p = state.partners.find(x => x.id === btn.dataset.editPartner);
+        if (!p) return;
+        ctx.openFormModal(`Editează: ${p.name}`, [
+          { name: 'name', label: 'Nume partener', value: p.name, required: true },
+          { name: 'category', label: 'Categorie / Tier', type: 'select', value: p.category || 'Instituțional', options: [
+            { value: 'Instituțional', label: 'Instituțional' },
+            { value: 'Gold', label: 'Gold Partner' },
+            { value: 'Silver', label: 'Silver Partner' },
+            { value: 'Media', label: 'Partener Media' },
+            { value: 'Academic', label: 'Partener Academic' }
+          ]},
+          { name: 'url', label: 'Website partener', value: p.url || '' },
+          { name: 'logoUrl', label: 'URL Siglă', value: p.logoUrl || '' }
+        ], vals => {
+          p.name = vals.name;
+          p.category = vals.category;
+          p.url = vals.url;
+          p.logoUrl = vals.logoUrl;
+          ctx.addBackup(`Partener editat: ${p.name}`);
+          ctx.persist();
+          renderPartners(container, ctx);
+          ctx.toast('Partener actualizat!', 'success');
+        });
+      });
+    });
+
+    container.querySelectorAll('[data-partner-logo]').forEach(inp => {
+      inp.addEventListener('change', async () => {
+        const f = inp.files?.[0];
+        const p = state.partners.find(x => x.id === inp.dataset.partnerLogo);
+        if (!f || !p) return;
+        try {
+          p.logoUrl = await handleWebpFile(f, ctx, { maxWidth: 600, quality: 0.9 });
+          ctx.persist();
+          renderPartners(container, ctx);
+        } catch (err) { ctx.toast(err.message, 'warn'); }
+      });
+    });
+
+    container.querySelectorAll('[data-toggle-partner]').forEach(chk => {
+      chk.addEventListener('change', () => {
+        const p = state.partners.find(x => x.id === chk.dataset.togglePartner);
+        if (p) { p.active = chk.checked; ctx.persist(); renderPartners(container, ctx); }
+      });
+    });
+
+    container.querySelectorAll('[data-del-partner]').forEach(b => {
+      b.addEventListener('click', () => {
+        state.partners = state.partners.filter(x => x.id !== b.dataset.delPartner);
+        ctx.persist();
+        renderPartners(container, ctx);
+        ctx.toast('Partener eliminat.');
+      });
+    });
+
+    container.querySelector('#pushPartnersBtn').addEventListener('click', () => {
+      ctx.pushStaticPage('parteneri', 'Parteneri', api.compilePartnersHtml(state.partners));
+    });
   }
 
   window.ELSA_EDITORS = {
     documents: renderDocuments,
     projects: renderProjects,
+    partners: renderPartners,
     board: renderBoard,
     team: renderNationalTeam,
     'former-board': renderFormerBoard,
