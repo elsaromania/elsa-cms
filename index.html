@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=4" />
+  <link rel="stylesheet" href="styles.css?v=5" />
 </head>
 <body>
   <a class="skip-link" href="#mainWorkspace">Sari la conținutul principal</a>
@@ -32,6 +32,10 @@
         <button class="tab-btn" role="tab" aria-selected="false" data-tab="files" type="button">
           <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/></svg>
           <span>Files</span>
+        </button>
+        <button class="tab-btn tab-write" role="tab" aria-selected="false" data-tab="write" type="button">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+          <span>Articol nou</span>
         </button>
         <button class="tab-btn" role="tab" aria-selected="false" data-tab="review" type="button">
           <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
@@ -302,6 +306,11 @@
       </div>
     </section>
 
+    <!-- ---------- VIEW 3.5: ARTICOL NOU (WRITER STUDIO) ---------- -->
+    <section class="view" id="view-write" aria-label="Editor articole">
+      <div class="writer-shell" id="writerStudioRoot"></div>
+    </section>
+
     <!-- ---------- VIEW 4: REVIEW ---------- -->
     <section class="view" id="view-review" aria-label="Revizuire articole">
       <div class="split-layout">
@@ -423,10 +432,10 @@
   <!-- ================= TOASTS ================= -->
   <div class="toast-container" id="toastContainer" role="status" aria-live="polite"></div>
 
-  <script src="data.js?v=4"></script>
-  <script src="webp.js?v=4"></script>
-  <script src="api.js?v=4"></script>
-  <script src="editors.js?v=4"></script>
-  <script src="app.js?v=4"></script>
+  <script src="data.js?v=5"></script>
+  <script src="webp.js?v=5"></script>
+  <script src="api.js?v=5"></script>
+  <script src="editors.js?v=5"></script>
+  <script src="app.js?v=5"></script>
 </body>
 </html>
