@@ -10,45 +10,70 @@
 
   let activeTab = 'browser';
   let activeCollection = 'dashboard';
+  let activeFolderFilter = null;
   let editingArticleId = null;
   let selectedReviewId = state.articles.find(a => a.status === 'review')?.id || state.articles[0]?.id || null;
   let activeUserId = state.users[0]?.id;
+  let authenticatedEmail = '';
   let activeCodeFile = 'config.json';
   let autosaveTimer = null;
 
-  // Ensure all 11 official @ro.elsa.org accounts exist in users list
-  (function ensureOfficialUsers() {
+  // Sanitizează și garantează cele 11 conturi oficiale BN + păstrează asistenții invitați (fără admin@ro.elsa.org)
+  function ensureOfficialUsers() {
     if (!window.ELSA_EMAIL_PROFILES) return;
-    const existingEmails = new Set((state.users || []).map(u => (u.email || '').toLowerCase()));
-    if (!existingEmails.has('marketing@ro.elsa.org')) {
-      state.users = JSON.parse(JSON.stringify(window.ELSA_SEED_DATA.users));
+    const officialSeed = JSON.parse(JSON.stringify(window.ELSA_SEED_DATA.users));
+    const officialEmails = new Set(officialSeed.map(u => u.email.toLowerCase()));
+    const invited = (state.users || []).filter(u => {
+      const em = (u.email || '').toLowerCase().trim();
+      return em && em !== 'admin@ro.elsa.org' && !officialEmails.has(em);
+    });
+    state.users = officialSeed.concat(invited);
+    if (!state.users.some(u => u.id === activeUserId)) {
       activeUserId = state.users[0]?.id;
     }
-  })();
+  }
+  ensureOfficialUsers();
 
-  // ---------------- PERMISSIONS (EMAIL-BASED PROFILE MATRIX) ----------------
+  // ---------------- PERMISSIONS (EMAIL-BASED PROFILE MATRIX + INVITED ASSISTANTS) ----------------
   function getActiveUser() { return state.users.find(u => u.id === activeUserId) || state.users[0]; }
+
+  function isFullAdminEmail(email) {
+    const e = (email || '').toLowerCase().trim();
+    return e === 'marketing@ro.elsa.org' || e === 'president@ro.elsa.org';
+  }
+  function isFullAdminSession() {
+    return isFullAdminEmail(authenticatedEmail || getActiveUser()?.email);
+  }
 
   function getActiveProfile() {
     const u = getActiveUser();
     const email = (u?.email || '').toLowerCase().trim();
     const mapped = window.ELSA_EMAIL_PROFILES && window.ELSA_EMAIL_PROFILES[email];
     if (mapped) return mapped;
-    // Fallback pentru conturi adăugate manual în Admin Console
-    const r = u?.role || 'Author';
+
+    // Permisiuni granulare pentru asistenții invitați manual
+    const perms = Array.isArray(u?.permissions) ? u.permissions : ['documents'];
+    const canWrite = perms.includes('articles');
+    const canRev = perms.includes('review') || perms.includes('approveReview');
+    const canApprove = perms.includes('approveReview');
+    const tabs = ['browser', 'cms', 'files'];
+    if (canWrite) tabs.push('write');
+    if (canRev) tabs.push('review');
+    const cols = ['dashboard'].concat(perms.filter(k => k !== 'review' && k !== 'approveReview'));
+
     return {
-      name: u?.name || 'User',
-      role: r,
-      initials: u?.initials || 'ER',
-      tabs: r === 'Admin' || r === 'Editor' ? ['browser', 'cms', 'files', 'write', 'review'] : r === 'Reviewer' ? ['browser', 'cms', 'files', 'review'] : ['browser', 'cms', 'files', 'write'],
-      collections: r === 'Admin' ? '*' : ['dashboard', 'articles', 'documents'],
-      docAreas: '*',
-      canWriteArticles: r !== 'Reviewer',
-      canPublish: r === 'Admin' || r === 'Editor',
-      canAccessReview: r === 'Admin' || r === 'Editor' || r === 'Reviewer',
-      canApproveReview: r === 'Admin' || r === 'Editor' || r === 'Reviewer',
-      canEditInReview: r === 'Admin' || r === 'Editor',
-      isAdmin: r === 'Admin'
+      name: u?.name || 'Asistent',
+      role: u?.role || 'Asistent',
+      initials: u?.initials || 'AS',
+      tabs,
+      collections: cols,
+      docAreas: u?.docAreas && u.docAreas.length ? u.docAreas : '*',
+      canWriteArticles: canWrite,
+      canPublish: canApprove || cols.some(c => c !== 'dashboard' && c !== 'articles'),
+      canAccessReview: canRev,
+      canApproveReview: canApprove,
+      canEditInReview: canWrite && canRev,
+      isAdmin: false
     };
   }
 
@@ -71,9 +96,14 @@
       const allowed = p.tabs.includes(btn.dataset.tab);
       btn.classList.toggle('is-hidden', !allowed);
     });
-    // 2. Gear button (Admin Console) — păstrat vizibil pentru conectare Google, dar tab-ul Useri e doar pt Admin
-    const addUserRow = document.querySelector('.add-user-row');
-    if (addUserRow) addUserRow.classList.toggle('is-hidden', !p.isAdmin);
+    // 2. Conexiune Blogger & Drive API — vizibilă DOAR pentru VP Marketing & President
+    const showApi = isFullAdminSession();
+    const apiTabBtn = document.querySelector('[data-admin-tab="api"]');
+    if (apiTabBtn) apiTabBtn.classList.toggle('is-hidden', !showApi);
+    const scConnectBtn = document.getElementById('scConnectGoogle');
+    if (scConnectBtn) scConnectBtn.classList.toggle('is-hidden', !showApi);
+    const adminBtn = document.getElementById('openAdminBtn');
+    if (adminBtn) adminBtn.classList.toggle('is-hidden', !showApi);
     // 3. Global Publish button
     const pubBtn = document.getElementById('globalPublishBtn');
     if (pubBtn) pubBtn.classList.toggle('is-hidden', !p.canPublish);
@@ -166,6 +196,8 @@
     document.getElementById('cntArticles').textContent = state.articles.length;
     document.getElementById('cntPages').textContent = state.pages.length;
     document.getElementById('cntProjects').textContent = state.projects.length;
+    const cntPt = document.getElementById('cntPartners');
+    if (cntPt) cntPt.textContent = (state.partners || []).length;
     document.getElementById('mediaCountBadge').textContent = `${state.media.length} fișiere`;
 
     const u = getActiveUser();
@@ -294,7 +326,8 @@
         return;
       }
     }
-    openAdminModal('api');
+    if (isFullAdminSession()) openAdminModal('api');
+    else toast('Conexiunea Google Live este activă.', 'success');
   });
 
   // Escape closes modals; Ctrl+K / Cmd+K opens Command Palette
@@ -320,6 +353,7 @@
       { title: 'Setări & Conectare Google', group: 'Setări', run: () => openAdminModal('api') },
       { title: 'Backup-uri & Restaurare', group: 'Setări', run: () => openAdminModal('backups') },
       canAccessCollection('projects') && { title: 'Project Cards', group: 'Modul', run: () => jumpToCollection('projects') },
+      canAccessCollection('partners') && { title: 'Sigle Parteneri', group: 'Modul', run: () => jumpToCollection('partners') },
       canAccessCollection('documents') && { title: 'National Documents', group: 'Modul', run: () => jumpToCollection('documents') },
       canAccessCollection('board') && { title: 'National Board (BN)', group: 'Modul', run: () => jumpToCollection('board') },
       canAccessCollection('team') && { title: 'National Team', group: 'Modul', run: () => jumpToCollection('team') },
@@ -461,51 +495,87 @@
       });
       document.querySelectorAll('.cms-side-panel').forEach(p => p.classList.toggle('is-active', p.id === `cmsSide-${target}`));
       if (target === 'folders') renderFoldersSidebar();
-      if (target === 'tags') renderTagsSidebar();
+      if (target === 'activity') renderActivitySidebar();
     });
   });
 
   document.querySelectorAll('[data-collection]').forEach(btn => {
     btn.addEventListener('click', () => {
+      activeFolderFilter = null;
       activeCollection = btn.dataset.collection;
       document.querySelectorAll('[data-collection]').forEach(b => b.classList.toggle('is-active', b === btn));
       renderCmsMain();
     });
   });
 
-  function renderFoldersSidebar() {
-    const q = (document.getElementById('folderSearchInput').value || '').toLowerCase();
-    const list = state.folders.filter(f => f.toLowerCase().includes(q));
-    document.getElementById('foldersList').innerHTML = list.map(f => `
-      <div class="side-tag-row">
-        <span>${esc(f)}</span>
-        <span class="tag-count">${state.media.filter(m => m.folder === f).length}</span>
-      </div>
-    `).join('') || '<p class="muted small">Niciun folder.</p>';
+  function getArticleYear(art) {
+    const m = String(art.updatedAt || '').match(/(20\d{2})/);
+    return m ? m[1] : String(new Date().getFullYear());
   }
 
-  function renderTagsSidebar() {
-    const q = (document.getElementById('tagSearchInput').value || '').toLowerCase();
-    const entries = Object.entries(getTagUsageMap())
-      .filter(([t]) => t.toLowerCase().includes(q))
-      .sort((a, b) => b[1] - a[1]);
-    document.getElementById('tagsSidebarList').innerHTML = entries.map(([t, c]) => `
-      <div class="side-tag-row"><span>#${esc(t)}</span><span class="tag-count">${c}</span></div>
-    `).join('') || '<p class="muted small">Niciun tag încă.</p>';
+  function renderFoldersSidebar() {
+    const q = (document.getElementById('folderSearchInput').value || '').toLowerCase();
+    const yearsMap = {};
+    state.articles.forEach(a => {
+      const y = getArticleYear(a);
+      yearsMap[y] = (yearsMap[y] || 0) + 1;
+    });
+    const years = Object.keys(yearsMap).sort((a, b) => b.localeCompare(a));
+    const pendingCnt = state.articles.filter(a => a.status !== 'live').length;
+    const heroCnt = state.articles.filter(a => a.isHero).length;
+
+    const autoFolders = [
+      { id: 'all', type: 'all', value: '', label: 'Toate articolele', count: state.articles.length },
+      ...years.map(y => ({ id: `year-${y}`, type: 'year', value: y, label: `Articole ${y}`, count: yearsMap[y] })),
+      { id: 'pending', type: 'pending', value: '', label: 'Ciorne & Review', count: pendingCnt },
+      { id: 'hero', type: 'hero', value: '', label: 'Articole Hero', count: heroCnt }
+    ].filter(f => !q || f.label.toLowerCase().includes(q));
+
+    const wrap = document.getElementById('foldersList');
+    wrap.innerHTML = autoFolders.map(f => {
+      const isAct = activeFolderFilter && activeFolderFilter.id === f.id;
+      return `
+        <button class="side-folder-btn ${isAct ? 'is-active' : ''}" data-auto-folder="${f.id}" type="button">
+          <span>${esc(f.label)}</span>
+          <span class="tag-count">${f.count}</span>
+        </button>
+      `;
+    }).join('') || '<p class="muted small">Nicio categorie găsită.</p>';
+
+    wrap.querySelectorAll('[data-auto-folder]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const picked = autoFolders.find(x => x.id === btn.dataset.autoFolder);
+        if (!picked) return;
+        activeFolderFilter = picked;
+        activeCollection = 'articles';
+        renderFoldersSidebar();
+        renderArticlesList(document.getElementById('cmsMainContent'), activeFolderFilter);
+      });
+    });
+  }
+
+  function renderActivitySidebar() {
+    const wrap = document.getElementById('activitySidebarList');
+    if (!wrap) return;
+    const reviewItems = state.articles.filter(a => a.status === 'review');
+    const recent = state.backups.slice(0, 8);
+    wrap.innerHTML = `
+      ${reviewItems.length ? `
+        <div class="side-activity-card">
+          <strong>${reviewItems.length} ${reviewItems.length === 1 ? 'articol' : 'articole'} în Review</strong>
+          <button class="btn-secondary btn-sm btn-full" id="sideJumpReviewBtn" type="button" style="margin-top:6px;">Deschide Review</button>
+        </div>` : ''}
+      ${recent.map(b => `
+        <div class="side-activity-row">
+          <strong>${esc(b.target)}</strong>
+          <span class="muted small">${esc(b.at)} · ${esc(b.by)}</span>
+        </div>
+      `).join('') || '<p class="muted small">Nicio activitate recentă.</p>'}
+    `;
+    wrap.querySelector('#sideJumpReviewBtn')?.addEventListener('click', () => switchTab('review'));
   }
 
   document.getElementById('folderSearchInput').addEventListener('input', renderFoldersSidebar);
-  document.getElementById('tagSearchInput').addEventListener('input', renderTagsSidebar);
-  document.getElementById('createFolderBtn').addEventListener('click', () => {
-    openFormModal('Folder nou', [{ name: 'name', label: 'Nume folder', required: true, placeholder: 'Ex: Campanii 2027' }], vals => {
-      if (!state.folders.includes(vals.name)) {
-        state.folders.push(vals.name);
-        persist();
-        renderFoldersSidebar();
-        toast(`Folder „${vals.name}” creat!`, 'success');
-      }
-    });
-  });
 
   // ---------------- CMS MAIN ROUTER ----------------
   function renderCmsMain() {
@@ -587,6 +657,7 @@
           ${[
             { key: 'articles', title: 'Articole Blog', desc: 'Editor vizual, Hero pe arie, WebP & Taguri' },
             { key: 'projects', title: 'Project Cards', desc: 'Carduri cu imagini atașate automat pe articole' },
+            { key: 'partners', title: 'Sigle Parteneri', desc: 'Logo-uri parteneri (WebP/SVG) pentru bandă Partnerships' },
             { key: 'board', title: 'National Board (BN)', desc: 'Portrete, roluri, emailuri și LinkedIn' },
             { key: 'team', title: 'National Team', desc: 'Directori și asistenți pe departamente' },
             { key: 'former-board', title: 'Former Board History', desc: 'Arhiva mandatelor anterioare BN' },
@@ -595,7 +666,7 @@
             { key: 'contact', title: 'Contact & FAQ', desc: 'Rutare emailuri și întrebări frecvente' },
             { key: 'about', title: 'About Us', desc: 'Misiune, valori și citat ELSA' },
             { key: 'legal', title: 'Legal & Politici', desc: 'GDPR și termeni cu cuprins automat' },
-            { key: 'branding', title: 'Branding & Teme', desc: 'Palete JSON Figma și sigle proiecte' }
+            { key: 'branding', title: 'Branding & Proiecte', desc: 'Palete culori JSON și sigle proiecte' }
           ].filter(m => canAccessCollection(m.key)).map(m => `
             <button class="collection-card" data-open-col="${m.key}" type="button"><h3>${m.title}</h3><p>${m.desc}</p></button>
           `).join('')}
@@ -616,7 +687,7 @@
     }
 
     if (activeCollection === 'articles') {
-      renderArticlesList(container);
+      renderArticlesList(container, activeFolderFilter);
       return;
     }
     if (activeCollection === 'article-editor') {
@@ -629,14 +700,20 @@
     }
   }
 
-  function renderArticlesList(container) {
+  function renderArticlesList(container, folderFilter = null) {
+    const canWrite = !!getActiveProfile().canWriteArticles;
+    const headingTitle = folderFilter ? folderFilter.label : 'Articole Blog';
+    const headingSub = folderFilter
+      ? 'Arhivă filtrată automat după anul publicării sau status.'
+      : 'Caută, filtrează și alege articolul <strong>Hero</strong> pentru fiecare arie.';
+
     container.innerHTML = `
       <div class="cms-header-row">
         <div>
-          <h1>Articole Blog</h1>
-          <p class="muted small">Caută, filtrează și alege articolul <strong>Hero</strong> pentru fiecare arie.</p>
+          <h1>${esc(headingTitle)}</h1>
+          <p class="muted small">${headingSub}</p>
         </div>
-        <button class="btn-primary" id="btnNewArticle" type="button">+ Articol nou</button>
+        ${canWrite ? '<button class="btn-primary" id="btnNewArticle" type="button">+ Articol nou</button>' : '<span class="badge-soft">Mod citire &amp; căutare</span>'}
       </div>
       <div class="filter-bar">
         <input id="artSearchIn" type="search" placeholder="Caută după titlu, autor sau tag..." aria-label="Caută articole" />
@@ -666,11 +743,16 @@
       const q = (qIn.value || '').toLowerCase();
       const ar = areaF.value;
       const st = statF.value;
-      const list = state.articles.filter(a =>
-        (!ar || a.area === ar) &&
-        (!st || a.status === st) &&
-        (!q || a.title.toLowerCase().includes(q) || a.author.toLowerCase().includes(q) || (a.tags || []).some(t => t.toLowerCase().includes(q)))
-      );
+      const list = state.articles.filter(a => {
+        if (folderFilter) {
+          if (folderFilter.type === 'year' && getArticleYear(a) !== folderFilter.value) return false;
+          if (folderFilter.type === 'pending' && a.status === 'live') return false;
+          if (folderFilter.type === 'hero' && !a.isHero) return false;
+        }
+        return (!ar || a.area === ar) &&
+          (!st || a.status === st) &&
+          (!q || a.title.toLowerCase().includes(q) || a.author.toLowerCase().includes(q) || (a.tags || []).some(t => t.toLowerCase().includes(q)));
+      });
       tbody.innerHTML = list.map(a => `
         <tr>
           <td>
@@ -684,9 +766,11 @@
           <td><span class="status-badge ${a.status}">${a.status === 'live' ? 'Live' : a.status === 'review' ? 'In Review' : 'Draft'}</span></td>
           <td>
             <div class="panel-actions" style="justify-content:flex-end;">
-              <button class="btn-secondary btn-sm" data-edit-art="${a.id}" type="button">Editează</button>
-              <button class="btn-secondary btn-sm" data-dup-art="${a.id}" type="button" title="Duplică articolul">Duplică</button>
-              <button class="btn-danger btn-sm" data-del-art="${a.id}" type="button" aria-label="Șterge ${esc(a.title)}">Șterge</button>
+              ${canWrite ? `
+                <button class="btn-secondary btn-sm" data-edit-art="${a.id}" type="button">Editează</button>
+                <button class="btn-secondary btn-sm" data-dup-art="${a.id}" type="button" title="Duplică articolul">Duplică</button>
+                <button class="btn-danger btn-sm" data-del-art="${a.id}" type="button" aria-label="Șterge ${esc(a.title)}">Șterge</button>
+              ` : (a.url ? `<a class="btn-secondary btn-sm" href="${esc(a.url)}" target="_blank" rel="noopener">Citește ↗</a>` : '<span class="muted small">Doar citire</span>')}
             </div>
           </td>
         </tr>
@@ -727,7 +811,7 @@
     statF.addEventListener('change', draw);
     draw();
 
-    container.querySelector('#btnNewArticle').addEventListener('click', () => {
+    container.querySelector('#btnNewArticle')?.addEventListener('click', () => {
       editingArticleId = 'NEW';
       switchTab('write');
     });
@@ -1454,6 +1538,7 @@
 
   // ---------------- ADMIN MODAL & ACCOUNT SWITCHER ----------------
   function openAdminModal(tab = 'users') {
+    if (tab === 'api' && !isFullAdminSession()) tab = 'users';
     document.getElementById('adminModal').classList.remove('is-hidden');
     document.querySelectorAll('[data-admin-tab]').forEach(b => b.classList.toggle('is-active', b.dataset.adminTab === tab));
     ['users', 'api', 'backups'].forEach(t => document.getElementById(`adminTab-${t}`).classList.toggle('is-hidden', t !== tab));
@@ -1463,44 +1548,183 @@
     document.getElementById('cfgBlogUrl').value = config.blogUrl;
     document.getElementById('cfgDriveFolderId').value = config.driveFolderId;
 
+    ensureOfficialUsers();
     renderUsersTable();
     renderBackupsList();
   }
 
-  function renderUsersTable() {
-    document.getElementById('usersTableWrap').innerHTML = `
-      <table class="list-table">
-        <thead><tr><th>Membru</th><th>Email</th><th>Rol</th><th></th></tr></thead>
-        <tbody>
-          ${state.users.map(u => `
-            <tr>
-              <td><strong>${esc(u.name)}</strong></td>
-              <td class="muted">${esc(u.email)}</td>
-              <td>
-                <select data-role-user="${u.id}" ${isAdmin() ? '' : 'disabled'} style="background:var(--bg-input);border:1px solid var(--border-strong);border-radius:6px;padding:4px 8px;">
-                  ${['Author', 'Reviewer', 'Editor', 'Admin'].map(r => `<option value="${r}" ${u.role === r ? 'selected' : ''}>${r}</option>`).join('')}
-                </select>
-              </td>
-              <td><button class="btn-danger btn-sm" data-del-user="${u.id}" ${isAdmin() && u.id !== activeUserId ? '' : 'disabled'} type="button">Elimină</button></td>
-            </tr>
+  function openAssistantPermissionsModal(existingUser = null) {
+    if (!isFullAdminSession()) return toast('Doar VP Marketing și President pot gestiona asistenții.', 'warn');
+    const modal = document.getElementById('formModal');
+    const form = document.getElementById('formModalBody');
+    document.getElementById('formModalTitle').textContent = existingUser
+      ? `Permisiuni: ${existingUser.name}`
+      : 'Invită asistent / cont adițional';
+
+    const selectedPerms = new Set(existingUser?.permissions || ['articles', 'documents']);
+    const selectedAreas = Array.isArray(existingUser?.docAreas) ? existingUser.docAreas : [];
+    const allAreasChecked = !existingUser || existingUser.docAreas === '*' || !selectedAreas.length;
+
+    form.innerHTML = `
+      <div class="form-grid-2">
+        <label class="field"><span>Nume complet</span><input name="name" type="text" required value="${esc(existingUser?.name || '')}" placeholder="Ex: Asistent Marketing" /></label>
+        <label class="field"><span>Adresă email Google</span><input name="email" type="email" required ${existingUser ? 'readonly' : ''} value="${esc(existingUser?.email || '')}" placeholder="asistent@elsa.org" /></label>
+      </div>
+      <div class="field">
+        <span>Acces la modulele din Dashboard</span>
+        <div class="perm-checkbox-grid">
+          ${(window.ELSA_PERMISSION_CATALOG || []).map(p => `
+            <label class="perm-check-item">
+              <input type="checkbox" name="perm" value="${esc(p.key)}" ${selectedPerms.has(p.key) ? 'checked' : ''} />
+              <span><strong>${esc(p.label)}</strong><small class="muted">${esc(p.desc)}</small></span>
+            </label>
           `).join('')}
-        </tbody>
-      </table>
+        </div>
+      </div>
+      <div class="field">
+        <span>Arii permise la National Documents</span>
+        <div class="perm-areas-row">
+          <label class="perm-area-chip"><input type="checkbox" id="permAllAreasChk" ${allAreasChecked ? 'checked' : ''} /> Toate ariile (*)</label>
+          ${window.ELSA_AREAS.map(a => `
+            <label class="perm-area-chip"><input type="checkbox" name="docArea" value="${esc(a.code)}" ${!allAreasChecked && selectedAreas.includes(a.code) ? 'checked' : ''} /> ${esc(a.code)}</label>
+          `).join('')}
+        </div>
+      </div>
+      <div class="panel-actions" style="justify-content:flex-end;margin-top:8px;">
+        <button class="btn-secondary btn-sm" type="button" data-cancel-form>Anulează</button>
+        <button class="btn-primary btn-sm" type="submit">${existingUser ? 'Salvează permisiunile' : 'Trimite invitația & acordă acces'}</button>
+      </div>
     `;
-    document.querySelectorAll('[data-role-user]').forEach(sel => sel.addEventListener('change', () => {
-      const u = state.users.find(x => x.id === sel.dataset.roleUser);
-      if (u) {
-        u.role = sel.value;
-        persist();
-        if (api.accessToken) api.saveUsersToDrive(config, state.users).catch(() => {});
-        toast(`Rol actualizat: ${u.name} → ${u.role}`, 'success');
+
+    const allChk = form.querySelector('#permAllAreasChk');
+    const areaChks = form.querySelectorAll('input[name="docArea"]');
+    allChk.addEventListener('change', () => {
+      if (allChk.checked) areaChks.forEach(c => { c.checked = false; });
+    });
+    areaChks.forEach(c => c.addEventListener('change', () => {
+      if (c.checked) allChk.checked = false;
+    }));
+
+    form.querySelector('[data-cancel-form]').addEventListener('click', () => modal.classList.add('is-hidden'));
+    form.onsubmit = e => {
+      e.preventDefault();
+      const name = form.querySelector('input[name="name"]').value.trim();
+      const email = form.querySelector('input[name="email"]').value.trim().toLowerCase();
+      if (!name || !email) return;
+      const perms = Array.from(form.querySelectorAll('input[name="perm"]:checked')).map(c => c.value);
+      const areas = allChk.checked ? '*' : Array.from(form.querySelectorAll('input[name="docArea"]:checked')).map(c => c.value);
+      const finalAreas = (areas === '*' || !areas.length) ? '*' : areas;
+
+      if (existingUser) {
+        existingUser.name = name;
+        existingUser.permissions = perms;
+        existingUser.docAreas = finalAreas;
+      } else {
+        if (state.users.some(u => (u.email || '').toLowerCase() === email)) {
+          return toast('Această adresă există deja în listă.', 'warn');
+        }
+        const initials = name.split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase() || 'AS';
+        state.users.push({
+          id: 'u-asst-' + Date.now(),
+          name,
+          email,
+          role: 'Asistent',
+          initials,
+          permissions: perms,
+          docAreas: finalAreas
+        });
       }
+      modal.classList.add('is-hidden');
+      persist();
+      if (api.accessToken) api.saveUsersToDrive(config, state.users).catch(() => {});
+      renderUsersTable();
+      toast(existingUser ? `Permisiuni actualizate pentru ${name}!` : `${name} invitat cu acces personalizat!`, 'success');
+    };
+
+    modal.classList.remove('is-hidden');
+    setTimeout(() => form.querySelector('input[name="name"]')?.focus(), 20);
+  }
+
+  function renderUsersTable() {
+    ensureOfficialUsers();
+    const officialEmails = new Set(Object.keys(window.ELSA_EMAIL_PROFILES || {}));
+    const bnUsers = state.users.filter(u => officialEmails.has((u.email || '').toLowerCase()));
+    const extraUsers = state.users.filter(u => !officialEmails.has((u.email || '').toLowerCase()));
+    const canManage = isFullAdminSession();
+
+    document.getElementById('usersTableWrap').innerHTML = `
+      <details class="bn-dropdown" open>
+        <summary class="bn-dropdown-head">
+          <span>Biroul Național — <strong>${bnUsers.length} conturi oficiale</strong> (@ro.elsa.org)</span>
+          <span class="badge-soft">Acces predefinit</span>
+        </summary>
+        <div class="bn-dropdown-body">
+          <table class="list-table">
+            <thead><tr><th>Funcție BN</th><th>Email</th><th>Rol</th>${canManage ? '<th></th>' : ''}</tr></thead>
+            <tbody>
+              ${bnUsers.map(u => `
+                <tr>
+                  <td><strong>${esc(u.name)}</strong></td>
+                  <td class="muted">${esc(u.email)}</td>
+                  <td><span class="badge-soft">${esc(u.role)}</span></td>
+                  ${canManage ? `<td style="text-align:right;"><button class="btn-secondary btn-sm" data-preview-user="${u.id}" type="button">${u.id === activeUserId ? 'Activ' : 'Vezi ca'}</button></td>` : ''}
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+      </details>
+
+      <div class="extra-users-section">
+        <div class="card-head" style="margin-bottom:10px;">
+          <div>
+            <h3>Asistenți &amp; Conturi Adiționale (${extraUsers.length})</h3>
+            <p class="muted small">Invită asistenți și alege manual exact ce module văd în dashboard.</p>
+          </div>
+          ${canManage ? '<button class="btn-primary btn-sm" id="inviteAssistantBtn" type="button">+ Invită asistent</button>' : ''}
+        </div>
+        ${extraUsers.length ? `
+          <table class="list-table">
+            <thead><tr><th>Membru</th><th>Email</th><th>Module permise</th><th></th></tr></thead>
+            <tbody>
+              ${extraUsers.map(u => `
+                <tr>
+                  <td><strong>${esc(u.name)}</strong></td>
+                  <td class="muted">${esc(u.email)}</td>
+                  <td><span class="muted small">${(u.permissions || []).length} module</span></td>
+                  <td style="text-align:right;">
+                    <div class="panel-actions" style="justify-content:flex-end;">
+                      ${canManage ? `<button class="btn-secondary btn-sm" data-edit-asst="${u.id}" type="button">Permisiuni</button>` : ''}
+                      ${canManage ? `<button class="btn-danger btn-sm" data-del-user="${u.id}" type="button">Elimină</button>` : ''}
+                    </div>
+                  </td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        ` : '<div class="empty-inline-box">Niciun asistent invitat încă. Folosește „+ Invită asistent” pentru a acorda acces granular.</div>'}
+      </div>
+    `;
+
+    document.getElementById('inviteAssistantBtn')?.addEventListener('click', () => openAssistantPermissionsModal(null));
+    document.querySelectorAll('[data-edit-asst]').forEach(b => b.addEventListener('click', () => {
+      const u = state.users.find(x => x.id === b.dataset.editAsst);
+      if (u) openAssistantPermissionsModal(u);
+    }));
+    document.querySelectorAll('[data-preview-user]').forEach(b => b.addEventListener('click', () => {
+      activeUserId = b.dataset.previewUser;
+      document.getElementById('adminModal').classList.add('is-hidden');
+      refreshCounters();
+      if (activeTab === 'cms') renderCmsMain();
+      if (activeTab === 'review') renderReview();
+      toast(`Previzualizare dashboard: ${getActiveUser().name}`, 'success');
     }));
     document.querySelectorAll('[data-del-user]').forEach(b => b.addEventListener('click', () => {
       state.users = state.users.filter(x => x.id !== b.dataset.delUser);
       persist();
       if (api.accessToken) api.saveUsersToDrive(config, state.users).catch(() => {});
       renderUsersTable();
+      toast('Acces revocat.');
     }));
   }
 
@@ -1529,22 +1753,6 @@
   document.querySelectorAll('[data-admin-tab]').forEach(b => b.addEventListener('click', () => openAdminModal(b.dataset.adminTab)));
   document.querySelectorAll('[data-close-modal]').forEach(b => b.addEventListener('click', () => document.getElementById(b.dataset.closeModal).classList.add('is-hidden')));
 
-  document.getElementById('addUserBtn').addEventListener('click', () => {
-    if (!isAdmin()) return toast('Doar Adminul poate adăuga utilizatori.', 'warn');
-    const name = document.getElementById('newUserName').value.trim();
-    const email = document.getElementById('newUserEmail').value.trim();
-    const role = document.getElementById('newUserRole').value;
-    if (!name || !email) return toast('Completează numele și emailul.', 'warn');
-    const initials = name.split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase();
-    state.users.push({ id: 'u-' + Date.now(), name, email, role, initials });
-    document.getElementById('newUserName').value = '';
-    document.getElementById('newUserEmail').value = '';
-    persist();
-    if (api.accessToken) api.saveUsersToDrive(config, state.users).catch(() => {});
-    renderUsersTable();
-    toast(`${name} adăugat ca ${role}`, 'success');
-  });
-
   document.getElementById('saveApiConfigBtn').addEventListener('click', () => {
     config = {
       clientId: document.getElementById('cfgClientId').value.trim(),
@@ -1564,10 +1772,8 @@
       document.getElementById('cfgDriveFolderId').value = drv.rootId;
       persist();
       renderUsersTable();
-      document.getElementById('apiStatusText').textContent = `Status: Drive sincronizat (Folder ID: ${drv.rootId}).`;
       toast('Google Drive sincronizat!', 'success');
     } catch (err) {
-      document.getElementById('apiStatusText').textContent = `Status: ${err.message}`;
       toast(err.message, 'warn');
     }
   });
@@ -1582,11 +1788,11 @@
     api.saveConfig(config);
     try {
       await api.connectGoogleOAuth(config);
-      document.getElementById('apiStatusText').textContent = 'Status: Conectat! Se sincronizează profilul, Blogger și Drive...';
 
       const gUser = await api.fetchGoogleUserInfo();
       if (gUser && gUser.email) {
-        const matched = state.users.find(u => (u.email || '').toLowerCase() === gUser.email.toLowerCase());
+        authenticatedEmail = gUser.email.toLowerCase().trim();
+        const matched = state.users.find(u => (u.email || '').toLowerCase() === authenticatedEmail);
         if (matched) activeUserId = matched.id;
       }
       refreshCounters();
@@ -1604,24 +1810,28 @@
       persist();
       renderBrowserPreview();
       if (activeTab === 'cms') renderCmsMain();
-      document.getElementById('apiStatusText').textContent = `Status: Live! ${synced.articles.length} articole, ${synced.pages.length} pagini + Drive sincronizat.`;
-      toast('Blogger + Drive conectate live!', 'success');
+      toast(`Conectat live! ${synced.articles.length} articole, ${synced.pages.length} pagini + Drive sincronizat.`, 'success');
     } catch (err) {
-      document.getElementById('apiStatusText').textContent = `Status: ${err.message}`;
       toast(err.message, 'warn');
     }
   });
 
   document.getElementById('openAccountBtn').addEventListener('click', () => {
+    ensureOfficialUsers();
     const list = document.getElementById('accountSwitchList');
-    const canSwitchRoles = isAdmin();
+    const canSwitchRoles = isFullAdminSession();
     list.innerHTML = (canSwitchRoles
-      ? state.users.map(u => `
-        <button class="account-card ${u.id === activeUserId ? 'is-active' : ''}" data-pick-user="${u.id}" type="button">
-          <div><strong>${esc(u.name)}</strong><div class="muted small">${esc(u.email)}</div></div>
-          <span class="badge-soft">${esc(u.role)}</span>
-        </button>
-      `).join('')
+      ? `
+        <div class="account-switch-scroll">
+          ${state.users.map(u => `
+            <button class="account-card ${u.id === activeUserId ? 'is-active' : ''}" data-pick-user="${u.id}" type="button">
+              <div><strong>${esc(u.name)}</strong><div class="muted small">${esc(u.email)}</div></div>
+              <span class="badge-soft">${esc(u.role)}</span>
+            </button>
+          `).join('')}
+        </div>
+        <button class="btn-secondary btn-full" id="quickInviteAsstBtn" type="button" style="margin-top:8px;">+ Invită asistent</button>
+      `
       : `<div class="account-card is-active"><div><strong>${esc(getActiveUser().name)}</strong><div class="muted small">${esc(getActiveUser().email)}</div></div><span class="badge-soft">${esc(getActiveUser().role)}</span></div>`)
       + `<button class="btn-danger btn-full" id="logoutGoogleBtn" type="button" style="margin-top:8px;">Deconectează-te (Sign out)</button>`;
 
@@ -1631,10 +1841,16 @@
       refreshCounters();
       if (activeTab === 'cms') renderCmsMain();
       if (activeTab === 'review') renderReview();
-      toast(`Rol activ: ${getActiveUser().name} (${getActiveUser().role})`);
+      toast(`Previzualizare: ${getActiveUser().name} (${getActiveUser().role})`);
     }));
 
+    list.querySelector('#quickInviteAsstBtn')?.addEventListener('click', () => {
+      document.getElementById('accountModal').classList.add('is-hidden');
+      openAssistantPermissionsModal(null);
+    });
+
     list.querySelector('#logoutGoogleBtn')?.addEventListener('click', () => {
+      authenticatedEmail = '';
       api.clearStoredSession();
       document.getElementById('accountModal').classList.add('is-hidden');
       document.body.classList.add('is-locked');
@@ -1644,23 +1860,26 @@
     document.getElementById('accountModal').classList.remove('is-hidden');
   });
 
-  // ---------------- AUTH GATE (WHITELIST STRICT PE CELE 11 ADRESE DE BIROU NAȚIONAL · SESIUNE 12H) ----------------
+  // ---------------- AUTH GATE (WHITELIST STRICT PE CELE 11 ADRESE BN + ASISTENȚI INVITAȚI · SESIUNE 12H) ----------------
   let sessionExpiryTimer = null;
 
   function isAllowedElsaEmail(email) {
     const e = (email || '').toLowerCase().trim();
-    return !!(window.ELSA_EMAIL_PROFILES && Object.prototype.hasOwnProperty.call(window.ELSA_EMAIL_PROFILES, e));
+    if (!e || e === 'admin@ro.elsa.org') return false;
+    if (window.ELSA_EMAIL_PROFILES && Object.prototype.hasOwnProperty.call(window.ELSA_EMAIL_PROFILES, e)) return true;
+    return (state.users || []).some(u => (u.email || '').toLowerCase().trim() === e);
   }
 
   function ensureUserForEmail(emailLow) {
+    authenticatedEmail = emailLow;
     const profile = window.ELSA_EMAIL_PROFILES[emailLow];
     let matched = state.users.find(u => (u.email || '').toLowerCase() === emailLow);
-    if (!matched) {
+    if (!matched && profile) {
       matched = { id: 'u-' + Date.now(), name: profile.name, email: emailLow, role: profile.role, initials: profile.initials };
       state.users.push(matched);
     }
-    activeUserId = matched.id;
-    return { matched, profile };
+    if (matched) activeUserId = matched.id;
+    return { matched, profile: profile || getActiveProfile() };
   }
 
   function scheduleSessionExpiry(session) {
