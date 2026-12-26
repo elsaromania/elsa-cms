@@ -135,6 +135,15 @@ code {
   color: var(--text-primary);
   box-shadow: inset 0 0 0 1px var(--border-strong);
 }
+.tab-btn.tab-write {
+  color: #93c5fd;
+  background: rgba(58, 119, 234, 0.12);
+}
+.tab-btn.tab-write.is-active {
+  background: var(--elsa-blue);
+  color: #ffffff;
+  box-shadow: none;
+}
 .tab-counter {
   background: var(--elsa-orange);
   color: #fff;
@@ -978,6 +987,62 @@ kbd {
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
 }
+
+.writer-shell {
+  height: 100%;
+  overflow-y: auto;
+  padding: 24px 32px;
+  max-width: 1380px;
+  margin: 0 auto;
+}
+.article-live-paper {
+  background: #ffffff;
+  color: #1f2937;
+  border: 1px solid var(--border-strong);
+  border-radius: 0 0 var(--radius-sm) var(--radius-sm);
+  padding: 24px 28px;
+  min-height: 260px;
+  line-height: 1.72;
+  font-size: 15.5px;
+}
+.article-live-paper h2 { color: #0a3087; font-size: 22px; margin: 20px 0 8px; }
+.article-live-paper h3 { color: #1d4ed8; font-size: 18px; margin: 16px 0 6px; }
+.article-live-paper p { margin-bottom: 12px; }
+.article-live-paper ul, .article-live-paper ol { margin: 0 0 14px 22px; }
+.article-live-paper blockquote { border-left: 3px solid #0a3087; background: #f3f5f9; padding: 10px 14px; margin: 14px 0; font-style: italic; }
+.article-live-paper img { max-width: 100%; border-radius: 10px; margin: 12px 0; }
+.article-live-paper hr { border: none; border-top: 1px solid #e2e8f0; margin: 18px 0; }
+
+.grammar-panel {
+  background: var(--bg-input);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.grammar-item {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--elsa-orange);
+  border-radius: 6px;
+  padding: 9px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.grammar-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.grammar-fix-btn {
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(34, 197, 94, 0.16);
+  color: #86efac;
+  border: 1px solid rgba(34, 197, 94, 0.35);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.grammar-fix-btn:hover { background: rgba(34, 197, 94, 0.28); }
 
 /* ================= TOAST ================= */
 .toast-container { position: fixed; right: 18px; bottom: 18px; display: flex; flex-direction: column; gap: 8px; z-index: 1200; }
