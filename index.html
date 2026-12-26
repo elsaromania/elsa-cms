@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=9" />
+  <link rel="stylesheet" href="styles.css?v=10" />
 </head>
 <body class="is-locked">
   <script>
@@ -220,11 +220,11 @@
             <button class="cms-subtab is-active" role="tab" aria-selected="true" data-cms-side="collections" type="button" title="Colecții" aria-label="Colecții">
               <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
             </button>
-            <button class="cms-subtab" role="tab" aria-selected="false" data-cms-side="folders" type="button" title="Foldere" aria-label="Foldere">
+            <button class="cms-subtab" role="tab" aria-selected="false" data-cms-side="folders" type="button" title="Arhivă pe ani" aria-label="Arhivă pe ani">
               <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/></svg>
             </button>
-            <button class="cms-subtab" role="tab" aria-selected="false" data-cms-side="tags" type="button" title="Taguri" aria-label="Taguri">
-              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><circle cx="7" cy="7" r="1.5"/></svg>
+            <button class="cms-subtab" role="tab" aria-selected="false" data-cms-side="activity" type="button" title="Activitate &amp; Status" aria-label="Activitate și status">
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
             </button>
           </div>
 
@@ -242,6 +242,7 @@
 
             <div class="group-label">Pagini &amp; Module</div>
             <button class="side-item" data-collection="projects" type="button"><span>Project Cards</span><span class="count-chip" id="cntProjects">0</span></button>
+            <button class="side-item" data-collection="partners" type="button"><span>Sigle Parteneri</span><span class="count-chip" id="cntPartners">0</span></button>
             <button class="side-item" data-collection="documents" type="button"><span>National Documents</span></button>
             <button class="side-item" data-collection="banner" type="button"><span>Home Banner</span></button>
             <button class="side-item" data-collection="about" type="button"><span>About Us</span></button>
@@ -250,18 +251,17 @@
             <button class="side-item" data-collection="error404" type="button"><span>Pagina 404</span></button>
 
             <div class="group-label">Identitate</div>
-            <button class="side-item" data-collection="branding" type="button"><span>Branding &amp; Teme</span></button>
+            <button class="side-item" data-collection="branding" type="button"><span>Branding &amp; Proiecte</span></button>
           </div>
 
           <div class="cms-side-panel" id="cmsSide-folders">
-            <input class="side-search" id="folderSearchInput" type="search" placeholder="Caută foldere..." aria-label="Caută foldere" />
-            <button class="btn-primary btn-sm btn-full" id="createFolderBtn" type="button">+ Folder nou</button>
+            <input class="side-search" id="folderSearchInput" type="search" placeholder="Filtrează arhiva pe ani..." aria-label="Filtrează arhiva" />
             <div class="side-list" id="foldersList"></div>
           </div>
 
-          <div class="cms-side-panel" id="cmsSide-tags">
-            <input class="side-search" id="tagSearchInput" type="search" placeholder="Caută taguri..." aria-label="Caută taguri" />
-            <div class="side-list" id="tagsSidebarList"></div>
+          <div class="cms-side-panel" id="cmsSide-activity">
+            <div class="group-label" style="margin-top:0;">Activitate recentă</div>
+            <div class="side-list" id="activitySidebarList"></div>
           </div>
         </aside>
 
@@ -369,45 +369,35 @@
       </div>
 
       <div class="modal-body" id="adminTab-users">
-        <div class="add-user-row">
-          <input type="text" id="newUserName" placeholder="Nume complet" aria-label="Nume complet" />
-          <input type="email" id="newUserEmail" placeholder="nume@ro.elsa.org" aria-label="Adresă email" />
-          <select id="newUserRole" aria-label="Rol utilizator">
-            <option value="Author">Author (doar draft)</option>
-            <option value="Reviewer">Reviewer (comentarii + aprobare)</option>
-            <option value="Editor">Editor (editare + publish)</option>
-            <option value="Admin">Admin (control total)</option>
-          </select>
-          <button class="btn-primary btn-sm" id="addUserBtn" type="button">+ Adaugă</button>
-        </div>
         <div id="usersTableWrap"></div>
       </div>
 
       <div class="modal-body is-hidden" id="adminTab-api">
-        <div class="form-grid-2">
-          <label class="field">
-            <span>Google OAuth Client ID</span>
-            <input type="text" id="cfgClientId" placeholder="xxxx.apps.googleusercontent.com" />
-          </label>
-          <label class="field">
-            <span>Blogger Blog ID</span>
-            <input type="text" id="cfgBlogId" placeholder="Detectat automat la conectare" />
-          </label>
-          <label class="field">
-            <span>Blog URL</span>
-            <input type="url" id="cfgBlogUrl" value="https://elsaromania.blogspot.com/" />
-          </label>
-          <label class="field">
-            <span>Google Drive Folder ID</span>
-            <input type="text" id="cfgDriveFolderId" placeholder="Lasă gol — se creează automat ELSA_CMS_DATA" />
-          </label>
+        <div class="api-config-card">
+          <div class="api-config-grid">
+            <label class="field">
+              <span>Google OAuth Client ID</span>
+              <input type="text" id="cfgClientId" placeholder="xxxx.apps.googleusercontent.com" />
+            </label>
+            <label class="field">
+              <span>Blogger Blog ID</span>
+              <input type="text" id="cfgBlogId" placeholder="Detectat automat la conectare" />
+            </label>
+            <label class="field">
+              <span>Blog URL (sau domeniu custom)</span>
+              <input type="url" id="cfgBlogUrl" value="https://elsaromania.blogspot.com/" />
+            </label>
+            <label class="field">
+              <span>Google Drive Folder ID</span>
+              <input type="text" id="cfgDriveFolderId" placeholder="Se creează automat ELSA_CMS_DATA" />
+            </label>
+          </div>
+          <div class="api-config-footer">
+            <button class="btn-secondary" id="saveApiConfigBtn" type="button">Salvează setările</button>
+            <button class="btn-secondary" id="syncDriveNowBtn" type="button">Sincronizează Drive</button>
+            <button class="btn-primary" id="connectGoogleOAuthBtn" type="button">Conectează-te cu Google</button>
+          </div>
         </div>
-        <div class="panel-actions">
-          <button class="btn-secondary" id="saveApiConfigBtn" type="button">Salvează</button>
-          <button class="btn-secondary" id="syncDriveNowBtn" type="button">Sincronizează Drive</button>
-          <button class="btn-primary" id="connectGoogleOAuthBtn" type="button">Conectează-te cu Google</button>
-        </div>
-        <p class="muted small" id="apiStatusText">Status: Mod Demo Local activ.</p>
       </div>
 
       <div class="modal-body is-hidden" id="adminTab-backups">
@@ -457,10 +447,10 @@
   <!-- ================= TOASTS ================= -->
   <div class="toast-container" id="toastContainer" role="status" aria-live="polite"></div>
 
-  <script src="data.js?v=9"></script>
-  <script src="webp.js?v=9"></script>
-  <script src="api.js?v=9"></script>
-  <script src="editors.js?v=9"></script>
-  <script src="app.js?v=9"></script>
+  <script src="data.js?v=10"></script>
+  <script src="webp.js?v=10"></script>
+  <script src="api.js?v=10"></script>
+  <script src="editors.js?v=10"></script>
+  <script src="app.js?v=10"></script>
 </body>
 </html>
