@@ -444,24 +444,56 @@ window.ELSA_SEED_DATA = {
     ]
   },
 
+  socialCatalog: [
+    { id: 'instagram', name: 'Instagram', placeholder: 'https://www.instagram.com/elsaromania/', svg: '<svg viewBox="0 0 24 24"><path d="M7.8 2h8.4C19.4 2 22 4.6 22 7.8v8.4a5.8 5.8 0 0 1-5.8 5.8H7.8C4.6 22 2 19.4 2 16.2V7.8A5.8 5.8 0 0 1 7.8 2m-.2 2A3.6 3.6 0 0 0 4 7.6v8.8C4 18.39 5.61 20 7.6 20h8.8a3.6 3.6 0 0 0 3.6-3.6V7.6C20 5.61 18.39 4 16.4 4H7.6m9.65 1.5a1.25 1.25 0 0 1 1.25 1.25A1.25 1.25 0 0 1 17.25 8 1.25 1.25 0 0 1 16 6.75a1.25 1.25 0 0 1 1.25-1.25M12 7a5 5 0 0 1 5 5 5 5 0 0 1-5 5 5 5 0 0 1-5-5 5 5 0 0 1 5-5m0 2a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3Z"/></svg>' },
+    { id: 'linkedin', name: 'LinkedIn', placeholder: 'https://www.linkedin.com/company/elsa-romania/', svg: '<svg viewBox="0 0 24 24"><path d="M19 3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14m-.5 15.5v-5.3a3.26 3.26 0 0 0-3.26-3.26c-.85 0-1.84.52-2.28 1.3v-1.11h-2.79v8.37h2.79v-4.93c0-.77.62-1.4 1.39-1.4a1.4 1.4 0 0 1 1.4 1.4v4.93h2.75M6.88 8.56a1.68 1.68 0 0 0 1.68-1.68c0-.93-.75-1.69-1.68-1.69a1.69 1.69 0 0 0-1.69 1.69c0 .93.76 1.68 1.69 1.68m1.39 9.94v-8.37H5.5v8.37h2.77Z"/></svg>' },
+    { id: 'facebook', name: 'Facebook', placeholder: 'https://www.facebook.com/elsaromania', svg: '<svg viewBox="0 0 24 24"><path d="M12 2.04c-5.5 0-10 4.49-10 10.02 0 5 3.66 9.15 8.44 9.9v-7H7.9v-2.9h2.54V9.85c0-2.51 1.49-3.89 3.78-3.89 1.09 0 2.23.19 2.23.19v2.47h-1.26c-1.24 0-1.63.77-1.63 1.56v1.88h2.78l-.45 2.9h-2.33v7a10 10 0 0 0 8.44-9.9c0-5.53-4.5-10.02-10-10.02Z"/></svg>' },
+    { id: 'youtube', name: 'YouTube', placeholder: 'https://www.youtube.com/@elsaromania', svg: '<svg viewBox="0 0 24 24"><path d="M10 15l5.19-3L10 9v6m11.56-7.83c.13.47.22 1.1.28 1.9.07.8.1 1.49.1 2.09L22 12c0 2.19-.16 3.8-.44 4.83-.25.9-.83 1.48-1.73 1.73-.47.13-1.33.22-2.65.28-1.3.07-2.49.1-3.59.1L12 19c-4.19 0-6.8-.16-7.83-.44-.9-.25-1.48-.83-1.73-1.73-.13-.47-.22-1.1-.28-1.9-.07-.8-.1-1.49-.1-2.09L22 12c0-2.19.16-3.8.44-4.83.25-.9.83 1.48 1.73 1.73Z"/></svg>' },
+    { id: 'tiktok', name: 'TikTok', placeholder: 'https://www.tiktok.com/@elsaromania', svg: '<svg viewBox="0 0 24 24"><path d="M16.6 5.82s.51.5 0 0A4.278 4.278 0 0 1 15.54 3h-3.09v12.4a2.592 2.592 0 0 1-2.59 2.5c-1.42 0-2.6-1.16-2.6-2.6 0-1.72 1.66-3.01 3.37-2.48V9.66c-3.45-.46-6.47 2.22-6.47 5.64 0 3.33 2.76 5.7 5.69 5.7 3.14 0 5.69-2.55 5.69-5.7V9.01a7.35 7.35 0 0 0 4.3 1.38V7.3s-1.88.09-3.24-1.48Z"/></svg>' },
+    { id: 'x', name: 'X / Twitter', placeholder: 'https://x.com/elsaromania', svg: '<svg viewBox="0 0 24 24"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>' },
+    { id: 'whatsapp', name: 'WhatsApp', placeholder: 'https://wa.me/40...', svg: '<svg viewBox="0 0 24 24"><path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91S17.5 2 12.04 2m.01 16.67c-1.48 0-2.93-.4-4.2-1.15l-.3-.18-3.12.82.83-3.04-.2-.31a8.19 8.19 0 0 1-1.26-4.38c0-4.54 3.7-8.24 8.24-8.24 4.54 0 8.24 3.7 8.24 8.24 0 4.55-3.7 8.24-8.23 8.24m4.52-6.17c-.25-.12-1.47-.72-1.7-.81-.23-.08-.39-.12-.56.12-.17.25-.64.81-.79.97-.14.17-.29.19-.54.06-.25-.12-1.05-.39-2-1.23-.74-.66-1.24-1.47-1.39-1.72-.14-.25-.02-.38.11-.5.11-.11.25-.29.37-.43.12-.14.17-.25.25-.41.08-.17.04-.31-.02-.43s-.56-1.34-.76-1.84c-.2-.48-.41-.42-.56-.43h-.48c-.17 0-.43.06-.66.31-.22.25-.86.84-.86 2.05s.88 2.38 1 2.55c.13.17 1.74 2.65 4.21 3.72.59.25 1.05.41 1.41.52.59.19 1.13.16 1.56.1.48-.07 1.47-.6 1.68-1.18.21-.58.21-1.07.14-1.18-.06-.12-.22-.19-.47-.31Z"/></svg>' },
+    { id: 'telegram', name: 'Telegram', placeholder: 'https://t.me/elsaromania', svg: '<svg viewBox="0 0 24 24"><path d="m20.665 3.717-17.73 6.837c-1.21.486-1.203 1.161-.222 1.462l4.552 1.42 10.532-6.645c.498-.303.953-.14.579.192l-8.533 7.701h-.002l-.313 4.693c.46 0 .663-.211.921-.46l2.211-2.15 4.599 3.397c.848.467 1.457.227 1.668-.785l3.019-14.228c.309-1.239-.473-1.8-1.282-1.434z"/></svg>' },
+    { id: 'discord', name: 'Discord', placeholder: 'https://discord.gg/...', svg: '<svg viewBox="0 0 24 24"><path d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.874-1.295 1.226-1.994.021-.041.001-.09-.041-.106a13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.929 1.793 8.18 1.793 12.061 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.894.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.028zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.418-2.157 2.418z"/></svg>' },
+    { id: 'spotify', name: 'Spotify', placeholder: 'https://open.spotify.com/...', svg: '<svg viewBox="0 0 24 24"><path d="M12 2C6.477 2 2 6.477 2 12s4.477 10 10 10 10-4.477 10-10A10 10 0 0 0 12 2m4.586 14.424a.627.627 0 0 1-.86.208c-2.355-1.439-5.32-1.764-8.812-.966a.625.625 0 1 1-.278-1.22c3.821-.873 7.1-.506 9.742 1.118a.627.627 0 0 1 .208.86m1.225-2.724a.784.784 0 0 1-1.077.258c-2.695-1.656-6.804-2.135-9.99-1.168a.784.784 0 1 1-.453-1.5c3.634-1.103 8.163-.574 11.262 1.333a.784.784 0 0 1 .258 1.077m.106-2.835C14.692 8.95 9.375 8.775 6.297 9.71a.94.94 0 1 1-.55-1.8c3.535-1.073 9.404-.866 13.115 1.337a.94.94 0 0 1-.945 1.616"/></svg>' },
+    { id: 'threads', name: 'Threads', placeholder: 'https://www.threads.net/@elsaromania', svg: '<svg viewBox="0 0 24 24"><path d="M12.004 2C6.477 2 2 6.477 2 12s4.477 10 10.004 10 10-4.477 10-10-4.477-10-10-10m4.053 12.164c-.235 2.126-1.574 3.498-3.987 3.498-2.628 0-4.32-1.89-4.32-4.814 0-3.07 1.83-4.99 4.49-4.99 2.502 0 4.103 1.644 4.103 4.12 0 .324-.029.658-.088.98H9.72c.118 1.82 1.147 2.872 2.574 2.872 1.03 0 1.765-.47 1.97-1.166h1.793zm-4.007-4.52c-1.353 0-2.265.95-2.324 2.45h4.648c-.059-1.5-.97-2.45-2.324-2.45z"/></svg>' },
+    { id: 'github', name: 'GitHub', placeholder: 'https://github.com/elsaromania', svg: '<svg viewBox="0 0 24 24"><path d="M12 2A10 10 0 0 0 2 12c0 4.42 2.87 8.17 6.84 9.5.5.08.66-.23.66-.5v-1.69c-2.77.6-3.36-1.34-3.36-1.34-.46-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.6.07-.6 1 .07 1.53 1.03 1.53 1.03.87 1.52 2.34 1.07 2.91.83.09-.65.35-1.09.63-1.34-2.22-.25-4.55-1.11-4.55-4.92 0-1.11.38-2 1.03-2.71-.1-.25-.45-1.29.1-2.64 0 0 .84-.27 2.75 1.02.79-.22 1.65-.33 2.5-.33.85 0 1.71.11 2.5.33 1.91-1.29 2.75-1.02 2.75-1.02.55 1.35.2 2.39.1 2.64.65.71 1.03 1.6 1.03 2.71 0 3.82-2.34 4.66-4.57 4.91.36.31.69.92.69 1.85V21c0 .27.16.59.67.5C19.14 20.16 22 16.42 22 12A10 10 0 0 0 12 2Z"/></svg>' },
+    { id: 'mail', name: 'Email', placeholder: 'mailto:contact@ro.elsa.org', svg: '<svg viewBox="0 0 24 24"><path d="M20 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2m0 4-8 5-8-5V6l8 5 8-5v2Z"/></svg>' }
+  ],
+
   headerFooter: {
-    logoUrl: '',
+    _themeSeedV2: true,
+    logoUrl: 'https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEiRESU8AEGCcgAtOeDUyCsyXfAATdJ3mAbzPoiAAMyociPPBYNwFPR6KbGjL7PrcDeDPzV4Wxv5N4BfCxJbOx6QAWl2vbEutQGxPFDSQIQO9o0qC8NAzhfaX8dIjlKahmFJH-_7av8I_3ILlM2VGDYCFrloPgHfNbA-ZGxnq0vRZsM65yMqWMe6FJ5lGDZR/s1600/Sigla%20ELSA%20Romania%20Albastra%20RGB%20(1).png',
     navLinks: [
-      { label: 'About us', url: '/p/about-us.html' },
-      { label: 'For Members', url: '/p/national-documents.html' },
-      { label: 'Projects', url: '/p/project-cards.html' },
-      { label: 'Blog', url: '/p/blog.html' },
-      { label: 'Partners', url: '/p/parteneri.html' }
+      {
+        label: 'About us',
+        url: '/p/about-us.html',
+        sublinks: [
+          { label: 'ELSA Romania', url: '/p/elsa-romania.html' },
+          { label: 'Former Members', url: '/p/istoric-membrii-bn.html' },
+          { label: 'Local Groups', url: '/p/local-groups.html' }
+        ]
+      },
+      {
+        label: 'For Members',
+        url: '-',
+        sublinks: [
+          { label: 'National Documents', url: '/p/national-documents.html' },
+          { label: "Officers' Portal", url: 'https://officers.elsa.org/' }
+        ]
+      },
+      { label: 'Projects', url: '/p/project-cards.html', sublinks: [] },
+      { label: 'Blog', url: '/p/blog.html', sublinks: [] },
+      { label: 'Partners', url: '/p/parteneri.html', sublinks: [] }
     ],
     ctaText: 'Contact Us',
     ctaUrl: '/p/contact.html',
     footerTitle: 'ELSA Romania',
     footerDesc: "The European Law Students' Association - România.",
-    social: {
-      instagram: 'https://www.instagram.com/elsaromania/',
-      linkedin: 'https://www.linkedin.com/company/elsa-romania/',
-      tiktok: 'https://www.tiktok.com/@elsaromania'
-    },
+    socialLinks: [
+      { platform: 'instagram', url: 'https://instagram.com', enabled: true },
+      { platform: 'linkedin', url: 'https://linkedin.com', enabled: true },
+      { platform: 'tiktok', url: 'https://www.tiktok.com/@elsaromania', enabled: true }
+    ],
     footerCols: [
       {
         heading: 'Arii de activitate',
@@ -469,16 +501,27 @@ window.ELSA_SEED_DATA = {
           { label: 'External Relations & Expansion', url: '/p/external-relations.html' },
           { label: 'Financial Management', url: '/p/financial-management.html' },
           { label: 'Internal Management', url: '/p/internal-management.html' },
-          { label: 'Academic Activities', url: '/p/academic-activities.html' }
+          { label: 'Academic Activities', url: '/p/academic-activities.html' },
+          { label: 'Competitions', url: '/p/competitions.html' },
+          { label: 'Seminars & Conferences', url: '/p/seminars-conferences.html' },
+          { label: 'Professional Development', url: '/p/professional-development.html' },
+          { label: 'Marketing & Public Relations', url: '/p/marketing-pr.html' },
+          { label: 'Human Resources', url: '/p/human-resources.html' },
+          { label: 'Fundraising', url: '/p/fundraising.html' }
         ]
       },
       {
         heading: 'Projects',
         links: [
           { label: 'Competitions', url: '/p/competitions.html' },
-          { label: 'Legal Research Group', url: '/p/legal-research-group.html' },
+          { label: 'Legal Research Group', url: '/p/legal-research-groups.html' },
           { label: 'ELSA Law Review', url: '/p/elsa-law-review.html' },
-          { label: 'Annual Human Rights Campaign', url: '/p/ahrc.html' }
+          { label: 'Annual Human Rights Campaign', url: '/p/human-rights-campaign.html' },
+          { label: 'ELSA Traineeships', url: '/p/elsa-traineeships.html' },
+          { label: 'ELSA Delegations', url: '/p/elsa-delegations.html' },
+          { label: 'ELSA Law Schools', url: '/p/elsa-law-schools.html' },
+          { label: 'National Meetings', url: '/p/national-meetings.html' },
+          { label: 'Trainings', url: '/p/trainings.html' }
         ]
       },
       {
