@@ -1588,12 +1588,17 @@
 
   document.getElementById('openAccountBtn').addEventListener('click', () => {
     const list = document.getElementById('accountSwitchList');
-    list.innerHTML = state.users.map(u => `
-      <button class="account-card ${u.id === activeUserId ? 'is-active' : ''}" data-pick-user="${u.id}" type="button">
-        <div><strong>${esc(u.name)}</strong><div class="muted small">${esc(u.email)}</div></div>
-        <span class="badge-soft">${esc(u.role)}</span>
-      </button>
-    `).join('');
+    const canSwitchRoles = isAdmin();
+    list.innerHTML = (canSwitchRoles
+      ? state.users.map(u => `
+        <button class="account-card ${u.id === activeUserId ? 'is-active' : ''}" data-pick-user="${u.id}" type="button">
+          <div><strong>${esc(u.name)}</strong><div class="muted small">${esc(u.email)}</div></div>
+          <span class="badge-soft">${esc(u.role)}</span>
+        </button>
+      `).join('')
+      : `<div class="account-card is-active"><div><strong>${esc(getActiveUser().name)}</strong><div class="muted small">${esc(getActiveUser().email)}</div></div><span class="badge-soft">${esc(getActiveUser().role)}</span></div>`)
+      + `<button class="btn-danger btn-full" id="logoutGoogleBtn" type="button" style="margin-top:8px;">Deconectează-te (Sign out)</button>`;
+
     list.querySelectorAll('[data-pick-user]').forEach(b => b.addEventListener('click', () => {
       activeUserId = b.dataset.pickUser;
       document.getElementById('accountModal').classList.add('is-hidden');
@@ -1602,8 +1607,99 @@
       if (activeTab === 'review') renderReview();
       toast(`Rol activ: ${getActiveUser().name} (${getActiveUser().role})`);
     }));
+
+    list.querySelector('#logoutGoogleBtn')?.addEventListener('click', () => {
+      api.clearStoredToken();
+      document.getElementById('accountModal').classList.add('is-hidden');
+      document.body.classList.add('is-locked');
+      const st = document.getElementById('authGateStatus');
+      if (st) { st.textContent = 'Te-ai deconectat.'; st.className = 'auth-status is-info'; }
+    });
     document.getElementById('accountModal').classList.remove('is-hidden');
   });
+
+  // ---------------- AUTH GATE (BLOCARE TOTALĂ PÂNĂ LA LOGIN GOOGLE @ELSA) ----------------
+  function isAllowedElsaEmail(email) {
+    const e = (email || '').toLowerCase().trim();
+    return e.endsWith('@ro.elsa.org') || e.endsWith('@elsa.org');
+  }
+
+  async function completeAuthenticatedSession(statusEl) {
+    const setGateMsg = (txt, isInfo = false) => {
+      if (!statusEl) return;
+      statusEl.textContent = txt;
+      statusEl.className = isInfo ? 'auth-status is-info' : 'auth-status';
+    };
+
+    const gUser = await api.fetchGoogleUserInfo();
+    if (!gUser || !gUser.email || !isAllowedElsaEmail(gUser.email)) {
+      api.clearStoredToken();
+      document.body.classList.add('is-locked');
+      setGateMsg(`Acces respins (${gUser?.email || 'cont necunoscut'}). Conectează-te cu o adresă oficială @ro.elsa.org sau @elsa.org.`);
+      return false;
+    }
+
+    const emailLow = gUser.email.toLowerCase();
+    let matched = state.users.find(u => (u.email || '').toLowerCase() === emailLow);
+    if (!matched) {
+      const initials = (gUser.name || emailLow).split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase();
+      matched = { id: 'u-' + Date.now(), name: gUser.name || emailLow, email: emailLow, role: 'Author', initials };
+      state.users.push(matched);
+    }
+    activeUserId = matched.id;
+
+    setGateMsg('Se încarcă datele ELSA România...', true);
+    try {
+      const synced = await api.syncFromBlogger(config, window.ELSA_AREAS, state.projects);
+      config.blogId = synced.blogId;
+      if (synced.articles.length) state.articles = synced.articles;
+      if (synced.pages.length) state.pages = synced.pages;
+      const drv = await api.syncCmsDataWithDrive(config, state);
+      config.driveFolderId = drv.rootId;
+      persist();
+    } catch (err) {
+      // Dacă Blogger/Drive nu răspunde temporar, deblocăm totuși după ce identitatea ELSA a fost verificată
+      toast(err.message, 'warn');
+    }
+
+    document.body.classList.remove('is-locked');
+    refreshCounters();
+    renderBrowserPreview();
+    return true;
+  }
+
+  document.getElementById('authGateLoginBtn')?.addEventListener('click', async () => {
+    const btn = document.getElementById('authGateLoginBtn');
+    const lbl = document.getElementById('authGateBtnLabel');
+    const statusEl = document.getElementById('authGateStatus');
+    btn.disabled = true;
+    lbl.textContent = 'Se conectează...';
+    if (statusEl) statusEl.classList.add('is-hidden');
+    try {
+      await api.connectGoogleOAuth(config);
+      await completeAuthenticatedSession(statusEl);
+    } catch (err) {
+      if (statusEl) {
+        statusEl.textContent = err.message || 'Autentificarea a eșuat.';
+        statusEl.className = 'auth-status';
+      }
+    } finally {
+      btn.disabled = false;
+      lbl.textContent = 'Conectează-te cu Google';
+    }
+  });
+
+  // La încărcare: dacă există deja un token valid în sesiune, verificăm automat emailul ELSA; altfel rămâne blocat.
+  (async function bootstrapAuth() {
+    if (api.accessToken) {
+      const statusEl = document.getElementById('authGateStatus');
+      if (statusEl) { statusEl.textContent = 'Se verifică sesiunea ELSA...'; statusEl.className = 'auth-status is-info'; }
+      const ok = await completeAuthenticatedSession(statusEl);
+      if (!ok) document.body.classList.add('is-locked');
+    } else {
+      document.body.classList.add('is-locked');
+    }
+  })();
 
   document.getElementById('sharePreviewBtn').addEventListener('click', () => {
     navigator.clipboard?.writeText(config.blogUrl || 'https://elsaromania.blogspot.com/');
