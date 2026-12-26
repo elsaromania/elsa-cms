@@ -52,7 +52,7 @@ window.ELSA_EMAIL_PROFILES = {
     role: 'Editor',
     initials: 'PR',
     tabs: ['browser', 'cms', 'files', 'write', 'review'],
-    collections: ['dashboard', 'articles', 'pages', 'board', 'team', 'former-board', 'local-groups', 'projects', 'partners', 'documents', 'banner', 'about', 'contact', 'legal', 'error404'],
+    collections: ['dashboard', 'articles', 'pages', 'board', 'team', 'former-board', 'local-groups', 'projects', 'partners', 'documents', 'banner', 'header-footer', 'about', 'contact', 'legal', 'error404'],
     docAreas: ['PR'],
     articleAreas: '*',
     canWriteArticles: true,
@@ -196,6 +196,7 @@ window.ELSA_PERMISSION_CATALOG = [
   { key: 'former-board', label: 'Former Board History', desc: 'Istoricul mandatelor BN' },
   { key: 'local-groups', label: 'Local Groups', desc: 'Filiale și harta grupurilor' },
   { key: 'banner', label: 'Home Banner', desc: 'Bannerul principal' },
+  { key: 'header-footer', label: 'Header & Footer', desc: 'Meniu navigare, buton CTA și coloane footer' },
   { key: 'about', label: 'About Us', desc: 'Pagina Despre noi' },
   { key: 'contact', label: 'Contact & FAQ', desc: 'Formular, rutare și FAQ' },
   { key: 'legal', label: 'Legal & Confidențialitate', desc: 'GDPR și politici' },
@@ -440,6 +441,55 @@ window.ELSA_SEED_DATA = {
       { title: 'Grupuri Locale', url: '/p/local-groups.html', desc: 'Descoperă harta interactivă și filiala ELSA din centrul tău universitar.' },
       { title: 'Documente Naționale', url: '/p/national-documents.html', desc: 'Accesează statute, ghiduri, manuale și resurse oficiale ale asociației.' },
       { title: 'Despre ELSA România', url: '/p/about-us.html', desc: 'Află valorile noastre, misiunea și structura Biroului Național.' }
+    ]
+  },
+
+  headerFooter: {
+    logoUrl: '',
+    navLinks: [
+      { label: 'About us', url: '/p/about-us.html' },
+      { label: 'For Members', url: '/p/national-documents.html' },
+      { label: 'Projects', url: '/p/project-cards.html' },
+      { label: 'Blog', url: '/p/blog.html' },
+      { label: 'Partners', url: '/p/parteneri.html' }
+    ],
+    ctaText: 'Contact Us',
+    ctaUrl: '/p/contact.html',
+    footerTitle: 'ELSA Romania',
+    footerDesc: "The European Law Students' Association - România.",
+    social: {
+      instagram: 'https://www.instagram.com/elsaromania/',
+      linkedin: 'https://www.linkedin.com/company/elsa-romania/',
+      tiktok: 'https://www.tiktok.com/@elsaromania'
+    },
+    footerCols: [
+      {
+        heading: 'Arii de activitate',
+        links: [
+          { label: 'External Relations & Expansion', url: '/p/external-relations.html' },
+          { label: 'Financial Management', url: '/p/financial-management.html' },
+          { label: 'Internal Management', url: '/p/internal-management.html' },
+          { label: 'Academic Activities', url: '/p/academic-activities.html' }
+        ]
+      },
+      {
+        heading: 'Projects',
+        links: [
+          { label: 'Competitions', url: '/p/competitions.html' },
+          { label: 'Legal Research Group', url: '/p/legal-research-group.html' },
+          { label: 'ELSA Law Review', url: '/p/elsa-law-review.html' },
+          { label: 'Annual Human Rights Campaign', url: '/p/ahrc.html' }
+        ]
+      },
+      {
+        heading: 'Support',
+        links: [
+          { label: 'Contact', url: '/p/contact.html' },
+          { label: 'About us', url: '/p/about-us.html' },
+          { label: 'Legal', url: '/p/legal.html' },
+          { label: 'Politică de confidențialitate', url: '/p/politica-de-confidentialitate.html' }
+        ]
+      }
     ]
   },
 
