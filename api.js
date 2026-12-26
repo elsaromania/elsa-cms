@@ -391,6 +391,13 @@ ${formatRichTextBlock(fullText)}
 </div>`;
   }
 
+  function compileHeaderFooterHtml(hf) {
+    const safeJson = JSON.stringify(hf, null, 2).replace(/<\//g, '<\\/');
+    return `<div class="elsa-chrome-config" data-updated="${new Date().toISOString().slice(0, 10)}">
+  <script type="application/json" id="elsaHeaderFooterConfig">${safeJson}</script>
+</div>`;
+  }
+
   function compilePartnersHtml(partners) {
     const activeList = (partners || []).filter(p => p.active !== false);
     const items = activeList.map(p => {
@@ -1042,6 +1049,7 @@ ${linksHtml}
     compileContactHtml,
     compileAboutHtml,
     compileLegalPageHtml,
+    compileHeaderFooterHtml,
     compilePartnersHtml,
     compile404Html,
     connectGoogleOAuth,
