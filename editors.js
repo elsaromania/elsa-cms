@@ -1321,23 +1321,41 @@
   }
 
   // ===================== 14. HEADER & FOOTER (MKT, PR, BEE) =====================
+  const GRIP_SVG = '<svg viewBox="0 0 16 16" fill="currentColor" width="14" height="14" aria-hidden="true"><circle cx="5.5" cy="3.5" r="1.25"/><circle cx="10.5" cy="3.5" r="1.25"/><circle cx="5.5" cy="8" r="1.25"/><circle cx="10.5" cy="8" r="1.25"/><circle cx="5.5" cy="12.5" r="1.25"/><circle cx="10.5" cy="12.5" r="1.25"/></svg>';
+  const CHEVRON_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" width="14" height="14" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>';
+
   function renderHeaderFooter(container, ctx) {
     const { state } = ctx;
-    if (!state.headerFooter) {
-      state.headerFooter = JSON.parse(JSON.stringify(window.ELSA_SEED_DATA.headerFooter));
+    const seedHf = window.ELSA_SEED_DATA.headerFooter;
+    if (!state.headerFooter || !state.headerFooter._themeSeedV2) {
+      state.headerFooter = JSON.parse(JSON.stringify(seedHf));
+      ctx.persist();
     }
     const hf = state.headerFooter;
+    const catalog = window.ELSA_SEED_DATA.socialCatalog || [];
     if (!Array.isArray(hf.navLinks)) hf.navLinks = [];
+    hf.navLinks.forEach(l => { if (!Array.isArray(l.sublinks)) l.sublinks = []; });
     if (!Array.isArray(hf.footerCols)) hf.footerCols = [];
-    if (!hf.social) hf.social = { instagram: '', linkedin: '', tiktok: '' };
+    if (!Array.isArray(hf.socialLinks)) {
+      hf.socialLinks = [];
+      if (hf.social) {
+        Object.entries(hf.social).forEach(([k, url]) => {
+          if (url) hf.socialLinks.push({ platform: k, url, enabled: true });
+        });
+      }
+    }
+    if (!ctx._expandedNavSet) ctx._expandedNavSet = new Set();
+
+    const getSocialMeta = id => catalog.find(s => s.id === id) || { id, name: id, placeholder: 'https://...', svg: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/></svg>' };
 
     container.innerHTML = `
       <div class="cms-header-row">
         <div>
           <h1>Header &amp; Footer</h1>
-          <p class="muted small">Configurează meniul principal de navigare, butonul CTA și coloanele din subsolul site-ului (disponibil pentru Marketing, PR și BEE).</p>
+          <p class="muted small">Prepopulat din <code>theme.xml</code>. Reordonează prin drag &amp; drop, gestionează submeniurile și alege platformele social media.</p>
         </div>
         <div class="head-actions">
+          <button class="btn-secondary" id="resetHfThemeBtn" type="button" title="Reîncarcă linkurile implicite din tema online">Resetează din temă</button>
           <button class="btn-secondary" id="pushHfBtn" type="button">Publish</button>
           <button class="btn-primary" id="saveHfBtn" type="button">Salvează</button>
         </div>
@@ -1351,16 +1369,23 @@
             ${hf.logoUrl ? `<img src="${esc(hf.logoUrl)}" alt="ELSA" />` : '<strong>ELSA România</strong>'}
           </div>
           <nav class="hf-preview-nav">
-            ${hf.navLinks.map(l => `<span>${esc(l.label)}</span>`).join('')}
+            ${hf.navLinks.map(l => `
+              <span class="hf-prev-item">
+                ${esc(l.label)}${l.sublinks && l.sublinks.length ? ' ▾' : ''}
+              </span>
+            `).join('')}
           </nav>
           <span class="hf-preview-cta">${esc(hf.ctaText || 'Contact Us')}</span>
         </div>
       </div>
 
-      <!-- HEADER EDITOR -->
+      <!-- HEADER EDITOR (DRAG & DROP + SUBLINKS DROPDOWN) -->
       <div class="panel-card" style="margin-bottom:16px;">
         <div class="card-head">
-          <h3>Setări Header &amp; Meniu</h3>
+          <div>
+            <h3>Setări Header &amp; Meniu</h3>
+            <p class="muted small">Trage de iconița cu 6 puncte pentru reordonare. Apasă pe săgeată pentru a adăuga sublink-uri.</p>
+          </div>
           <button class="btn-secondary btn-sm" id="addNavLinkBtn" type="button">+ Link meniu</button>
         </div>
         <div class="form-grid-3">
@@ -1374,27 +1399,51 @@
           <label class="field"><span>Text buton CTA</span><input id="hfCtaText" type="text" value="${esc(hf.ctaText || '')}" /></label>
           <label class="field"><span>Link buton CTA</span><input id="hfCtaUrl" type="text" value="${esc(hf.ctaUrl || '')}" /></label>
         </div>
-        <div class="table-scroll-wrap">
-          <table class="list-table nt-aligned-table">
-            <colgroup><col style="width:36%"/><col style="width:42%"/><col style="width:22%"/></colgroup>
-            <thead><tr><th>Etichetă meniu</th><th>URL destinație</th><th style="text-align:right;"></th></tr></thead>
-            <tbody>
-              ${hf.navLinks.map((l, i) => `
-                <tr>
-                  <td><strong>${esc(l.label)}</strong></td>
-                  <td><code>${esc(l.url)}</code></td>
-                  <td style="text-align:right;">
-                    <div class="panel-actions" style="justify-content:flex-end;gap:4px;">
-                      <button class="btn-secondary btn-sm" data-move-nav="${i}:-1" type="button" ${i === 0 ? 'disabled' : ''}>↑</button>
-                      <button class="btn-secondary btn-sm" data-move-nav="${i}:1" type="button" ${i === hf.navLinks.length - 1 ? 'disabled' : ''}>↓</button>
-                      <button class="btn-secondary btn-sm" data-edit-nav="${i}" type="button">Edit</button>
-                      <button class="btn-danger btn-sm" data-del-nav="${i}" type="button">×</button>
-                    </div>
-                  </td>
-                </tr>
-              `).join('') || '<tr><td colspan="3" class="muted">Niciun link în meniu.</td></tr>'}
-            </tbody>
-          </table>
+
+        <div class="hf-nav-dnd-list" id="hfNavDndList">
+          ${hf.navLinks.map((l, i) => {
+            const expanded = ctx._expandedNavSet.has(i);
+            const subCount = (l.sublinks || []).length;
+            return `
+              <div class="hf-nav-item ${expanded ? 'is-expanded' : ''}" data-nav-idx="${i}" draggable="true">
+                <div class="hf-nav-row">
+                  <button class="hf-grip-handle" type="button" title="Trage pentru a reordona" aria-label="Reordonează ${esc(l.label)}">${GRIP_SVG}</button>
+                  <button class="hf-expand-btn" type="button" data-toggle-nav="${i}" aria-expanded="${expanded}" title="Sublink-uri dropdown">
+                    ${CHEVRON_SVG}
+                  </button>
+                  <div class="hf-nav-label-cell">
+                    <strong>${esc(l.label)}</strong>
+                    ${subCount ? `<span class="badge-soft">${subCount} ${subCount === 1 ? 'sublink' : 'sublink-uri'}</span>` : ''}
+                  </div>
+                  <code class="hf-nav-url-cell">${esc(l.url)}</code>
+                  <div class="panel-actions" style="gap:6px;flex-shrink:0;">
+                    <button class="btn-secondary btn-sm" data-edit-nav="${i}" type="button">Edit</button>
+                    <button class="btn-danger btn-sm" data-del-nav="${i}" type="button" aria-label="Șterge ${esc(l.label)}">×</button>
+                  </div>
+                </div>
+
+                <div class="hf-sublinks-panel ${expanded ? '' : 'is-hidden'}">
+                  <div class="hf-sublinks-head">
+                    <span class="muted small">Sublink-uri pentru <strong>${esc(l.label)}</strong></span>
+                    <button class="btn-secondary btn-sm" data-add-sub="${i}" type="button">+ Sublink</button>
+                  </div>
+                  <div class="hf-sublinks-list" data-sub-parent="${i}">
+                    ${(l.sublinks || []).map((sub, si) => `
+                      <div class="hf-sub-row" draggable="true" data-sub-parent="${i}" data-sub-idx="${si}">
+                        <span class="hf-grip-handle is-sub" title="Trage pentru a reordona">${GRIP_SVG}</span>
+                        <strong class="hf-sub-label">${esc(sub.label)}</strong>
+                        <code class="hf-sub-url">${esc(sub.url)}</code>
+                        <div class="panel-actions" style="gap:4px;flex-shrink:0;">
+                          <button class="btn-secondary btn-sm" data-edit-sub="${i}:${si}" type="button">Edit</button>
+                          <button class="btn-danger btn-sm" data-del-sub="${i}:${si}" type="button">×</button>
+                        </div>
+                      </div>
+                    `).join('') || '<span class="muted small">Nu există sublink-uri încă. Apasă „+ Sublink”.</span>'}
+                  </div>
+                </div>
+              </div>
+            `;
+          }).join('') || '<p class="muted small">Niciun link în meniu.</p>'}
         </div>
       </div>
 
@@ -1405,6 +1454,12 @@
           <div class="hf-pf-brand">
             <strong>${esc(hf.footerTitle || 'ELSA Romania')}</strong>
             <p>${esc(hf.footerDesc || '')}</p>
+            <div class="hf-pf-socials">
+              ${hf.socialLinks.filter(s => s.enabled !== false && s.url).map(s => {
+                const meta = getSocialMeta(s.platform);
+                return `<a href="${esc(s.url)}" target="_blank" rel="noopener" title="${esc(meta.name)}">${meta.svg}</a>`;
+              }).join('')}
+            </div>
           </div>
           ${hf.footerCols.map(col => `
             <div class="hf-pf-col">
@@ -1417,17 +1472,41 @@
 
       <!-- FOOTER EDITOR -->
       <div class="panel-card">
-        <div class="card-head"><h3>Setări Footer &amp; Coloane</h3></div>
+        <div class="card-head"><h3>Setări Footer, Social Media &amp; Coloane</h3></div>
         <div class="form-grid-2">
           <label class="field"><span>Titlu Footer</span><input id="hfFootTitle" type="text" value="${esc(hf.footerTitle || '')}" /></label>
           <label class="field"><span>Descriere scurtă</span><input id="hfFootDesc" type="text" value="${esc(hf.footerDesc || '')}" /></label>
         </div>
-        <div class="form-grid-3">
-          <label class="field"><span>Instagram URL</span><input id="hfSocIg" type="url" value="${esc(hf.social.instagram || '')}" /></label>
-          <label class="field"><span>LinkedIn URL</span><input id="hfSocLi" type="url" value="${esc(hf.social.linkedin || '')}" /></label>
-          <label class="field"><span>TikTok URL</span><input id="hfSocTt" type="url" value="${esc(hf.social.tiktok || '')}" /></label>
+
+        <!-- SOCIAL MEDIA PICKER (TOATE SIGLELE DIN TEMA XML) -->
+        <div class="field" style="margin-top:4px;">
+          <span>Platforme Social Media (selectează platformele dorite și completează linkul)</span>
+          <div class="hf-social-picker">
+            ${catalog.map(s => {
+              const active = hf.socialLinks.some(x => x.platform === s.id);
+              return `
+                <button class="hf-social-chip ${active ? 'is-active' : ''}" data-toggle-social="${s.id}" type="button" title="${active ? 'Elimină' : 'Adaugă'} ${esc(s.name)}">
+                  ${s.svg}
+                  <span>${esc(s.name)}</span>
+                </button>
+              `;
+            }).join('')}
+          </div>
+          <div class="hf-social-links-editor">
+            ${hf.socialLinks.map((s, si) => {
+              const meta = getSocialMeta(s.platform);
+              return `
+                <div class="hf-social-edit-row">
+                  <span class="hf-social-badge">${meta.svg}<strong>${esc(meta.name)}</strong></span>
+                  <input type="url" data-social-url="${si}" value="${esc(s.url || '')}" placeholder="${esc(meta.placeholder)}" />
+                  <button class="btn-danger btn-sm" data-del-social="${si}" type="button" aria-label="Elimină ${esc(meta.name)}">×</button>
+                </div>
+              `;
+            }).join('') || '<span class="muted small">Selectează cel puțin o platformă de mai sus pentru a o afișa în Footer.</span>'}
+          </div>
         </div>
-        <div class="form-grid-3" style="margin-top:6px;">
+
+        <div class="form-grid-3" style="margin-top:8px;">
           ${hf.footerCols.map((col, ci) => `
             <div class="panel-card" style="padding:12px;background:var(--bg-input);">
               <div class="card-head">
@@ -1451,6 +1530,87 @@
       </div>
     `;
 
+    // Drag & Drop for Header top-level links
+    let dragNavIdx = null;
+    const navItems = container.querySelectorAll('.hf-nav-item');
+    navItems.forEach(item => {
+      item.addEventListener('dragstart', e => {
+        if (e.target.closest('.hf-sub-row')) return;
+        dragNavIdx = Number(item.dataset.navIdx);
+        item.classList.add('is-dragging');
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', String(dragNavIdx));
+      });
+      item.addEventListener('dragend', () => {
+        item.classList.remove('is-dragging');
+        navItems.forEach(el => el.classList.remove('is-drag-over'));
+        dragNavIdx = null;
+      });
+      item.addEventListener('dragover', e => {
+        if (dragNavIdx === null) return;
+        e.preventDefault();
+        item.classList.add('is-drag-over');
+      });
+      item.addEventListener('dragleave', () => item.classList.remove('is-drag-over'));
+      item.addEventListener('drop', e => {
+        if (dragNavIdx === null) return;
+        e.preventDefault();
+        const dropIdx = Number(item.dataset.navIdx);
+        if (dropIdx !== dragNavIdx) {
+          const [moved] = hf.navLinks.splice(dragNavIdx, 1);
+          hf.navLinks.splice(dropIdx, 0, moved);
+          ctx._expandedNavSet.clear();
+          ctx.persist();
+          renderHeaderFooter(container, ctx);
+        }
+      });
+    });
+
+    // Drag & Drop for Sublinks inside each Header dropdown
+    let dragSub = null;
+    container.querySelectorAll('.hf-sub-row').forEach(row => {
+      row.addEventListener('dragstart', e => {
+        e.stopPropagation();
+        dragSub = { parent: Number(row.dataset.subParent), idx: Number(row.dataset.subIdx) };
+        row.classList.add('is-dragging');
+        e.dataTransfer.effectAllowed = 'move';
+      });
+      row.addEventListener('dragend', () => {
+        row.classList.remove('is-dragging');
+        container.querySelectorAll('.hf-sub-row').forEach(r => r.classList.remove('is-drag-over'));
+        dragSub = null;
+      });
+      row.addEventListener('dragover', e => {
+        if (!dragSub || dragSub.parent !== Number(row.dataset.subParent)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        row.classList.add('is-drag-over');
+      });
+      row.addEventListener('dragleave', () => row.classList.remove('is-drag-over'));
+      row.addEventListener('drop', e => {
+        if (!dragSub || dragSub.parent !== Number(row.dataset.subParent)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const list = hf.navLinks[dragSub.parent].sublinks;
+        const dropIdx = Number(row.dataset.subIdx);
+        if (dropIdx !== dragSub.idx) {
+          const [moved] = list.splice(dragSub.idx, 1);
+          list.splice(dropIdx, 0, moved);
+          ctx.persist();
+          renderHeaderFooter(container, ctx);
+        }
+      });
+    });
+
+    // Expand/collapse sublink dropdown
+    container.querySelectorAll('[data-toggle-nav]').forEach(b => b.addEventListener('click', () => {
+      const idx = Number(b.dataset.toggleNav);
+      if (ctx._expandedNavSet.has(idx)) ctx._expandedNavSet.delete(idx);
+      else ctx._expandedNavSet.add(idx);
+      renderHeaderFooter(container, ctx);
+    }));
+
+    // Header Logo upload
     container.querySelector('#hfLogoUpload').addEventListener('change', async e => {
       const f = e.target.files?.[0];
       if (!f) return;
@@ -1461,32 +1621,75 @@
       } catch (err) { ctx.toast(err.message, 'warn'); }
     });
 
+    // Header Links CRUD
     container.querySelector('#addNavLinkBtn').addEventListener('click', () => {
       ctx.openFormModal('Link nou în Header', [
         { name: 'label', label: 'Etichetă', required: true, placeholder: 'Ex: Events' },
-        { name: 'url', label: 'URL destinație', required: true, placeholder: '/p/events.html' }
-      ], vals => { hf.navLinks.push(vals); ctx.persist(); renderHeaderFooter(container, ctx); });
+        { name: 'url', label: 'URL destinație (sau "-" pentru dropdown)', required: true, placeholder: '/p/events.html' }
+      ], vals => { hf.navLinks.push({ ...vals, sublinks: [] }); ctx.persist(); renderHeaderFooter(container, ctx); });
     });
     container.querySelectorAll('[data-edit-nav]').forEach(b => b.addEventListener('click', () => {
       const i = Number(b.dataset.editNav);
       const item = hf.navLinks[i];
       ctx.openFormModal('Editează link Header', [
         { name: 'label', label: 'Etichetă', value: item.label, required: true },
-        { name: 'url', label: 'URL destinație', value: item.url, required: true }
-      ], vals => { hf.navLinks[i] = vals; ctx.persist(); renderHeaderFooter(container, ctx); });
-    }));
-    container.querySelectorAll('[data-move-nav]').forEach(b => b.addEventListener('click', () => {
-      const [i, d] = b.dataset.moveNav.split(':').map(Number);
-      const t = i + d;
-      if (t < 0 || t >= hf.navLinks.length) return;
-      const tmp = hf.navLinks[i]; hf.navLinks[i] = hf.navLinks[t]; hf.navLinks[t] = tmp;
-      ctx.persist(); renderHeaderFooter(container, ctx);
+        { name: 'url', label: 'URL destinație (sau "-" pentru dropdown)', value: item.url, required: true }
+      ], vals => { item.label = vals.label; item.url = vals.url; ctx.persist(); renderHeaderFooter(container, ctx); });
     }));
     container.querySelectorAll('[data-del-nav]').forEach(b => b.addEventListener('click', () => {
-      hf.navLinks.splice(Number(b.dataset.delNav), 1);
+      const idx = Number(b.dataset.delNav);
+      hf.navLinks.splice(idx, 1);
+      ctx._expandedNavSet.delete(idx);
       ctx.persist(); renderHeaderFooter(container, ctx);
     }));
 
+    // Sublinks CRUD
+    container.querySelectorAll('[data-add-sub]').forEach(b => b.addEventListener('click', () => {
+      const pi = Number(b.dataset.addSub);
+      ctx.openFormModal(`Sublink nou pentru „${hf.navLinks[pi].label}”`, [
+        { name: 'label', label: 'Etichetă sublink', required: true, placeholder: 'Ex: Local Groups' },
+        { name: 'url', label: 'URL destinație', required: true, placeholder: '/p/local-groups.html' }
+      ], vals => {
+        hf.navLinks[pi].sublinks.push(vals);
+        ctx._expandedNavSet.add(pi);
+        ctx.persist();
+        renderHeaderFooter(container, ctx);
+      });
+    }));
+    container.querySelectorAll('[data-edit-sub]').forEach(b => b.addEventListener('click', () => {
+      const [pi, si] = b.dataset.editSub.split(':').map(Number);
+      const item = hf.navLinks[pi].sublinks[si];
+      ctx.openFormModal('Editează sublink', [
+        { name: 'label', label: 'Etichetă sublink', value: item.label, required: true },
+        { name: 'url', label: 'URL destinație', value: item.url, required: true }
+      ], vals => { hf.navLinks[pi].sublinks[si] = vals; ctx.persist(); renderHeaderFooter(container, ctx); });
+    }));
+    container.querySelectorAll('[data-del-sub]').forEach(b => b.addEventListener('click', () => {
+      const [pi, si] = b.dataset.delSub.split(':').map(Number);
+      hf.navLinks[pi].sublinks.splice(si, 1);
+      ctx.persist(); renderHeaderFooter(container, ctx);
+    }));
+
+    // Social Media Picker wiring
+    container.querySelectorAll('[data-toggle-social]').forEach(b => b.addEventListener('click', () => {
+      const pid = b.dataset.toggleSocial;
+      const existingIdx = hf.socialLinks.findIndex(x => x.platform === pid);
+      if (existingIdx >= 0) hf.socialLinks.splice(existingIdx, 1);
+      else hf.socialLinks.push({ platform: pid, url: '', enabled: true });
+      ctx.persist();
+      renderHeaderFooter(container, ctx);
+    }));
+    container.querySelectorAll('[data-social-url]').forEach(inp => inp.addEventListener('input', () => {
+      const idx = Number(inp.dataset.socialUrl);
+      if (hf.socialLinks[idx]) hf.socialLinks[idx].url = inp.value.trim();
+    }));
+    container.querySelectorAll('[data-del-social]').forEach(b => b.addEventListener('click', () => {
+      hf.socialLinks.splice(Number(b.dataset.delSocial), 1);
+      ctx.persist();
+      renderHeaderFooter(container, ctx);
+    }));
+
+    // Footer Columns CRUD
     container.querySelectorAll('[data-add-flink]').forEach(b => b.addEventListener('click', () => {
       const ci = Number(b.dataset.addFlink);
       ctx.openFormModal(`Link nou în ${hf.footerCols[ci].heading}`, [
@@ -1513,14 +1716,22 @@
       hf.ctaUrl = container.querySelector('#hfCtaUrl').value.trim();
       hf.footerTitle = container.querySelector('#hfFootTitle').value.trim();
       hf.footerDesc = container.querySelector('#hfFootDesc').value.trim();
-      hf.social.instagram = container.querySelector('#hfSocIg').value.trim();
-      hf.social.linkedin = container.querySelector('#hfSocLi').value.trim();
-      hf.social.tiktok = container.querySelector('#hfSocTt').value.trim();
+      container.querySelectorAll('[data-social-url]').forEach(inp => {
+        const idx = Number(inp.dataset.socialUrl);
+        if (hf.socialLinks[idx]) hf.socialLinks[idx].url = inp.value.trim();
+      });
       container.querySelectorAll('[data-fcol-head]').forEach(inp => {
         hf.footerCols[Number(inp.dataset.fcolHead)].heading = inp.value.trim();
       });
     };
 
+    container.querySelector('#resetHfThemeBtn').addEventListener('click', () => {
+      state.headerFooter = JSON.parse(JSON.stringify(window.ELSA_SEED_DATA.headerFooter));
+      ctx._expandedNavSet.clear();
+      ctx.persist();
+      renderHeaderFooter(container, ctx);
+      ctx.toast('Header, Footer și Social Media reîncărcate din tema online!', 'success');
+    });
     container.querySelector('#saveHfBtn').addEventListener('click', () => {
       collectFields();
       ctx.addBackup('Header & Footer');
