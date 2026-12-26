@@ -335,6 +335,7 @@
     board: { title: 'National Board (BN)', sub: 'Echipa de conducere actuală', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M6 20v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2"/></svg>' },
     team: { title: 'National Team', sub: 'Directori și asistenți pe arii', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/></svg>' },
     banner: { title: 'Home Banner', sub: 'Campania de pe prima pagină', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>' },
+    'header-footer': { title: 'Header & Footer', sub: 'Meniu navigare, CTA și subsol', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="8" x2="21" y2="8"/><line x1="3" y1="16" x2="21" y2="16"/></svg>' },
     branding: { title: 'Branding & Proiecte', sub: 'Palete culori JSON și sigle', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r=".5"/><circle cx="17.5" cy="10.5" r=".5"/><circle cx="8.5" cy="7.5" r=".5"/><circle cx="6.5" cy="12.5" r=".5"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.9 0 1.6-.7 1.6-1.6 0-.4-.2-.8-.4-1.1-.3-.3-.4-.7-.4-1.1 0-.9.7-1.6 1.6-1.6H16c3.3 0 6-2.7 6-6 0-4.9-4.5-8.6-10-8.6z"/></svg>' },
     contact: { title: 'Contact & FAQ', sub: 'Rutare emailuri și întrebări', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>' },
     legal: { title: 'Legal & Politici', sub: 'GDPR și documente legale', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>' }
@@ -430,6 +431,7 @@
       canAccessCollection('former-board') && { title: 'Former Board History', group: 'Modul', run: () => jumpToCollection('former-board') },
       canAccessCollection('local-groups') && { title: 'Local Groups', group: 'Modul', run: () => jumpToCollection('local-groups') },
       canAccessCollection('banner') && { title: 'Home Banner', group: 'Modul', run: () => jumpToCollection('banner') },
+      canAccessCollection('header-footer') && { title: 'Header & Footer', group: 'Modul', run: () => jumpToCollection('header-footer') },
       canAccessCollection('about') && { title: 'About Us', group: 'Modul', run: () => jumpToCollection('about') },
       canAccessCollection('contact') && { title: 'Contact & FAQ', group: 'Modul', run: () => jumpToCollection('contact') },
       canAccessCollection('legal') && { title: 'Legal & Confidențialitate', group: 'Modul', run: () => jumpToCollection('legal') },
@@ -1478,6 +1480,7 @@
             { key: 'former-board', title: 'Former Board History', desc: 'Arhiva mandatelor anterioare BN' },
             { key: 'local-groups', title: 'Local Groups', desc: 'Harta filialelor și URL-urile grupurilor locale' },
             { key: 'documents', title: 'National Documents', desc: 'Statute, regulamente și ghiduri PDF' },
+            { key: 'header-footer', title: 'Header & Footer', desc: 'Meniu principal, buton CTA și coloane footer' },
             { key: 'contact', title: 'Contact & FAQ', desc: 'Rutare emailuri și întrebări frecvente' },
             { key: 'about', title: 'About Us', desc: 'Misiune, valori și citat ELSA' },
             { key: 'legal', title: 'Legal & Politici', desc: 'GDPR și termeni cu cuprins automat' },
