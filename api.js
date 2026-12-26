@@ -85,9 +85,15 @@
         if (p.startsWith('> ')) {
           return `<blockquote>${escapeHtml(p.slice(2).trim())}</blockquote>`;
         }
+        if (p === '---' || p === '***') {
+          return '<hr/>';
+        }
         const lines = p.split('\n');
         if (lines.every(l => l.trim().startsWith('- '))) {
           return `<ul>\n${lines.map(l => `  <li>${inlineFormat(l.trim().slice(2))}</li>`).join('\n')}\n</ul>`;
+        }
+        if (lines.every(l => /^\d+\.\s+/.test(l.trim()))) {
+          return `<ol>\n${lines.map(l => `  <li>${inlineFormat(l.trim().replace(/^\d+\.\s+/, ''))}</li>`).join('\n')}\n</ol>`;
         }
         return `<p>${lines.map(inlineFormat).join('<br/>')}</p>`;
       })
@@ -381,7 +387,7 @@ ${linksHtml}
         try {
           const client = window.google.accounts.oauth2.initTokenClient({
             client_id: cfg.clientId,
-            scope: 'https://www.googleapis.com/auth/blogger https://www.googleapis.com/auth/drive.file',
+            scope: 'https://www.googleapis.com/auth/blogger https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/userinfo.profile',
             callback: (resp) => {
               if (resp && resp.access_token) {
                 window.ELSA_API.accessToken = resp.access_token;
@@ -569,9 +575,68 @@ ${linksHtml}
     return { label: 'custom HTML', editorKey: null };
   }
 
+  async function fetchGoogleUserInfo() {
+    if (!window.ELSA_API.accessToken) return null;
+    try {
+      const res = await apiRequest('https://www.googleapis.com/oauth2/v3/userinfo');
+      return await res.json();
+    } catch (e) {
+      return null;
+    }
+  }
+
+  async function checkGrammar(text, language = 'ro') {
+    const clean = (text || '').trim();
+    if (!clean) return [];
+    const params = new URLSearchParams({ text: clean.slice(0, 15000), language });
+    try {
+      const res = await fetch('https://api.languagetool.org/v2/check', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: params.toString()
+      });
+      if (!res.ok) throw new Error('LanguageTool indisponibil');
+      const data = await res.json();
+      return (data.matches || []).map(m => ({
+        message: m.message,
+        shortMessage: m.shortMessage || m.rule?.category?.name || 'Sugestie',
+        offset: m.offset,
+        length: m.length,
+        badText: clean.slice(m.offset, m.offset + m.length),
+        replacements: (m.replacements || []).slice(0, 4).map(r => r.value)
+      }));
+    } catch (e) {
+      // Fallback local rapid (spații duble, cuvinte repetate, punctuație)
+      const issues = [];
+      const dbl = /\b(\w+)\s+\1\b/gi;
+      let m;
+      while ((m = dbl.exec(clean)) !== null) {
+        issues.push({
+          message: `Cuvânt repetat: „${m[0]}”`,
+          shortMessage: 'Repetiție',
+          offset: m.index,
+          length: m[0].length,
+          badText: m[0],
+          replacements: [m[1]]
+        });
+      }
+      const sp = /  +/g;
+      while ((m = sp.exec(clean)) !== null) {
+        issues.push({
+          message: 'Spații multiple consecutive',
+          shortMessage: 'Spațiere',
+          offset: m.index,
+          length: m[0].length,
+          badText: m[0],
+          replacements: [' ']
+        });
+      }
+      return issues;
+    }
+  }
+
   function parseBloggerPost(post, knownAreas, knownProjects) {
     const labels = Array.isArray(post.labels) ? post.labels : [];
-    const areaCodes = knownAreas.map(a => a.code.toLowerCase());
     const projNames = knownProjects.map(p => p.label.toLowerCase());
     let area = '', project = '', isHero = false, isFeatured = false;
     const tags = [];
@@ -581,8 +646,8 @@ ${linksHtml}
       const low = lbl.toLowerCase();
       if (low === 'featured') { isFeatured = true; return; }
       if (low === 'hero' || low.startsWith('hero ')) { isHero = true; return; }
-      const areaIdx = areaCodes.indexOf(low);
-      if (areaIdx !== -1 && !area) { area = knownAreas[areaIdx].code; return; }
+      const matchedArea = knownAreas.find(a => a.code.toLowerCase() === low || a.name.toLowerCase() === low);
+      if (matchedArea && !area) { area = matchedArea.code; return; }
       const projIdx = projNames.indexOf(low);
       if (projIdx !== -1 && !project) { project = knownProjects[projIdx].label; return; }
       tags.push(lbl);
@@ -887,6 +952,8 @@ ${linksHtml}
     compileLegalPageHtml,
     compile404Html,
     connectGoogleOAuth,
+    fetchGoogleUserInfo,
+    checkGrammar,
     syncFromBlogger,
     pushArticleToBlogger,
     pushPageToBloggerBySlug,
