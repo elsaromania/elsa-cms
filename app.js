@@ -1,0 +1,1390 @@
+// Core controller pentru ELSA Studio CMS
+// Zero prompt()-uri native, WebP automat, accesibilitate tastatură & roluri.
+
+(function () {
+  const api = window.ELSA_API;
+  const esc = api.escapeHtml;
+
+  let state = api.loadState();
+  let config = api.loadConfig();
+
+  let activeTab = 'browser';
+  let activeCollection = 'dashboard';
+  let editingArticleId = null;
+  let selectedReviewId = state.articles.find(a => a.status === 'review')?.id || state.articles[0]?.id || null;
+  let activeUserId = state.users[0]?.id;
+  let activeCodeFile = 'config.json';
+  let autosaveTimer = null;
+
+  // ---------------- PERMISSIONS & HELPERS ----------------
+  function getActiveUser() { return state.users.find(u => u.id === activeUserId) || state.users[0]; }
+  function canPublish() { const r = getActiveUser()?.role; return r === 'Admin' || r === 'Editor'; }
+  function canReview() { const r = getActiveUser()?.role; return r === 'Admin' || r === 'Editor' || r === 'Reviewer'; }
+  function isAdmin() { return getActiveUser()?.role === 'Admin'; }
+  function nowStamp() { return new Date().toISOString().slice(0, 16).replace('T', ' '); }
+
+  function toast(msg, type = '') {
+    const wrap = document.getElementById('toastContainer');
+    const el = document.createElement('div');
+    el.className = `toast ${type}`;
+    el.textContent = msg;
+    wrap.appendChild(el);
+    setTimeout(() => el.remove(), 3500);
+  }
+
+  function addBackup(target) {
+    const snap = JSON.parse(JSON.stringify({
+      articles: state.articles,
+      documents: state.documents,
+      projects: state.projects,
+      banner: state.banner,
+      nationalBoard: state.nationalBoard,
+      nationalTeam: state.nationalTeam,
+      formerBoards: state.formerBoards,
+      contact: state.contact,
+      about: state.about,
+      legalPages: state.legalPages,
+      error404: state.error404
+    }));
+    state.backups.unshift({ id: 'bk-' + Date.now(), target, at: nowStamp(), by: getActiveUser().name, snapshot: snap });
+    state.backups = state.backups.slice(0, 15);
+  }
+
+  function persist() {
+    api.saveState(state);
+    refreshCounters();
+  }
+
+  function getTagUsageMap() {
+    const map = {};
+    state.articles.forEach(art => {
+      (art.tags || []).forEach(t => {
+        const clean = t.trim();
+        if (clean) map[clean] = (map[clean] || 0) + 1;
+      });
+    });
+    return map;
+  }
+
+  function refreshCounters() {
+    const reviewCount = state.articles.filter(a => a.status === 'review').length;
+    document.getElementById('reviewCountBadge').textContent = reviewCount;
+    document.getElementById('scReviewSummary').textContent =
+      reviewCount === 1 ? '1 articol așteaptă aprobare' : `${reviewCount} articole așteaptă aprobare`;
+    document.getElementById('cntArticles').textContent = state.articles.length;
+    document.getElementById('cntPages').textContent = state.pages.length;
+    document.getElementById('cntProjects').textContent = state.projects.length;
+    document.getElementById('mediaCountBadge').textContent = `${state.media.length} fișiere`;
+
+    const u = getActiveUser();
+    document.getElementById('activeUserAvatar').textContent = u.initials || 'ER';
+    document.getElementById('activeUserRole').textContent = u.role;
+
+    const pill = document.getElementById('connectionPill');
+    const lbl = document.getElementById('connectionLabel');
+    pill.classList.toggle('is-live', !!api.accessToken);
+    lbl.textContent = api.accessToken ? 'Google Live' : 'Demo Local';
+  }
+
+  // ---------------- REUSABLE ACCESSIBLE FORM MODAL (ZERO prompt()) ----------------
+  function openFormModal(title, fields, onSubmit) {
+    const modal = document.getElementById('formModal');
+    const form = document.getElementById('formModalBody');
+    document.getElementById('formModalTitle').textContent = title;
+
+    form.innerHTML = fields.map(f => {
+      if (f.type === 'select') {
+        return `<label class="field"><span>${esc(f.label)}</span><select name="${esc(f.name)}">${f.options.map(o => `<option value="${esc(o.value)}" ${o.value === f.value ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}</select></label>`;
+      }
+      if (f.type === 'textarea') {
+        return `<label class="field"><span>${esc(f.label)}</span><textarea class="compact" name="${esc(f.name)}" ${f.required ? 'required' : ''} placeholder="${esc(f.placeholder || '')}">${esc(f.value || '')}</textarea></label>`;
+      }
+      return `<label class="field"><span>${esc(f.label)}</span><input type="${esc(f.type || 'text')}" name="${esc(f.name)}" value="${esc(f.value || '')}" ${f.required ? 'required' : ''} placeholder="${esc(f.placeholder || '')}" /></label>`;
+    }).join('') + `
+      <div class="panel-actions" style="justify-content:flex-end;margin-top:4px;">
+        <button class="btn-secondary btn-sm" type="button" data-cancel-form>Anulează</button>
+        <button class="btn-primary btn-sm" type="submit">Salvează</button>
+      </div>`;
+
+    const close = () => modal.classList.add('is-hidden');
+    form.querySelector('[data-cancel-form]').addEventListener('click', close);
+    form.onsubmit = e => {
+      e.preventDefault();
+      const fd = new FormData(form);
+      const vals = {};
+      fields.forEach(f => { vals[f.name] = String(fd.get(f.name) || '').trim(); });
+      close();
+      onSubmit(vals);
+    };
+
+    modal.classList.remove('is-hidden');
+    setTimeout(() => form.querySelector('input, select, textarea')?.focus(), 20);
+  }
+
+  async function pushStaticPage(slugPart, title, html) {
+    if (!api.accessToken) {
+      toast('Mod Demo: salvare locală activă. Conectează Google pentru push live pe Blogger.', 'warn');
+      return;
+    }
+    try {
+      const res = await api.pushPageToBloggerBySlug(slugPart, title, html, config, state.pages);
+      api.saveBackupToDrive(config, title, { title, html }).catch(() => {});
+      toast(res.updated ? `Pagina „${title}” actualizată live pe Blogger!` : `Pagina „${title}” creată ca Draft în Blogger!`, 'success');
+    } catch (err) {
+      toast(err.message, 'warn');
+    }
+  }
+
+  const editorCtx = {
+    state,
+    getConfig: () => config,
+    persist,
+    toast,
+    addBackup,
+    openFormModal,
+    pushStaticPage,
+    activeLegalId: null
+  };
+
+  // ---------------- NAVIGATION ----------------
+  function switchTab(tab) {
+    activeTab = tab;
+    document.querySelectorAll('.tab-btn').forEach(b => {
+      const isAct = b.dataset.tab === tab;
+      b.classList.toggle('is-active', isAct);
+      b.setAttribute('aria-selected', isAct ? 'true' : 'false');
+    });
+    document.querySelectorAll('.view').forEach(v => v.classList.toggle('is-active', v.id === `view-${tab}`));
+    if (tab === 'browser') renderBrowserPreview();
+    if (tab === 'cms') renderCmsMain();
+    if (tab === 'files') renderFiles();
+    if (tab === 'review') renderReview();
+  }
+
+  function jumpToCollection(col) {
+    activeCollection = col;
+    document.querySelectorAll('[data-collection]').forEach(b => b.classList.toggle('is-active', b.dataset.collection === col));
+    switchTab('cms');
+  }
+
+  document.querySelectorAll('.tab-btn').forEach(btn => btn.addEventListener('click', () => switchTab(btn.dataset.tab)));
+  document.getElementById('connectionPill').addEventListener('click', () => openAdminModal('api'));
+
+  // Escape closes modals; Ctrl+K / Cmd+K opens Command Palette
+  document.addEventListener('keydown', e => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      openCommandPalette();
+      return;
+    }
+    if (e.key === 'Escape') {
+      document.querySelectorAll('.modal-backdrop').forEach(m => m.classList.add('is-hidden'));
+    }
+  });
+
+  // ---------------- COMMAND PALETTE (Ctrl+K) ----------------
+  function getCommandItems() {
+    const base = [
+      { title: '+ Articol nou de blog', group: 'Acțiune', run: () => { editingArticleId = 'NEW'; activeCollection = 'article-editor'; switchTab('cms'); } },
+      { title: 'Deschide Review Queue', group: 'Navigare', run: () => switchTab('review') },
+      { title: 'Deschide Files & WebP Media', group: 'Navigare', run: () => switchTab('files') },
+      { title: 'Deschide Browser (Site Live)', group: 'Navigare', run: () => switchTab('browser') },
+      { title: 'Admin Console & Conectare Google', group: 'Setări', run: () => openAdminModal('api') },
+      { title: 'Backup-uri & Restaurare', group: 'Setări', run: () => openAdminModal('backups') },
+      { title: 'Project Cards', group: 'Modul', run: () => jumpToCollection('projects') },
+      { title: 'National Documents', group: 'Modul', run: () => jumpToCollection('documents') },
+      { title: 'National Board (BN)', group: 'Modul', run: () => jumpToCollection('board') },
+      { title: 'National Team', group: 'Modul', run: () => jumpToCollection('team') },
+      { title: 'Former Board History', group: 'Modul', run: () => jumpToCollection('former-board') },
+      { title: 'Local Groups', group: 'Modul', run: () => jumpToCollection('local-groups') },
+      { title: 'Home Banner', group: 'Modul', run: () => jumpToCollection('banner') },
+      { title: 'About Us', group: 'Modul', run: () => jumpToCollection('about') },
+      { title: 'Contact & FAQ', group: 'Modul', run: () => jumpToCollection('contact') },
+      { title: 'Legal & Confidențialitate', group: 'Modul', run: () => jumpToCollection('legal') },
+      { title: 'Pagina 404', group: 'Modul', run: () => jumpToCollection('error404') },
+      { title: 'Branding & Teme', group: 'Modul', run: () => jumpToCollection('branding') }
+    ];
+    const artItems = state.articles.map(a => ({
+      title: a.title,
+      group: `Articol · ${a.area}`,
+      run: () => { editingArticleId = a.id; activeCollection = 'article-editor'; switchTab('cms'); }
+    }));
+    return base.concat(artItems);
+  }
+
+  let cmdSelectedIdx = 0;
+  function openCommandPalette() {
+    const modal = document.getElementById('cmdModal');
+    const inp = document.getElementById('cmdSearchInput');
+    modal.classList.remove('is-hidden');
+    inp.value = '';
+    cmdSelectedIdx = 0;
+    renderCommandResults('');
+    setTimeout(() => inp.focus(), 15);
+  }
+
+  function renderCommandResults(query) {
+    const listEl = document.getElementById('cmdResultsList');
+    const q = (query || '').trim().toLowerCase();
+    const items = getCommandItems().filter(it => !q || it.title.toLowerCase().includes(q) || it.group.toLowerCase().includes(q)).slice(0, 12);
+    if (cmdSelectedIdx >= items.length) cmdSelectedIdx = 0;
+
+    listEl.innerHTML = items.map((it, idx) => `
+      <button class="cmd-item ${idx === cmdSelectedIdx ? 'is-selected' : ''}" role="option" data-cmd-idx="${idx}" type="button">
+        <span>${esc(it.title)}</span>
+        <small>${esc(it.group)}</small>
+      </button>
+    `).join('') || '<p class="muted small" style="padding:12px;">Niciun rezultat.</p>';
+
+    listEl.querySelectorAll('[data-cmd-idx]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const picked = items[Number(btn.dataset.cmdIdx)];
+        document.getElementById('cmdModal').classList.add('is-hidden');
+        if (picked) picked.run();
+      });
+    });
+    listEl._items = items;
+  }
+
+  document.getElementById('openCmdPaletteBtn').addEventListener('click', openCommandPalette);
+  document.getElementById('cmdSearchInput').addEventListener('input', e => {
+    cmdSelectedIdx = 0;
+    renderCommandResults(e.target.value);
+  });
+  document.getElementById('cmdSearchInput').addEventListener('keydown', e => {
+    const listEl = document.getElementById('cmdResultsList');
+    const items = listEl._items || [];
+    if (!items.length) return;
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      cmdSelectedIdx = (cmdSelectedIdx + 1) % items.length;
+      renderCommandResults(e.target.value);
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      cmdSelectedIdx = (cmdSelectedIdx - 1 + items.length) % items.length;
+      renderCommandResults(e.target.value);
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      const picked = items[cmdSelectedIdx];
+      document.getElementById('cmdModal').classList.add('is-hidden');
+      if (picked) picked.run();
+    }
+  });
+
+  // ---------------- BROWSER (LIVE SITE ONLY) ----------------
+  function loadLiveSiteUrl(url) {
+    const cleanUrl = (url || config.blogUrl || 'https://elsaromania.blogspot.com/').trim();
+    const input = document.getElementById('previewUrlInput');
+    const frame = document.getElementById('livePreviewIframe');
+    const extBtn = document.getElementById('openExternalSiteBtn');
+    input.value = cleanUrl;
+    if (extBtn) extBtn.href = cleanUrl;
+    if (frame && frame.src !== cleanUrl) frame.src = cleanUrl;
+  }
+
+  function renderBrowserPreview() {
+    const input = document.getElementById('previewUrlInput');
+    loadLiveSiteUrl(input.value || config.blogUrl);
+  }
+
+  document.querySelectorAll('[data-site-route]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('[data-site-route]').forEach(b => b.classList.toggle('is-active', b === btn));
+      const base = (config.blogUrl || 'https://elsaromania.blogspot.com').replace(/\/+$/, '');
+      loadLiveSiteUrl(base + btn.dataset.siteRoute);
+    });
+  });
+
+  document.getElementById('previewUrlInput').addEventListener('keydown', e => {
+    if (e.key === 'Enter') loadLiveSiteUrl(e.target.value);
+  });
+
+  document.querySelectorAll('[data-vp]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('[data-vp]').forEach(b => b.classList.toggle('is-active', b === btn));
+      const frame = document.getElementById('livePreviewIframe');
+      frame.classList.toggle('is-tablet', btn.dataset.vp === 'tablet');
+      frame.classList.toggle('is-mobile', btn.dataset.vp === 'mobile');
+    });
+  });
+
+  document.getElementById('previewReloadBtn').addEventListener('click', () => {
+    const frame = document.getElementById('livePreviewIframe');
+    const url = document.getElementById('previewUrlInput').value.trim() || config.blogUrl;
+    frame.src = url;
+    toast('Site live reîncărcat');
+  });
+
+  document.getElementById('scNewArticle').addEventListener('click', () => {
+    editingArticleId = 'NEW';
+    activeCollection = 'article-editor';
+    switchTab('cms');
+  });
+  document.getElementById('scNewPage').addEventListener('click', () => jumpToCollection('pages'));
+  document.querySelectorAll('[data-jump-collection]').forEach(b => b.addEventListener('click', () => jumpToCollection(b.dataset.jumpCollection)));
+  document.getElementById('scOpenReview').addEventListener('click', () => switchTab('review'));
+  document.getElementById('scConnectGoogle').addEventListener('click', () => openAdminModal('api'));
+
+  // ---------------- CMS SIDEBAR ----------------
+  document.querySelectorAll('.cms-subtab').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const target = btn.dataset.cmsSide;
+      document.querySelectorAll('.cms-subtab').forEach(b => {
+        const act = b === btn;
+        b.classList.toggle('is-active', act);
+        b.setAttribute('aria-selected', act ? 'true' : 'false');
+      });
+      document.querySelectorAll('.cms-side-panel').forEach(p => p.classList.toggle('is-active', p.id === `cmsSide-${target}`));
+      if (target === 'folders') renderFoldersSidebar();
+      if (target === 'tags') renderTagsSidebar();
+    });
+  });
+
+  document.querySelectorAll('[data-collection]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      activeCollection = btn.dataset.collection;
+      document.querySelectorAll('[data-collection]').forEach(b => b.classList.toggle('is-active', b === btn));
+      renderCmsMain();
+    });
+  });
+
+  function renderFoldersSidebar() {
+    const q = (document.getElementById('folderSearchInput').value || '').toLowerCase();
+    const list = state.folders.filter(f => f.toLowerCase().includes(q));
+    document.getElementById('foldersList').innerHTML = list.map(f => `
+      <div class="side-tag-row">
+        <span>${esc(f)}</span>
+        <span class="tag-count">${state.media.filter(m => m.folder === f).length}</span>
+      </div>
+    `).join('') || '<p class="muted small">Niciun folder.</p>';
+  }
+
+  function renderTagsSidebar() {
+    const q = (document.getElementById('tagSearchInput').value || '').toLowerCase();
+    const entries = Object.entries(getTagUsageMap())
+      .filter(([t]) => t.toLowerCase().includes(q))
+      .sort((a, b) => b[1] - a[1]);
+    document.getElementById('tagsSidebarList').innerHTML = entries.map(([t, c]) => `
+      <div class="side-tag-row"><span>#${esc(t)}</span><span class="tag-count">${c}</span></div>
+    `).join('') || '<p class="muted small">Niciun tag încă.</p>';
+  }
+
+  document.getElementById('folderSearchInput').addEventListener('input', renderFoldersSidebar);
+  document.getElementById('tagSearchInput').addEventListener('input', renderTagsSidebar);
+  document.getElementById('createFolderBtn').addEventListener('click', () => {
+    openFormModal('Folder nou', [{ name: 'name', label: 'Nume folder', required: true, placeholder: 'Ex: Campanii 2027' }], vals => {
+      if (!state.folders.includes(vals.name)) {
+        state.folders.push(vals.name);
+        persist();
+        renderFoldersSidebar();
+        toast(`Folder „${vals.name}” creat!`, 'success');
+      }
+    });
+  });
+
+  // ---------------- CMS MAIN ROUTER ----------------
+  function renderCmsMain() {
+    const container = document.getElementById('cmsMainContent');
+    editorCtx.state = state;
+
+    if (window.ELSA_EDITORS[activeCollection]) {
+      window.ELSA_EDITORS[activeCollection](container, editorCtx);
+      return;
+    }
+
+    if (activeCollection === 'dashboard') {
+      const reviewCount = state.articles.filter(a => a.status === 'review').length;
+      const liveCount = state.articles.filter(a => a.status === 'live').length;
+      const workItems = state.articles.filter(a => a.status !== 'live').slice(0, 4);
+      const recentLogs = state.backups.slice(0, 4);
+
+      container.innerHTML = `
+        <div class="cms-header-row">
+          <div>
+            <h1>Dashboard</h1>
+            <p class="muted small">Panoul central pentru conținutul site-ului ELSA România. Apasă <kbd>Ctrl K</kbd> pentru căutare instant.</p>
+          </div>
+          <button class="btn-primary" id="dashNewArticle" type="button">+ Articol nou</button>
+        </div>
+
+        <div class="stats-strip">
+          <div class="stat-tile"><span>Articole publicate</span><strong>${liveCount}</strong></div>
+          <div class="stat-tile"><span>În așteptare Review</span><strong>${reviewCount}</strong></div>
+          <div class="stat-tile"><span>Pagini conectate</span><strong>${state.pages.length}</strong></div>
+          <div class="stat-tile"><span>Project Cards</span><strong>${state.projects.length}</strong></div>
+        </div>
+
+        <div class="dash-split">
+          <div class="panel-card">
+            <div class="card-head">
+              <h3>Continuă lucrul (Ciorne &amp; Review)</h3>
+              <button class="btn-secondary btn-sm" id="dashAllArtBtn" type="button">Toate articolele</button>
+            </div>
+            <div class="activity-list">
+              ${workItems.map(a => `
+                <div class="activity-row">
+                  <div style="min-width:0;">
+                    <strong style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(a.title)}</strong>
+                    <span class="muted small">${esc(a.area)} · ${esc(a.author)}</span>
+                  </div>
+                  <div class="panel-actions">
+                    <span class="status-badge ${a.status}">${a.status === 'review' ? 'In Review' : 'Draft'}</span>
+                    <button class="btn-secondary btn-sm" data-dash-edit="${a.id}" type="button">Deschide</button>
+                  </div>
+                </div>
+              `).join('') || '<p class="muted small">Nu ai ciorne în lucru. Toate articolele sunt publicate.</p>'}
+            </div>
+          </div>
+
+          <div class="panel-card">
+            <div class="card-head">
+              <h3>Activitate &amp; Checkpoints</h3>
+              <button class="btn-secondary btn-sm" id="dashOpenBackupsBtn" type="button">Istoric</button>
+            </div>
+            <div class="activity-list">
+              ${recentLogs.map(b => `
+                <div class="activity-row">
+                  <div>
+                    <strong style="font-size:12.5px;">${esc(b.target)}</strong>
+                    <div class="muted small">${esc(b.at)} · ${esc(b.by)}</div>
+                  </div>
+                  <span class="badge-soft">Checkpoint</span>
+                </div>
+              `).join('') || '<p class="muted small">Nicio modificare recentă.</p>'}
+            </div>
+          </div>
+        </div>
+
+        <h2 style="font-size:14.5px;margin-bottom:12px;">Module editabile</h2>
+        <div class="cms-cards-grid">
+          <button class="collection-card" data-open-col="articles" type="button"><h3>Articole Blog</h3><p>Editor vizual, Hero pe arie, WebP &amp; Taguri</p></button>
+          <button class="collection-card" data-open-col="projects" type="button"><h3>Project Cards</h3><p>Carduri cu imagini atașate automat pe articole</p></button>
+          <button class="collection-card" data-open-col="board" type="button"><h3>National Board (BN)</h3><p>Portrete, roluri, emailuri și LinkedIn</p></button>
+          <button class="collection-card" data-open-col="team" type="button"><h3>National Team</h3><p>Directori și asistenți pe departamente</p></button>
+          <button class="collection-card" data-open-col="former-board" type="button"><h3>Former Board History</h3><p>Arhiva mandatelor anterioare BN</p></button>
+          <button class="collection-card" data-open-col="documents" type="button"><h3>National Documents</h3><p>Statute, regulamente și ghiduri PDF</p></button>
+          <button class="collection-card" data-open-col="contact" type="button"><h3>Contact &amp; FAQ</h3><p>Rutare emailuri și întrebări frecvente</p></button>
+          <button class="collection-card" data-open-col="about" type="button"><h3>About Us</h3><p>Misiune, valori și citat ELSA</p></button>
+          <button class="collection-card" data-open-col="legal" type="button"><h3>Legal &amp; Politici</h3><p>GDPR și termeni cu cuprins automat</p></button>
+          <button class="collection-card" data-open-col="branding" type="button"><h3>Branding &amp; Teme</h3><p>Palete JSON Figma și sigle proiecte</p></button>
+        </div>
+      `;
+      container.querySelector('#dashNewArticle').addEventListener('click', () => {
+        editingArticleId = 'NEW';
+        activeCollection = 'article-editor';
+        renderCmsMain();
+      });
+      container.querySelector('#dashAllArtBtn').addEventListener('click', () => jumpToCollection('articles'));
+      container.querySelector('#dashOpenBackupsBtn').addEventListener('click', () => openAdminModal('backups'));
+      container.querySelectorAll('[data-dash-edit]').forEach(b => b.addEventListener('click', () => {
+        editingArticleId = b.dataset.dashEdit;
+        activeCollection = 'article-editor';
+        renderCmsMain();
+      }));
+      container.querySelectorAll('[data-open-col]').forEach(b => b.addEventListener('click', () => jumpToCollection(b.dataset.openCol)));
+      return;
+    }
+
+    if (activeCollection === 'articles') {
+      renderArticlesList(container);
+      return;
+    }
+    if (activeCollection === 'article-editor') {
+      renderArticleEditor(container);
+      return;
+    }
+    if (activeCollection === 'pages') {
+      renderPagesList(container);
+      return;
+    }
+  }
+
+  function renderArticlesList(container) {
+    container.innerHTML = `
+      <div class="cms-header-row">
+        <div>
+          <h1>Articole Blog</h1>
+          <p class="muted small">Caută, filtrează și alege articolul <strong>Hero</strong> pentru fiecare arie.</p>
+        </div>
+        <button class="btn-primary" id="btnNewArticle" type="button">+ Articol nou</button>
+      </div>
+      <div class="filter-bar">
+        <input id="artSearchIn" type="search" placeholder="Caută după titlu, autor sau tag..." aria-label="Caută articole" />
+        <select id="artAreaFilter" aria-label="Filtrează după arie">
+          <option value="">Toate ariile</option>
+          ${window.ELSA_AREAS.map(a => `<option value="${a.code}">${a.code} — ${a.name}</option>`).join('')}
+        </select>
+        <select id="artStatusFilter" aria-label="Filtrează după status">
+          <option value="">Toate statusurile</option>
+          <option value="live">Live</option>
+          <option value="review">In Review</option>
+          <option value="draft">Draft</option>
+        </select>
+      </div>
+      <table class="list-table">
+        <thead><tr><th>Titlu</th><th>Arie &amp; Proiect</th><th>Autor</th><th>Taguri</th><th>Status</th><th></th></tr></thead>
+        <tbody id="artTbody"></tbody>
+      </table>
+    `;
+
+    const tbody = container.querySelector('#artTbody');
+    const qIn = container.querySelector('#artSearchIn');
+    const areaF = container.querySelector('#artAreaFilter');
+    const statF = container.querySelector('#artStatusFilter');
+
+    function draw() {
+      const q = (qIn.value || '').toLowerCase();
+      const ar = areaF.value;
+      const st = statF.value;
+      const list = state.articles.filter(a =>
+        (!ar || a.area === ar) &&
+        (!st || a.status === st) &&
+        (!q || a.title.toLowerCase().includes(q) || a.author.toLowerCase().includes(q) || (a.tags || []).some(t => t.toLowerCase().includes(q)))
+      );
+      tbody.innerHTML = list.map(a => `
+        <tr>
+          <td>
+            <strong>${esc(a.title)}</strong>
+            ${a.isHero ? `<span class="pill-hero">HERO ${esc(a.area)}</span>` : ''}
+            ${a.isFeatured ? '<span class="pill-feat">Featured</span>' : ''}
+          </td>
+          <td>${esc(a.area)}<br/><span class="muted small">${esc(a.project || '—')}</span></td>
+          <td>${esc(a.author)}</td>
+          <td>${(a.tags || []).slice(0, 3).map(t => `<span class="badge-soft">#${esc(t)}</span>`).join(' ')}</td>
+          <td><span class="status-badge ${a.status}">${a.status === 'live' ? 'Live' : a.status === 'review' ? 'In Review' : 'Draft'}</span></td>
+          <td>
+            <div class="panel-actions" style="justify-content:flex-end;">
+              <button class="btn-secondary btn-sm" data-edit-art="${a.id}" type="button">Editează</button>
+              <button class="btn-secondary btn-sm" data-dup-art="${a.id}" type="button" title="Duplică articolul">Duplică</button>
+              <button class="btn-danger btn-sm" data-del-art="${a.id}" type="button" aria-label="Șterge ${esc(a.title)}">Șterge</button>
+            </div>
+          </td>
+        </tr>
+      `).join('') || '<tr><td colspan="6" class="muted">Niciun articol găsit.</td></tr>';
+
+      tbody.querySelectorAll('[data-edit-art]').forEach(b => b.addEventListener('click', () => {
+        editingArticleId = b.dataset.editArt;
+        activeCollection = 'article-editor';
+        renderCmsMain();
+      }));
+      tbody.querySelectorAll('[data-dup-art]').forEach(b => b.addEventListener('click', () => {
+        const src = state.articles.find(x => x.id === b.dataset.dupArt);
+        if (!src) return;
+        const copy = JSON.parse(JSON.stringify(src));
+        copy.id = 'art-' + Date.now();
+        delete copy.remoteId;
+        copy.title = `${src.title} (Copie)`;
+        copy.status = 'draft';
+        copy.isHero = false;
+        copy.updatedAt = nowStamp();
+        state.articles.unshift(copy);
+        persist();
+        draw();
+        toast('Articol duplicat ca Draft!', 'success');
+      }));
+      tbody.querySelectorAll('[data-del-art]').forEach(b => b.addEventListener('click', () => {
+        const target = state.articles.find(x => x.id === b.dataset.delArt);
+        if (!target) return;
+        addBackup(`Ștergere articol: ${target.title}`);
+        state.articles = state.articles.filter(x => x.id !== target.id);
+        persist();
+        draw();
+        toast('Articol eliminat (poți restaura din Backup-uri).');
+      }));
+    }
+
+    qIn.addEventListener('input', draw);
+    areaF.addEventListener('change', draw);
+    statF.addEventListener('change', draw);
+    draw();
+
+    container.querySelector('#btnNewArticle').addEventListener('click', () => {
+      editingArticleId = 'NEW';
+      activeCollection = 'article-editor';
+      renderCmsMain();
+    });
+  }
+
+  function renderPagesList(container) {
+    container.innerHTML = `
+      <div class="cms-header-row">
+        <div>
+          <h1>Pagini Statice</h1>
+          <p class="muted small">Fiecare pagină recunoscută se deschide direct în editorul ei dedicat.</p>
+        </div>
+        <button class="btn-primary" id="btnAddPage" type="button">+ Pagină nouă</button>
+      </div>
+      <table class="list-table">
+        <thead><tr><th>Titlu</th><th>URL</th><th>Șablon</th><th>Status</th><th></th></tr></thead>
+        <tbody>
+          ${state.pages.map(p => `
+            <tr>
+              <td><strong>${esc(p.title)}</strong></td>
+              <td><code>${esc(p.slug || '—')}</code></td>
+              <td><span class="badge-soft">${esc(p.template)}</span></td>
+              <td><span class="status-badge ${p.status}">${esc(p.status)}</span></td>
+              <td>${p.editorKey ? `<button class="btn-secondary btn-sm" data-open-editor="${p.editorKey}" type="button">Deschide editor</button>` : '<span class="muted small">Protejat</span>'}</td>
+            </tr>
+          `).join('')}
+        </tbody>
+      </table>
+    `;
+    container.querySelectorAll('[data-open-editor]').forEach(b => b.addEventListener('click', () => jumpToCollection(b.dataset.openEditor)));
+    container.querySelector('#btnAddPage').addEventListener('click', () => {
+      openFormModal('Pagină nouă', [
+        { name: 'title', label: 'Titlu pagină', required: true, placeholder: 'Ex: Campania Drepturile Omului 2027' },
+        {
+          name: 'template',
+          label: 'Șablon',
+          type: 'select',
+          value: 'legal',
+          options: [
+            { value: 'legal', label: 'Pagină cu Cuprins (.lp-page)' },
+            { value: 'about', label: 'Prezentare / Campanie (.au-page)' }
+          ]
+        }
+      ], vals => {
+        const slug = '/p/' + vals.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + '.html';
+        state.pages.push({
+          id: 'pg-' + Date.now(),
+          title: vals.title,
+          slug,
+          template: vals.template === 'legal' ? 'legal (.lp-page)' : 'about (.au-page)',
+          editorKey: vals.template,
+          status: 'draft',
+          updatedAt: nowStamp().slice(0, 10)
+        });
+        addBackup(`Pagină nouă: ${vals.title}`);
+        persist();
+        renderCmsMain();
+        toast(`Pagina „${vals.title}” creată ca Draft!`, 'success');
+      });
+    });
+  }
+
+  // ---------------- ARTICLE EDITOR (RICH TOOLBAR + WEBP + HERO GUARD + TAG AUTOCOMPLETE) ----------------
+  function renderArticleEditor(container) {
+    const isNew = editingArticleId === 'NEW';
+    const existing = isNew ? null : state.articles.find(a => a.id === editingArticleId);
+    const art = existing
+      ? JSON.parse(JSON.stringify(existing))
+      : {
+          id: 'art-' + Date.now(),
+          title: '',
+          author: getActiveUser().name,
+          area: 'AA',
+          project: '',
+          tags: [],
+          isHero: false,
+          isFeatured: false,
+          status: 'draft',
+          coverUrl: '',
+          body: '',
+          updatedAt: nowStamp(),
+          comments: []
+        };
+
+    const currentAreaHero = () => state.articles.find(a => a.isHero && a.area === art.area && a.id !== art.id);
+
+    container.innerHTML = `
+      <div class="cms-header-row">
+        <div>
+          <button class="btn-secondary btn-sm" id="backToArticlesBtn" type="button" style="margin-bottom:8px;">← Înapoi la articole</button>
+          <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+            <h1>${isNew ? 'Articol nou' : 'Editează articolul'}</h1>
+            <span class="autosave-pill" id="autosavePill">● Autosave activ</span>
+          </div>
+        </div>
+        <div class="head-actions">
+          <button class="btn-secondary" id="saveDraftBtn" type="button">Salvează Draft</button>
+          <button class="btn-secondary" id="sendToReviewBtn" type="button">Trimite la Review</button>
+          <button class="btn-primary" id="publishArticleBtn" type="button" ${canPublish() ? '' : 'disabled title="Rolul tău actual nu are drept de Publish"'}>Publish</button>
+        </div>
+      </div>
+
+      <div class="editor-layout">
+        <div class="editor-card">
+          <label class="field">
+            <span>Titlu articol</span>
+            <input type="text" id="edTitle" value="${esc(art.title)}" placeholder="Ex: Cum funcționează regulamentul AI Act în România" />
+          </label>
+          <div class="form-grid-2">
+            <label class="field">
+              <span>Autor</span>
+              <input type="text" id="edAuthor" value="${esc(art.author)}" />
+            </label>
+            <label class="field">
+              <span>Imagine Hero (conversie WebP automată)</span>
+              <div class="input-with-upload">
+                <input type="url" id="edCover" value="${esc(art.coverUrl)}" placeholder="https://..." />
+                <label class="btn-secondary btn-sm file-upload-label">↑ WebP<input type="file" id="edCoverUpload" accept="image/*" hidden /></label>
+              </div>
+            </label>
+          </div>
+
+          <div class="field">
+            <span>Conținut articol</span>
+            <div class="rich-toolbar" role="toolbar" aria-label="Formatare text">
+              <button class="rt-btn" data-fmt="bold" type="button" title="Bold"><strong>B</strong></button>
+              <button class="rt-btn" data-fmt="italic" type="button" title="Italic"><em>I</em></button>
+              <button class="rt-btn" data-fmt="h2" type="button" title="Subtitlu">H2</button>
+              <button class="rt-btn" data-fmt="list" type="button" title="Listă">• Listă</button>
+              <button class="rt-btn" data-fmt="quote" type="button" title="Citat">“ Citat</button>
+              <span class="rt-sep" aria-hidden="true"></span>
+              <label class="rt-btn file-upload-label" title="Încarcă și inserează imagine WebP">+ Imagine WebP<input type="file" id="edInlineImgUpload" accept="image/*" hidden /></label>
+            </div>
+            <textarea id="edBody" placeholder="Scrie sau lipește aici conținutul articolului...">${esc(art.body)}</textarea>
+          </div>
+        </div>
+
+        <aside class="editor-card">
+          <label class="field">
+            <span>Arie de activitate</span>
+            <select id="edArea">
+              ${window.ELSA_AREAS.map(a => `<option value="${a.code}" ${art.area === a.code ? 'selected' : ''}>${a.code} — ${a.name}</option>`).join('')}
+            </select>
+          </label>
+
+          <label class="field">
+            <span>Proiect asociat (Project Card)</span>
+            <select id="edProject">
+              <option value="">Fără proiect</option>
+              ${state.projects.map(p => `<option value="${esc(p.label)}" ${art.project === p.label ? 'selected' : ''}>${esc(p.label)}</option>`).join('')}
+            </select>
+          </label>
+          <div id="edProjectCardPreview" class="is-hidden"></div>
+
+          <div class="toggle-row">
+            <div><strong>Hero pentru această arie</strong><small>Primul articol afișat sus pe pagina ariei</small></div>
+            <input type="checkbox" id="edIsHero" ${art.isHero ? 'checked' : ''} aria-label="Hero pentru această arie" />
+          </div>
+          <div class="hero-warning is-hidden" id="heroConflictWarning" role="alert"></div>
+
+          <div class="toggle-row">
+            <div><strong>Featured pe Blog Home</strong><small>Apare în caruselul principal din Blog</small></div>
+            <input type="checkbox" id="edIsFeatured" ${art.isFeatured ? 'checked' : ''} aria-label="Featured pe Blog Home" />
+          </div>
+
+          <div class="field tag-input-wrap">
+            <span>Taguri (autocomplete + contor utilizări)</span>
+            <div class="tags-selected" id="selectedTagsWrap"></div>
+            <input type="text" id="tagAutoInput" placeholder="Scrie un tag (ex: GDPR) + Enter" autocomplete="off" />
+            <div class="tag-suggestions is-hidden" id="tagSuggestionsBox"></div>
+          </div>
+
+          <label class="field">
+            <span>Programare publicare (opțional)</span>
+            <input type="datetime-local" id="edScheduledAt" value="${esc(art.scheduledAt || '')}" style="background:var(--bg-input);border:1px solid var(--border-strong);border-radius:7px;padding:7px 10px;" />
+          </label>
+
+          <div class="checklist-card" id="prePublishChecklist"></div>
+
+          <div class="serp-preview" id="serpPreviewBox">
+            <div class="serp-url">elsaromania.blogspot.com › articol</div>
+            <div class="serp-title" id="serpTitle">${esc(art.title || 'Titlul articolului tău')}</div>
+            <div class="serp-desc" id="serpDesc">Previzualizare în căutările Google și share pe rețele sociale.</div>
+          </div>
+
+          <div class="muted small" style="border-top:1px solid var(--border);padding-top:10px;">
+            Etichete Blogger: <code id="bloggerLabelsPreview"></code>
+          </div>
+        </aside>
+      </div>
+    `;
+
+    const bodyEl = container.querySelector('#edBody');
+    const selTagsWrap = container.querySelector('#selectedTagsWrap');
+    const tagInput = container.querySelector('#tagAutoInput');
+    const suggBox = container.querySelector('#tagSuggestionsBox');
+    const labelsPrev = container.querySelector('#bloggerLabelsPreview');
+    const heroToggle = container.querySelector('#edIsHero');
+    const heroWarn = container.querySelector('#heroConflictWarning');
+    const areaSel = container.querySelector('#edArea');
+    const projSel = container.querySelector('#edProject');
+    const featToggle = container.querySelector('#edIsFeatured');
+    const projPrev = container.querySelector('#edProjectCardPreview');
+
+    // Rich toolbar helpers
+    container.querySelectorAll('[data-fmt]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const start = bodyEl.selectionStart;
+        const end = bodyEl.selectionEnd;
+        const sel = bodyEl.value.slice(start, end) || 'text';
+        const mode = btn.dataset.fmt;
+        let rep = sel;
+        if (mode === 'bold') rep = `**${sel}**`;
+        if (mode === 'italic') rep = `*${sel}*`;
+        if (mode === 'h2') rep = `\n\n## ${sel}\n\n`;
+        if (mode === 'list') rep = `\n\n- ${sel}\n- element 2\n\n`;
+        if (mode === 'quote') rep = `\n\n> ${sel}\n\n`;
+        bodyEl.setRangeText(rep, start, end, 'end');
+        bodyEl.focus();
+      });
+    });
+
+    function updateMetaPreview() {
+      art.area = areaSel.value;
+      art.project = projSel.value;
+      art.isHero = heroToggle.checked;
+      art.isFeatured = featToggle.checked;
+      labelsPrev.textContent = api.compileArticleLabels(art).join(', ') || '—';
+
+      const matched = state.projects.find(p => p.label === art.project);
+      if (matched) {
+        projPrev.classList.remove('is-hidden');
+        projPrev.innerHTML = `
+          <div class="muted small" style="margin-bottom:5px;">Card atașat automat:</div>
+          <div class="pc-preview-frame">
+            ${matched.imgUrl ? `<img src="${esc(matched.imgUrl)}" alt="${esc(matched.label)}" />` : ''}
+            <span class="pc-preview-btn" style="background:${esc(matched.btnBg)};color:${esc(matched.btnColor)};">${esc(matched.btnText)}</span>
+          </div>`;
+      } else {
+        projPrev.classList.add('is-hidden');
+        projPrev.innerHTML = '';
+      }
+
+      const conflict = currentAreaHero();
+      if (art.isHero && conflict) {
+        heroWarn.classList.remove('is-hidden');
+        heroWarn.textContent = `„${conflict.title.slice(0, 42)}…” este acum Hero pe ${art.area}. Va fi înlocuit automat la salvare.`;
+      } else {
+        heroWarn.classList.add('is-hidden');
+      }
+
+      // Live Pre-Publish Checklist + Reading Time + Google SERP preview
+      const curTitle = container.querySelector('#edTitle').value.trim();
+      const curCover = container.querySelector('#edCover').value.trim();
+      const curBody = bodyEl.value.trim();
+      const words = curBody ? curBody.split(/\s+/).filter(Boolean).length : 0;
+      const mins = Math.max(1, Math.ceil(words / 200));
+
+      const checks = [
+        { ok: curTitle.length >= 15 && curTitle.length <= 85, label: `Titlu optim (${curTitle.length}/85 car.)` },
+        { ok: !!curCover, label: 'Imagine Hero setată (WebP)' },
+        { ok: words >= 40, label: `Conținut (${words} cuvinte · ~${mins} min)` },
+        { ok: art.tags.length > 0, label: `Taguri adăugate (${art.tags.length})` }
+      ];
+      const score = checks.filter(c => c.ok).length;
+      const chkEl = container.querySelector('#prePublishChecklist');
+      if (chkEl) {
+        chkEl.innerHTML = `
+          <div class="checklist-head"><span>Checklist calitate</span><span class="badge-soft">${score}/${checks.length}</span></div>
+          ${checks.map(c => `<div class="chk-row ${c.ok ? 'is-ok' : ''}"><span class="chk-dot ${c.ok ? 'ok' : 'miss'}">${c.ok ? '✓' : '!'}</span><span>${c.label}</span></div>`).join('')}
+        `;
+      }
+      const serpT = container.querySelector('#serpTitle');
+      const serpD = container.querySelector('#serpDesc');
+      if (serpT) serpT.textContent = curTitle || 'Titlul articolului tău — ELSA România';
+      if (serpD) serpD.textContent = curBody ? curBody.replace(/[#*>`]/g, '').slice(0, 145) + (curBody.length > 145 ? '…' : '') : 'Scrie conținutul articolului pentru a previzualiza descrierea în Google.';
+    }
+
+    function scheduleAutosave() {
+      const pill = container.querySelector('#autosavePill');
+      if (pill) { pill.classList.remove('is-saved'); pill.textContent = '● Se salvează...'; }
+      clearTimeout(autosaveTimer);
+      autosaveTimer = setTimeout(() => {
+        const curTitle = container.querySelector('#edTitle')?.value.trim();
+        if (!curTitle) return;
+        art.title = curTitle;
+        art.author = container.querySelector('#edAuthor').value.trim() || getActiveUser().name;
+        art.coverUrl = container.querySelector('#edCover').value.trim();
+        art.body = bodyEl.value;
+        art.scheduledAt = container.querySelector('#edScheduledAt')?.value || '';
+        art.updatedAt = nowStamp();
+        const idx = state.articles.findIndex(a => a.id === art.id);
+        if (idx >= 0) state.articles[idx] = art;
+        else state.articles.unshift(art);
+        editingArticleId = art.id;
+        persist();
+        if (pill) { pill.classList.add('is-saved'); pill.textContent = `✓ Salvat automat (${new Date().toTimeString().slice(0, 5)})`; }
+      }, 1000);
+    }
+
+    ['#edTitle', '#edAuthor', '#edCover', '#edBody', '#edScheduledAt'].forEach(sel => {
+      const el = container.querySelector(sel);
+      if (el) el.addEventListener('input', () => { updateMetaPreview(); scheduleAutosave(); });
+    });
+
+    function renderSelectedTags() {
+      selTagsWrap.innerHTML = art.tags.map((t, idx) => `<span class="tag-chip">#${esc(t)} <button type="button" data-rm-tag="${idx}" aria-label="Elimină ${esc(t)}">×</button></span>`).join('');
+      selTagsWrap.querySelectorAll('[data-rm-tag]').forEach(btn => btn.addEventListener('click', () => {
+        art.tags.splice(Number(btn.dataset.rmTag), 1);
+        renderSelectedTags();
+        updateMetaPreview();
+      }));
+    }
+
+    function addTag(raw) {
+      const clean = (raw || '').replace(/^#/, '').trim();
+      if (!clean) return;
+      if (!art.tags.some(t => t.toLowerCase() === clean.toLowerCase())) art.tags.push(clean);
+      tagInput.value = '';
+      suggBox.classList.add('is-hidden');
+      renderSelectedTags();
+      updateMetaPreview();
+    }
+
+    tagInput.addEventListener('input', () => {
+      const q = tagInput.value.replace(/^#/, '').trim().toLowerCase();
+      const matches = Object.entries(getTagUsageMap())
+        .filter(([tag]) => (!q || tag.toLowerCase().includes(q)) && !art.tags.some(t => t.toLowerCase() === tag.toLowerCase()))
+        .sort((a, b) => b[1] - a[1]);
+
+      if (!matches.length) {
+        if (q) {
+          suggBox.innerHTML = `<button type="button" class="tag-sugg-item" data-pick-tag="${esc(tagInput.value.trim())}"><span>+ Creează <strong>#${esc(tagInput.value.trim())}</strong></span><span class="tag-count">nou</span></button>`;
+          suggBox.classList.remove('is-hidden');
+          suggBox.querySelector('[data-pick-tag]').addEventListener('click', () => addTag(tagInput.value));
+        } else suggBox.classList.add('is-hidden');
+        return;
+      }
+
+      suggBox.innerHTML = matches.map(([tag, cnt]) => `
+        <button type="button" class="tag-sugg-item" data-pick-tag="${esc(tag)}">
+          <span>#${esc(tag)}</span>
+          <span class="tag-count">${cnt} ${cnt === 1 ? 'utilizare' : 'utilizări'}</span>
+        </button>`).join('');
+      suggBox.classList.remove('is-hidden');
+      suggBox.querySelectorAll('[data-pick-tag]').forEach(b => b.addEventListener('click', () => addTag(b.dataset.pickTag)));
+    });
+    tagInput.addEventListener('focus', () => tagInput.dispatchEvent(new Event('input')));
+    tagInput.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); addTag(tagInput.value); } });
+
+    [areaSel, projSel, heroToggle, featToggle].forEach(el => el.addEventListener('change', updateMetaPreview));
+    renderSelectedTags();
+    updateMetaPreview();
+
+    // WebP cover upload
+    container.querySelector('#edCoverUpload').addEventListener('change', async e => {
+      const f = e.target.files?.[0];
+      if (!f) return;
+      try {
+        toast(`Se convertește „${f.name}” în WebP...`);
+        const up = await api.uploadWebpImage(f, config, { maxWidth: 1600, quality: 0.85 });
+        container.querySelector('#edCover').value = up.url;
+        state.media.unshift({ id: up.id, name: up.name, folder: 'media', size: up.size, url: up.url });
+        persist();
+        toast(`Imagine Hero WebP gata (${up.summary})`, 'success');
+      } catch (err) { toast(err.message, 'warn'); }
+    });
+
+    // WebP inline upload
+    container.querySelector('#edInlineImgUpload').addEventListener('change', async e => {
+      const f = e.target.files?.[0];
+      if (!f) return;
+      try {
+        toast(`Se convertește „${f.name}” în WebP...`);
+        const up = await api.uploadWebpImage(f, config, { maxWidth: 1400, quality: 0.84 });
+        state.media.unshift({ id: up.id, name: up.name, folder: 'media', size: up.size, url: up.url });
+        persist();
+        const pos = bodyEl.selectionStart || bodyEl.value.length;
+        bodyEl.setRangeText(`\n\n[Imagine: ${up.name}](${up.url})\n\n`, pos, pos, 'end');
+        bodyEl.focus();
+        toast(`Imagine inserată (${up.summary})`, 'success');
+      } catch (err) { toast(err.message, 'warn'); }
+    });
+
+    async function commitArticle(newStatus) {
+      art.title = container.querySelector('#edTitle').value.trim();
+      art.author = container.querySelector('#edAuthor').value.trim() || getActiveUser().name;
+      art.coverUrl = container.querySelector('#edCover').value.trim();
+      art.body = bodyEl.value;
+      art.scheduledAt = container.querySelector('#edScheduledAt')?.value || '';
+      art.status = newStatus;
+      art.updatedAt = nowStamp();
+      if (!art.title) return toast('Introdu un titlu înainte de salvare.', 'warn');
+
+      if (art.isHero) {
+        state.articles.forEach(o => { if (o.id !== art.id && o.area === art.area && o.isHero) o.isHero = false; });
+      }
+      addBackup(`Articol: ${art.title}`);
+      const idx = state.articles.findIndex(a => a.id === art.id);
+      if (idx >= 0) state.articles[idx] = art;
+      else state.articles.unshift(art);
+      persist();
+
+      if (api.accessToken) {
+        api.saveBackupToDrive(config, art.title, art).catch(() => {});
+        if (newStatus === 'live') {
+          try {
+            const pushed = await api.pushArticleToBlogger(art, config);
+            if (pushed.data?.id) art.remoteId = String(pushed.data.id);
+            persist();
+            toast('Articol publicat live pe Blogger!', 'success');
+          } catch (err) { toast(err.message, 'warn'); }
+        } else {
+          toast(newStatus === 'review' ? 'Trimis la Review!' : 'Salvat ca Draft!', 'success');
+        }
+      } else {
+        toast(newStatus === 'live' ? 'Publicat (Demo Local)!' : newStatus === 'review' ? 'Trimis la Review!' : 'Salvat ca Draft!', 'success');
+      }
+
+      activeCollection = 'articles';
+      renderCmsMain();
+    }
+
+    container.querySelector('#backToArticlesBtn').addEventListener('click', () => { activeCollection = 'articles'; renderCmsMain(); });
+    container.querySelector('#saveDraftBtn').addEventListener('click', () => commitArticle('draft'));
+    container.querySelector('#sendToReviewBtn').addEventListener('click', () => commitArticle('review'));
+    container.querySelector('#publishArticleBtn').addEventListener('click', () => {
+      if (!canPublish()) return toast('Rolul tău actual nu are drept de Publish.', 'warn');
+      commitArticle('live');
+    });
+  }
+
+  // ---------------- FILES (WEBP AUTO-CONVERSION) ----------------
+  function renderFiles() {
+    document.getElementById('mediaLibraryGrid').innerHTML = state.media.map(m => `
+      <div class="media-tile">
+        <div class="media-tile-img"><img src="${esc(m.url)}" alt="${esc(m.name)}" /></div>
+        <div class="media-tile-meta">
+          <strong title="${esc(m.name)}">${esc(m.name)}</strong>
+          <small>${esc(m.folder)} · ${esc(m.size)}</small>
+          <button class="btn-secondary btn-sm" data-copy-url="${esc(m.url)}" type="button">Copiază link</button>
+        </div>
+      </div>
+    `).join('');
+
+    document.querySelectorAll('[data-copy-url]').forEach(b => b.addEventListener('click', () => {
+      navigator.clipboard?.writeText(b.dataset.copyUrl);
+      toast('Link imagine copiat!', 'success');
+    }));
+
+    const advFiles = {
+      'config.json': JSON.stringify(config, null, 2),
+      'users-roles.json': JSON.stringify(state.users, null, 2),
+      'brands.json': JSON.stringify(state.brands, null, 2),
+      'ndComposeSource.html': api.compileDocumentsHtml(state.documents),
+      'project-cards.html': api.compileProjectCardsHtml(state.projects)
+    };
+    document.getElementById('advancedFileList').innerHTML = Object.keys(advFiles).map(fname => `
+      <button class="side-item ${fname === activeCodeFile ? 'is-active' : ''}" data-code-file="${fname}" type="button">${fname}</button>
+    `).join('');
+    document.getElementById('activeCodeFileName').textContent = activeCodeFile;
+    document.getElementById('advancedCodePreview').textContent = advFiles[activeCodeFile];
+    document.querySelectorAll('[data-code-file]').forEach(b => b.addEventListener('click', () => { activeCodeFile = b.dataset.codeFile; renderFiles(); }));
+  }
+
+  document.querySelectorAll('[data-files-mode]').forEach(btn => btn.addEventListener('click', () => {
+    const mode = btn.dataset.filesMode;
+    document.querySelectorAll('[data-files-mode]').forEach(b => b.classList.toggle('is-active', b === btn));
+    document.getElementById('filesEasyView').classList.toggle('is-hidden', mode !== 'easy');
+    document.getElementById('filesAdvancedView').classList.toggle('is-hidden', mode !== 'advanced');
+  }));
+
+  document.getElementById('mediaUploadInput').addEventListener('change', async e => {
+    const f = e.target.files?.[0];
+    if (!f) return;
+    try {
+      toast(`Se convertește „${f.name}” în WebP...`);
+      const up = await api.uploadWebpImage(f, config, { maxWidth: 1600, quality: 0.84 });
+      state.media.unshift({ id: up.id, name: up.name, folder: state.folders[0] || 'media', size: up.size, url: up.url });
+      persist();
+      renderFiles();
+      toast(`Încărcat (${up.summary})`, 'success');
+    } catch (err) { toast(err.message, 'warn'); }
+  });
+
+  document.getElementById('cleanImportBtn').addEventListener('click', () => {
+    const raw = document.getElementById('docsImportInput').value.trim();
+    if (!raw) return toast('Lipește mai întâi textul din Google Docs.', 'warn');
+    const box = document.getElementById('importOutputBox');
+    box.textContent = api.formatRichTextBlock(raw);
+    box.classList.remove('is-hidden');
+  });
+
+  document.getElementById('sendImportToArticleBtn').addEventListener('click', () => {
+    const raw = document.getElementById('docsImportInput').value.trim();
+    if (!raw) return toast('Lipește mai întâi textul din Google Docs.', 'warn');
+    const lines = raw.split('\n').filter(Boolean);
+    const newArt = {
+      id: 'art-' + Date.now(),
+      title: lines[0]?.slice(0, 90) || 'Articol importat',
+      author: getActiveUser().name,
+      area: 'AA',
+      project: '',
+      tags: [],
+      isHero: false,
+      isFeatured: false,
+      status: 'draft',
+      coverUrl: '',
+      body: lines.slice(1).join('\n\n') || raw,
+      updatedAt: nowStamp(),
+      comments: []
+    };
+    state.articles.unshift(newArt);
+    editingArticleId = newArt.id;
+    activeCollection = 'article-editor';
+    persist();
+    switchTab('cms');
+    toast('Draft articol creat din Google Docs!', 'success');
+  });
+
+  document.getElementById('copyCodeBtn').addEventListener('click', () => {
+    navigator.clipboard?.writeText(document.getElementById('advancedCodePreview').textContent);
+    toast('Cod copiat!', 'success');
+  });
+
+  // ---------------- REVIEW ----------------
+  function renderReview() {
+    const queue = state.articles.filter(a => a.status === 'review' || a.status === 'draft');
+    const listEl = document.getElementById('reviewQueueList');
+    const ws = document.getElementById('reviewWorkspace');
+
+    listEl.innerHTML = queue.map(a => `
+      <button class="review-item-card ${a.id === selectedReviewId ? 'is-active' : ''}" data-rev-id="${a.id}" type="button">
+        <h4>${esc(a.title)}</h4>
+        <div class="muted small">${esc(a.author)} · <span class="status-badge ${a.status}">${esc(a.status)}</span></div>
+      </button>
+    `).join('') || '<p class="muted small">Toate articolele sunt publicate.</p>';
+
+    listEl.querySelectorAll('[data-rev-id]').forEach(b => b.addEventListener('click', () => { selectedReviewId = b.dataset.revId; renderReview(); }));
+
+    const art = queue.find(a => a.id === selectedReviewId) || queue[0];
+    if (!art) {
+      ws.innerHTML = '<div class="panel-card" style="grid-column:1/-1;text-align:center;padding:36px;"><h3>Coada de review este goală.</h3><p class="muted small">Articolele trimise spre aprobare vor apărea aici.</p></div>';
+      return;
+    }
+    selectedReviewId = art.id;
+
+    ws.innerHTML = `
+      <div class="review-article-preview">
+        <div style="margin-bottom:8px;">
+          <span class="elsa-sim-badge">${esc(art.area)}</span>
+          ${art.project ? `<span class="elsa-sim-badge">${esc(art.project)}</span>` : ''}
+          ${art.isHero ? `<span class="elsa-sim-badge hero">HERO ${esc(art.area)}</span>` : ''}
+        </div>
+        <h1>${esc(art.title)}</h1>
+        <div class="review-article-meta">By <strong>${esc(art.author)}</strong> · Actualizat ${esc(art.updatedAt)}</div>
+        <div style="line-height:1.72;font-size:15px;">${api.formatRichTextBlock(art.body)}</div>
+      </div>
+
+      <aside class="panel-card">
+        <div class="card-head"><h3>Comentarii</h3><span class="badge-soft">${(art.comments || []).length}</span></div>
+        <div class="review-comments-list">
+          ${(art.comments || []).map(c => `
+            <div class="comment-bubble">
+              <div class="comment-head"><strong>${esc(c.author)} (${esc(c.role)})</strong><span>${esc(c.at)}</span></div>
+              <p>${esc(c.text)}</p>
+            </div>
+          `).join('') || '<p class="muted small">Niciun comentariu încă.</p>'}
+        </div>
+        <textarea id="newReviewComment" class="compact" placeholder="Scrie un comentariu sau o sugestie..." style="background:var(--bg-input);border:1px solid var(--border-strong);border-radius:7px;padding:9px;"></textarea>
+        <div class="panel-actions">
+          <button class="btn-secondary btn-sm" id="addReviewCommentBtn" type="button">Adaugă comentariu</button>
+          <button class="btn-primary btn-sm" id="approvePublishBtn" type="button" ${canReview() ? '' : 'disabled'}>Aprobă &amp; Publică</button>
+        </div>
+      </aside>
+    `;
+
+    ws.querySelector('#addReviewCommentBtn').addEventListener('click', () => {
+      const txt = ws.querySelector('#newReviewComment').value.trim();
+      if (!txt) return;
+      if (!art.comments) art.comments = [];
+      art.comments.push({ author: getActiveUser().name, role: getActiveUser().role, text: txt, at: nowStamp() });
+      persist();
+      if (api.accessToken) api.saveReviewsToDrive(config, state.articles).catch(() => {});
+      renderReview();
+      toast('Comentariu salvat!', 'success');
+    });
+
+    ws.querySelector('#approvePublishBtn').addEventListener('click', async () => {
+      if (!canReview()) return toast('Nu ai drept de aprobare.', 'warn');
+      art.status = 'live';
+      art.updatedAt = nowStamp();
+      addBackup(`Aprobat: ${art.title}`);
+      persist();
+      if (api.accessToken) {
+        api.pushArticleToBlogger(art, config).catch(err => toast(err.message, 'warn'));
+      }
+      toast('Articol aprobat și publicat!', 'success');
+      renderReview();
+    });
+  }
+
+  // ---------------- ADMIN MODAL & ACCOUNT SWITCHER ----------------
+  function openAdminModal(tab = 'users') {
+    document.getElementById('adminModal').classList.remove('is-hidden');
+    document.querySelectorAll('[data-admin-tab]').forEach(b => b.classList.toggle('is-active', b.dataset.adminTab === tab));
+    ['users', 'api', 'backups'].forEach(t => document.getElementById(`adminTab-${t}`).classList.toggle('is-hidden', t !== tab));
+
+    document.getElementById('cfgClientId').value = config.clientId;
+    document.getElementById('cfgBlogId').value = config.blogId;
+    document.getElementById('cfgBlogUrl').value = config.blogUrl;
+    document.getElementById('cfgDriveFolderId').value = config.driveFolderId;
+
+    renderUsersTable();
+    renderBackupsList();
+  }
+
+  function renderUsersTable() {
+    document.getElementById('usersTableWrap').innerHTML = `
+      <table class="list-table">
+        <thead><tr><th>Membru</th><th>Email</th><th>Rol</th><th></th></tr></thead>
+        <tbody>
+          ${state.users.map(u => `
+            <tr>
+              <td><strong>${esc(u.name)}</strong></td>
+              <td class="muted">${esc(u.email)}</td>
+              <td>
+                <select data-role-user="${u.id}" ${isAdmin() ? '' : 'disabled'} style="background:var(--bg-input);border:1px solid var(--border-strong);border-radius:6px;padding:4px 8px;">
+                  ${['Author', 'Reviewer', 'Editor', 'Admin'].map(r => `<option value="${r}" ${u.role === r ? 'selected' : ''}>${r}</option>`).join('')}
+                </select>
+              </td>
+              <td><button class="btn-danger btn-sm" data-del-user="${u.id}" ${isAdmin() && u.id !== activeUserId ? '' : 'disabled'} type="button">Elimină</button></td>
+            </tr>
+          `).join('')}
+        </tbody>
+      </table>
+    `;
+    document.querySelectorAll('[data-role-user]').forEach(sel => sel.addEventListener('change', () => {
+      const u = state.users.find(x => x.id === sel.dataset.roleUser);
+      if (u) {
+        u.role = sel.value;
+        persist();
+        if (api.accessToken) api.saveUsersToDrive(config, state.users).catch(() => {});
+        toast(`Rol actualizat: ${u.name} → ${u.role}`, 'success');
+      }
+    }));
+    document.querySelectorAll('[data-del-user]').forEach(b => b.addEventListener('click', () => {
+      state.users = state.users.filter(x => x.id !== b.dataset.delUser);
+      persist();
+      if (api.accessToken) api.saveUsersToDrive(config, state.users).catch(() => {});
+      renderUsersTable();
+    }));
+  }
+
+  function renderBackupsList() {
+    document.getElementById('backupsList').innerHTML = state.backups.map(bk => `
+      <div class="backup-row">
+        <div><strong>${esc(bk.target)}</strong><div class="muted small">${esc(bk.at)} · ${esc(bk.by)}</div></div>
+        <div class="panel-actions">
+          ${bk.snapshot ? `<button class="btn-secondary btn-sm" data-restore-bk="${bk.id}" type="button">Restaurează</button>` : '<span class="badge-soft">Log</span>'}
+        </div>
+      </div>
+    `).join('') || '<p class="muted small">Nu există backup-uri încă.</p>';
+
+    document.querySelectorAll('[data-restore-bk]').forEach(btn => btn.addEventListener('click', () => {
+      const bk = state.backups.find(x => x.id === btn.dataset.restoreBk);
+      if (!bk || !bk.snapshot) return;
+      Object.assign(state, JSON.parse(JSON.stringify(bk.snapshot)));
+      persist();
+      document.getElementById('adminModal').classList.add('is-hidden');
+      if (activeTab === 'cms') renderCmsMain();
+      toast(`Restaurat checkpoint: ${bk.target}`, 'success');
+    }));
+  }
+
+  document.getElementById('openAdminBtn').addEventListener('click', () => openAdminModal('users'));
+  document.querySelectorAll('[data-admin-tab]').forEach(b => b.addEventListener('click', () => openAdminModal(b.dataset.adminTab)));
+  document.querySelectorAll('[data-close-modal]').forEach(b => b.addEventListener('click', () => document.getElementById(b.dataset.closeModal).classList.add('is-hidden')));
+
+  document.getElementById('addUserBtn').addEventListener('click', () => {
+    if (!isAdmin()) return toast('Doar Adminul poate adăuga utilizatori.', 'warn');
+    const name = document.getElementById('newUserName').value.trim();
+    const email = document.getElementById('newUserEmail').value.trim();
+    const role = document.getElementById('newUserRole').value;
+    if (!name || !email) return toast('Completează numele și emailul.', 'warn');
+    const initials = name.split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase();
+    state.users.push({ id: 'u-' + Date.now(), name, email, role, initials });
+    document.getElementById('newUserName').value = '';
+    document.getElementById('newUserEmail').value = '';
+    persist();
+    if (api.accessToken) api.saveUsersToDrive(config, state.users).catch(() => {});
+    renderUsersTable();
+    toast(`${name} adăugat ca ${role}`, 'success');
+  });
+
+  document.getElementById('saveApiConfigBtn').addEventListener('click', () => {
+    config = {
+      clientId: document.getElementById('cfgClientId').value.trim(),
+      blogId: document.getElementById('cfgBlogId').value.trim(),
+      blogUrl: document.getElementById('cfgBlogUrl').value.trim(),
+      driveFolderId: document.getElementById('cfgDriveFolderId').value.trim()
+    };
+    api.saveConfig(config);
+    toast('Setările API salvate.', 'success');
+  });
+
+  document.getElementById('syncDriveNowBtn').addEventListener('click', async () => {
+    if (!api.accessToken) return toast('Conectează-te mai întâi cu Google.', 'warn');
+    try {
+      const drv = await api.syncCmsDataWithDrive(config, state);
+      config.driveFolderId = drv.rootId;
+      document.getElementById('cfgDriveFolderId').value = drv.rootId;
+      persist();
+      renderUsersTable();
+      document.getElementById('apiStatusText').textContent = `Status: Drive sincronizat (Folder ID: ${drv.rootId}).`;
+      toast('Google Drive sincronizat!', 'success');
+    } catch (err) {
+      document.getElementById('apiStatusText').textContent = `Status: ${err.message}`;
+      toast(err.message, 'warn');
+    }
+  });
+
+  document.getElementById('connectGoogleOAuthBtn').addEventListener('click', async () => {
+    config = {
+      clientId: document.getElementById('cfgClientId').value.trim(),
+      blogId: document.getElementById('cfgBlogId').value.trim(),
+      blogUrl: document.getElementById('cfgBlogUrl').value.trim(),
+      driveFolderId: document.getElementById('cfgDriveFolderId').value.trim()
+    };
+    api.saveConfig(config);
+    try {
+      await api.connectGoogleOAuth(config);
+      document.getElementById('apiStatusText').textContent = 'Status: Conectat! Se sincronizează Blogger și Drive...';
+      refreshCounters();
+
+      const synced = await api.syncFromBlogger(config, window.ELSA_AREAS, state.projects);
+      config.blogId = synced.blogId;
+      document.getElementById('cfgBlogId').value = synced.blogId;
+      if (synced.articles.length) state.articles = synced.articles;
+      if (synced.pages.length) state.pages = synced.pages;
+
+      const drv = await api.syncCmsDataWithDrive(config, state);
+      config.driveFolderId = drv.rootId;
+      document.getElementById('cfgDriveFolderId').value = drv.rootId;
+
+      persist();
+      renderBrowserPreview();
+      if (activeTab === 'cms') renderCmsMain();
+      document.getElementById('apiStatusText').textContent = `Status: Live! ${synced.articles.length} articole, ${synced.pages.length} pagini + Drive sincronizat.`;
+      toast('Blogger + Drive conectate live!', 'success');
+    } catch (err) {
+      document.getElementById('apiStatusText').textContent = `Status: ${err.message}`;
+      toast(err.message, 'warn');
+    }
+  });
+
+  document.getElementById('openAccountBtn').addEventListener('click', () => {
+    const list = document.getElementById('accountSwitchList');
+    list.innerHTML = state.users.map(u => `
+      <button class="account-card ${u.id === activeUserId ? 'is-active' : ''}" data-pick-user="${u.id}" type="button">
+        <div><strong>${esc(u.name)}</strong><div class="muted small">${esc(u.email)}</div></div>
+        <span class="badge-soft">${esc(u.role)}</span>
+      </button>
+    `).join('');
+    list.querySelectorAll('[data-pick-user]').forEach(b => b.addEventListener('click', () => {
+      activeUserId = b.dataset.pickUser;
+      document.getElementById('accountModal').classList.add('is-hidden');
+      refreshCounters();
+      if (activeTab === 'cms') renderCmsMain();
+      if (activeTab === 'review') renderReview();
+      toast(`Rol activ: ${getActiveUser().name} (${getActiveUser().role})`);
+    }));
+    document.getElementById('accountModal').classList.remove('is-hidden');
+  });
+
+  document.getElementById('sharePreviewBtn').addEventListener('click', () => {
+    navigator.clipboard?.writeText(config.blogUrl || 'https://elsaromania.blogspot.com/');
+    toast('Link preview copiat!', 'success');
+  });
+
+  document.getElementById('globalPublishBtn').addEventListener('click', () => {
+    if (!canPublish()) return toast('Rolul tău actual nu poate publica direct. Trimite la Review.', 'warn');
+    toast(api.accessToken ? 'Sincronizare live activă.' : 'Mod Demo: conectează Google API din rotiță pentru publicare live.', 'success');
+  });
+
+  refreshCounters();
+  renderBrowserPreview();
+})();
