@@ -827,8 +827,10 @@ ${linksHtml}
     return { mode: 'live', data: await res.json() };
   }
 
-  async function pushPageToBloggerBySlug(slugPart, title, html, cfg, pagesList) {
-    if (!window.ELSA_API.accessToken || !cfg.blogId) return { mode: 'local' };
+  async function pushPageToBloggerBySlug(slugPart, title, html, cfg, pagesList, opts = {}) {
+    if (!window.ELSA_API.accessToken || !cfg.blogId) return { mode: 'local', updated: false };
+    const allowCreate = !!opts.allowCreate;
+    const isDraft = opts.isDraft === true;
     const match = (pagesList || []).find(p => p.remoteId && (p.slug || '').toLowerCase().includes(slugPart.toLowerCase()));
     const payload = { kind: 'blogger#page', title, content: html };
     if (match) {
@@ -838,11 +840,15 @@ ${linksHtml}
       );
       return { mode: 'live', updated: true, data: await res.json() };
     }
+    if (!allowCreate) {
+      // Nu creăm pagini draft noi în Google Blogger decât dacă utilizatorul apasă explicit „Publică live”
+      return { mode: 'cms-draft', updated: false };
+    }
     const res = await apiRequest(
-      `https://www.googleapis.com/blogger/v3/blogs/${encodeURIComponent(cfg.blogId)}/pages/?isDraft=true`,
+      `https://www.googleapis.com/blogger/v3/blogs/${encodeURIComponent(cfg.blogId)}/pages/?isDraft=${isDraft}`,
       { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }
     );
-    return { mode: 'live', updated: false, data: await res.json() };
+    return { mode: 'live', updated: false, created: true, data: await res.json() };
   }
 
   // ===================== GOOGLE DRIVE API v3 =====================
