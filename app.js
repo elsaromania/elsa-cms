@@ -299,6 +299,54 @@
     }
   }
 
+  async function publishDraftPageLive(pg, onDone) {
+    if (!pg) return;
+    const slug = (pg.slug || '').replace('/p/', '').replace('.html', '');
+    const html = pg.rawHtml || (pg.builderDraft ? compilePageBuilderHtml(pg.builderDraft) : '');
+    const res = await pushStaticPage(slug, pg.title, html, { allowCreate: true, isDraft: false });
+    if (res && res.mode === 'live') {
+      pg.status = 'live';
+      if (res.data?.id) pg.remoteId = String(res.data.id);
+      if (res.data?.url) {
+        pg.url = res.data.url;
+        try { pg.slug = new URL(res.data.url).pathname; } catch (e) {}
+      }
+
+      // Dacă pagina are un submeniu selectat în Header, sincronizăm automat site-chrome live!
+      let headerSynced = false;
+      const placement = pg.builderDraft && pg.builderDraft.headerPlacement;
+      if (placement && placement.startsWith('sub:') && state.headerFooter) {
+        const pIdx = Number(placement.split(':')[1]);
+        const parent = state.headerFooter.navLinks && state.headerFooter.navLinks[pIdx];
+        if (parent) {
+          if (!Array.isArray(parent.sublinks)) parent.sublinks = [];
+          const label = (pg.builderDraft.headerLabel || pg.title || 'Pagină nouă').trim();
+          const finalUrl = pg.slug || `/p/${slug}.html`;
+          if (!parent.sublinks.some(x => x.url === finalUrl)) {
+            parent.sublinks.push({ label, url: finalUrl });
+          }
+        }
+        try {
+          const chromeRes = await api.pushPageToBloggerBySlug(
+            'site-chrome',
+            'Site Header & Footer Config',
+            api.compileHeaderFooterHtml(state.headerFooter),
+            config,
+            state.pages,
+            { allowCreate: false }
+          );
+          if (chromeRes && chromeRes.updated) headerSynced = true;
+        } catch (e) {}
+      }
+
+      persist();
+      if (headerSynced) {
+        toast(`„${pg.title}” este live și adăugată automat în submeniul din Header!`, 'success');
+      }
+      if (typeof onDone === 'function') onDone();
+    }
+  }
+
   const editorCtx = {
     state,
     getConfig: () => config,
@@ -1583,19 +1631,9 @@
         switchTab('browser');
         openPageBuilderPreview();
       }));
-      container.querySelectorAll('[data-dash-pub-page]').forEach(b => b.addEventListener('click', async () => {
+      container.querySelectorAll('[data-dash-pub-page]').forEach(b => b.addEventListener('click', () => {
         const pg = state.pages.find(x => x.id === b.dataset.dashPubPage);
-        if (!pg) return;
-        const slug = (pg.slug || '').replace('/p/', '').replace('.html', '');
-        const html = pg.rawHtml || (pg.builderDraft ? compilePageBuilderHtml(pg.builderDraft) : '');
-        const res = await pushStaticPage(slug, pg.title, html, { allowCreate: true, isDraft: false });
-        if (res && res.mode === 'live') {
-          pg.status = 'live';
-          if (res.data?.id) pg.remoteId = String(res.data.id);
-          if (res.data?.url) pg.url = res.data.url;
-          persist();
-          renderCmsMain();
-        }
+        publishDraftPageLive(pg, () => renderCmsMain());
       }));
       container.querySelectorAll('[data-open-col]').forEach(b => b.addEventListener('click', () => jumpToCollection(b.dataset.openCol)));
       return;
@@ -1783,19 +1821,9 @@
       switchTab('browser');
       openPageBuilderPreview();
     }));
-    container.querySelectorAll('[data-pg-publish]').forEach(b => b.addEventListener('click', async () => {
+    container.querySelectorAll('[data-pg-publish]').forEach(b => b.addEventListener('click', () => {
       const pg = state.pages.find(x => x.id === b.dataset.pgPublish);
-      if (!pg) return;
-      const slug = (pg.slug || '').replace('/p/', '').replace('.html', '');
-      const html = pg.rawHtml || (pg.builderDraft ? compilePageBuilderHtml(pg.builderDraft) : '');
-      const res = await pushStaticPage(slug, pg.title, html, { allowCreate: true, isDraft: false });
-      if (res && res.mode === 'live') {
-        pg.status = 'live';
-        if (res.data?.id) pg.remoteId = String(res.data.id);
-        if (res.data?.url) pg.url = res.data.url;
-        persist();
-        renderPagesList(container);
-      }
+      publishDraftPageLive(pg, () => renderPagesList(container));
     }));
     container.querySelector('#btnAddPage').addEventListener('click', () => {
       pageBuilderDraft = null;
