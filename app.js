@@ -1020,6 +1020,11 @@
     document.getElementById('previewUrlInput').value = `Preview Builder · ${slugPreview}`;
 
     // ALL controls live cleanly in the LEFT sidebar
+    const hf = state.headerFooter || window.ELSA_SEED_DATA.headerFooter || { navLinks: [] };
+    const navParents = (hf.navLinks || []);
+    const headerPlacement = d.headerPlacement || '';
+    const navLabelVal = d.headerLabel || d.title || '';
+
     side.innerHTML = `
       <div class="ctx-side-head">
         <button class="btn-secondary btn-sm" id="pbExitBtn" type="button">← Site Live</button>
@@ -1043,6 +1048,20 @@
         <select id="pbBrandSel">
           ${state.brands.map(b => `<option value="${b.id}" ${d.brandId === b.id ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}
         </select>
+      </label>
+
+      <label class="field">
+        <span>Afișare în Header (opțional)</span>
+        <select id="pbHeaderPlaceSel">
+          <option value="" ${headerPlacement === '' ? 'selected' : ''}>Nu adăuga în Header</option>
+          <option value="top" ${headerPlacement === 'top' ? 'selected' : ''}>Link principal în meniu</option>
+          ${navParents.map((nl, idx) => `<option value="sub:${idx}" ${headerPlacement === `sub:${idx}` ? 'selected' : ''}>Sublink sub „${esc(nl.label)}”</option>`).join('')}
+        </select>
+      </label>
+
+      <label class="field ${headerPlacement ? '' : 'is-hidden'}" id="pbHeaderLabelField">
+        <span>Text afișat în meniu</span>
+        <input id="pbHeaderLabelInput" type="text" value="${esc(navLabelVal)}" placeholder="Ex: Campania 2027" />
       </label>
 
       <div class="group-label" style="margin-top:4px;">Adaugă blocuri</div>
@@ -1107,6 +1126,12 @@
     side.querySelector('#pbTitleInput').addEventListener('input', e => { d.title = e.target.value; });
     side.querySelector('#pbAreaSel').addEventListener('change', e => { d.area = e.target.value; });
     side.querySelector('#pbBrandSel').addEventListener('change', e => { d.brandId = e.target.value; renderPageBuilderPreview(); });
+    side.querySelector('#pbHeaderPlaceSel').addEventListener('change', e => {
+      d.headerPlacement = e.target.value;
+      const lblField = side.querySelector('#pbHeaderLabelField');
+      if (lblField) lblField.classList.toggle('is-hidden', !d.headerPlacement);
+    });
+    side.querySelector('#pbHeaderLabelInput').addEventListener('input', e => { d.headerLabel = e.target.value; });
 
     side.querySelectorAll('[data-pb-add]').forEach(btn => {
       btn.addEventListener('click', () => {
@@ -1145,9 +1170,38 @@
         status: 'draft',
         updatedAt: nowStamp().slice(0, 10)
       });
+
+      let addedToHeader = false;
+      if (d.headerPlacement) {
+        if (!state.headerFooter) state.headerFooter = JSON.parse(JSON.stringify(window.ELSA_SEED_DATA.headerFooter));
+        const label = (d.headerLabel || d.title || 'Pagină nouă').trim();
+        if (d.headerPlacement === 'top') {
+          if (!state.headerFooter.navLinks.some(x => x.url === slugPreview)) {
+            state.headerFooter.navLinks.push({ label, url: slugPreview, sublinks: [] });
+            addedToHeader = true;
+          }
+        } else if (d.headerPlacement.startsWith('sub:')) {
+          const pIdx = Number(d.headerPlacement.split(':')[1]);
+          const parent = state.headerFooter.navLinks[pIdx];
+          if (parent) {
+            if (!Array.isArray(parent.sublinks)) parent.sublinks = [];
+            if (!parent.sublinks.some(x => x.url === slugPreview)) {
+              parent.sublinks.push({ label, url: slugPreview });
+              addedToHeader = true;
+            }
+          }
+        }
+      }
+
       addBackup(`Pagină nouă: ${d.title}`);
       persist();
       await pushStaticPage(slug, d.title || 'Pagină nouă', html);
+      if (addedToHeader) {
+        if (api.accessToken && config.blogId && api.compileHeaderFooterHtml) {
+          pushStaticPage('site-chrome', 'Site Header & Footer Config', api.compileHeaderFooterHtml(state.headerFooter)).catch(() => {});
+        }
+        toast(`Pagina a fost adăugată și în Header (${d.headerPlacement === 'top' ? 'link principal' : 'sublink'})!`, 'success');
+      }
     });
 
     canvas.querySelectorAll('[data-pb-field]').forEach(el => {
