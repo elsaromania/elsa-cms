@@ -24,15 +24,20 @@
     return res.url;
   }
 
-  // ===================== 1. NATIONAL DOCUMENTS =====================
+  // ===================== 1. NATIONAL DOCUMENTS (SCOPED PE ARIE DUPĂ EMAIL) =====================
   function renderDocuments(container, ctx) {
     const { state } = ctx;
-    const htmlOut = api.compileDocumentsHtml(state.documents);
+    const allowedDocAreas = ctx.getAllowedDocAreas ? ctx.getAllowedDocAreas() : '*';
+    const isScoped = Array.isArray(allowedDocAreas);
+    const availableAreas = isScoped
+      ? window.ELSA_AREAS.filter(a => allowedDocAreas.includes(a.code))
+      : window.ELSA_AREAS;
+
     container.innerHTML = `
       <div class="cms-header-row">
         <div>
-          <h1>National Documents</h1>
-          <p class="muted small">Adaugă, editează sau etichetează documentele pe arii și categorii (inclusiv după publicare).</p>
+          <h1>National Documents ${isScoped ? `<span class="badge-soft">Acces: ${esc(allowedDocAreas.join(', '))}</span>` : ''}</h1>
+          <p class="muted small">${isScoped ? `Vezi și editezi documentele aferente ariei ${esc(allowedDocAreas.join(', '))}.` : 'Adaugă, editează sau etichetează documentele pe toate ariile și categoriile.'}</p>
         </div>
         <div class="head-actions">
           <button class="btn-secondary" id="pushDocsBloggerBtn" type="button">Trimite pe Blogger</button>
@@ -42,9 +47,9 @@
 
       <div class="filter-bar">
         <input id="docsSearchIn" type="search" placeholder="Caută după titlu, categorie sau tag..." aria-label="Caută document" />
-        <select id="docsDeptFilter" aria-label="Filtrează după arie">
-          <option value="">Toate ariile</option>
-          ${window.ELSA_AREAS.map(a => `<option value="${a.code}">${a.code} — ${a.name}</option>`).join('')}
+        <select id="docsDeptFilter" aria-label="Filtrează după arie" ${isScoped && availableAreas.length === 1 ? 'disabled' : ''}>
+          ${!isScoped ? '<option value="">Toate ariile</option>' : ''}
+          ${availableAreas.map(a => `<option value="${a.code}">${a.code} — ${a.name}</option>`).join('')}
         </select>
       </div>
 
@@ -59,18 +64,20 @@
     const deptSel = container.querySelector('#docsDeptFilter');
 
     function openDocForm(existing = null) {
+      const defaultDept = existing?.dept || (availableAreas[0]?.code || 'IM');
       ctx.openFormModal(existing ? `Editează document` : 'Document nou', [
         { name: 'title', label: 'Titlu document', required: true, value: existing?.title || '', placeholder: 'Ex: Statutul ELSA România 2026' },
-        { name: 'dept', label: 'Arie', type: 'select', options: window.ELSA_AREAS.map(a => ({ value: a.code, label: `${a.code} — ${a.name}` })), value: existing?.dept || 'IM' },
+        { name: 'dept', label: 'Arie', type: 'select', options: availableAreas.map(a => ({ value: a.code, label: `${a.code} — ${a.name}` })), value: defaultDept },
         { name: 'filter', label: 'Categorie / Filtru', required: true, value: existing?.filter || 'Ghiduri' },
         { name: 'tags', label: 'Taguri (separate prin virgulă)', value: (existing?.tags || []).join(', '), placeholder: 'Ex: GDPR, 2026, Oficial' },
         { name: 'url', label: 'Link Google Drive (PDF)', type: 'url', required: true, value: existing?.url || '', placeholder: 'https://drive.google.com/file/d/...' }
       ], vals => {
+        const finalDept = isScoped && !allowedDocAreas.includes(vals.dept) ? allowedDocAreas[0] : vals.dept;
         const parsedTags = (vals.tags || '').split(',').map(t => t.replace(/^#/, '').trim()).filter(Boolean);
         const payload = {
           id: existing ? existing.id : ('doc-' + Date.now()),
           title: vals.title,
-          dept: vals.dept,
+          dept: finalDept,
           filter: vals.filter,
           tags: parsedTags,
           url: vals.url
@@ -87,13 +94,12 @@
     function drawRows() {
       const q = (searchIn.value || '').toLowerCase();
       const dept = deptSel.value;
-      const rows = state.documents.filter(d =>
-        (!dept || d.dept === dept) &&
-        (!q ||
-          d.title.toLowerCase().includes(q) ||
-          d.filter.toLowerCase().includes(q) ||
-          (d.tags || []).some(t => t.toLowerCase().includes(q)))
-      );
+      const rows = state.documents.filter(d => {
+        if (isScoped && !allowedDocAreas.includes(d.dept)) return false;
+        if (dept && d.dept !== dept) return false;
+        if (!q) return true;
+        return d.title.toLowerCase().includes(q) || d.filter.toLowerCase().includes(q) || (d.tags || []).some(t => t.toLowerCase().includes(q));
+      });
       tbody.innerHTML = rows.map(d => `
         <tr>
           <td><span class="badge-soft">${esc(d.dept)}</span></td>
@@ -110,7 +116,7 @@
             </div>
           </td>
         </tr>
-      `).join('') || '<tr><td colspan="5" class="muted">Niciun document găsit.</td></tr>';
+      `).join('') || '<tr><td colspan="5" class="muted">Niciun document găsit în aria ta.</td></tr>';
 
       tbody.querySelectorAll('[data-edit-doc]').forEach(b => {
         b.addEventListener('click', () => openDocForm(state.documents.find(x => x.id === b.dataset.editDoc)));
