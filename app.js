@@ -1619,10 +1619,10 @@
     document.getElementById('accountModal').classList.remove('is-hidden');
   });
 
-  // ---------------- AUTH GATE (BLOCARE TOTALĂ PÂNĂ LA LOGIN GOOGLE @ELSA) ----------------
+  // ---------------- AUTH GATE (WHITELIST STRICT PE CELE 11 ADRESE DE BIROU NAȚIONAL) ----------------
   function isAllowedElsaEmail(email) {
     const e = (email || '').toLowerCase().trim();
-    return e.endsWith('@ro.elsa.org') || e.endsWith('@elsa.org');
+    return !!(window.ELSA_EMAIL_PROFILES && Object.prototype.hasOwnProperty.call(window.ELSA_EMAIL_PROFILES, e));
   }
 
   async function completeAuthenticatedSession(statusEl) {
@@ -1633,18 +1633,18 @@
     };
 
     const gUser = await api.fetchGoogleUserInfo();
-    if (!gUser || !gUser.email || !isAllowedElsaEmail(gUser.email)) {
+    const emailLow = (gUser?.email || '').toLowerCase().trim();
+    if (!emailLow || !isAllowedElsaEmail(emailLow)) {
       api.clearStoredToken();
       document.body.classList.add('is-locked');
-      setGateMsg(`Acces respins (${gUser?.email || 'cont necunoscut'}). Conectează-te cu o adresă oficială @ro.elsa.org sau @elsa.org.`);
+      setGateMsg(`Acces respins (${emailLow || 'cont necunoscut'}). Doar adresele oficiale ale Biroului Național ELSA România au acces în consolă.`);
       return false;
     }
 
-    const emailLow = gUser.email.toLowerCase();
+    const profile = window.ELSA_EMAIL_PROFILES[emailLow];
     let matched = state.users.find(u => (u.email || '').toLowerCase() === emailLow);
     if (!matched) {
-      const initials = (gUser.name || emailLow).split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase();
-      matched = { id: 'u-' + Date.now(), name: gUser.name || emailLow, email: emailLow, role: 'Author', initials };
+      matched = { id: 'u-' + Date.now(), name: profile.name, email: emailLow, role: profile.role, initials: profile.initials };
       state.users.push(matched);
     }
     activeUserId = matched.id;
