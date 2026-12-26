@@ -277,17 +277,25 @@
     setTimeout(() => form.querySelector('input, select, textarea')?.focus(), 20);
   }
 
-  async function pushStaticPage(slugPart, title, html) {
+  async function pushStaticPage(slugPart, title, html, opts = {}) {
     if (!api.accessToken) {
-      toast('Mod Demo: salvare locală activă. Conectează Google pentru push live pe Blogger.', 'warn');
-      return;
+      toast('Mod Demo: salvare locală activă. Conectează Google pentru actualizare live.', 'warn');
+      return { mode: 'local' };
     }
     try {
-      const res = await api.pushPageToBloggerBySlug(slugPart, title, html, config, state.pages);
+      const res = await api.pushPageToBloggerBySlug(slugPart, title, html, config, state.pages, opts);
       api.saveBackupToDrive(config, title, { title, html }).catch(() => {});
-      toast(res.updated ? `Pagina „${title}” actualizată live pe Blogger!` : `Pagina „${title}” creată ca Draft în Blogger!`, 'success');
+      if (res.mode === 'cms-draft') {
+        toast(`Salvat în Dashboard: „${title}” (nu s-a creat pagină nouă în Blogger).`, 'success');
+      } else if (res.updated) {
+        toast(`Pagina „${title}” a fost actualizată live pe Blogger!`, 'success');
+      } else if (res.created) {
+        toast(`Pagina „${title}” a fost publicată live pe Blogger!`, 'success');
+      }
+      return res;
     } catch (err) {
       toast(err.message, 'warn');
+      return { mode: 'error', error: err };
     }
   }
 
@@ -1086,7 +1094,8 @@
       </div>
 
       <div class="pb-side-actions">
-        ${canPublish() ? '<button class="btn-primary btn-full" id="pbPublishBtn" type="button">Publish</button>' : '<button class="btn-secondary btn-full" id="pbPublishBtn" type="button">Salvează Draft</button>'}
+        <button class="btn-primary btn-full" id="pbPublishBtn" type="button">Salvează în Draft (Dashboard)</button>
+        <p class="muted small" style="margin-top:8px;text-align:center;">Vezi preview complet din Dashboard înainte de publicarea live.</p>
       </div>
     `;
 
@@ -1157,18 +1166,24 @@
         renderPageBuilderPreview();
       });
     });
-    side.querySelector('#pbPublishBtn').addEventListener('click', async () => {
-      const slug = slugPreview.replace('/p/', '').replace('.html', '');
+    side.querySelector('#pbPublishBtn').addEventListener('click', () => {
       const html = compilePageBuilderHtml(d);
-      state.pages.unshift({
-        id: 'pg-' + Date.now(),
+      const existingIdx = state.pages.findIndex(p => p.id === d._pageId || (p.slug === slugPreview && p.status === 'draft' && p.builderDraft));
+      const pageEntry = {
+        id: d._pageId || ('pg-' + Date.now()),
         title: d.title || 'Pagină nouă',
         slug: slugPreview,
         template: `modular (${d.area})`,
         editorKey: null,
         status: 'draft',
+        builderDraft: JSON.parse(JSON.stringify(d)),
+        rawHtml: html,
         updatedAt: nowStamp().slice(0, 10)
-      });
+      };
+      d._pageId = pageEntry.id;
+
+      if (existingIdx >= 0) state.pages[existingIdx] = pageEntry;
+      else state.pages.unshift(pageEntry);
 
       let addedToHeader = false;
       if (d.headerPlacement && d.headerPlacement.startsWith('sub:')) {
@@ -1185,15 +1200,15 @@
         }
       }
 
-      addBackup(`Pagină nouă: ${d.title}`);
+      addBackup(`Draft pagină: ${pageEntry.title}`);
       persist();
-      await pushStaticPage(slug, d.title || 'Pagină nouă', html);
-      if (addedToHeader) {
-        if (api.accessToken && config.blogId && api.compileHeaderFooterHtml) {
-          pushStaticPage('site-chrome', 'Site Header & Footer Config', api.compileHeaderFooterHtml(state.headerFooter)).catch(() => {});
-        }
-        toast('Pagina a fost adăugată în submeniul selectat din Header!', 'success');
-      }
+      toast(
+        addedToHeader
+          ? `„${pageEntry.title}” salvată ca Draft în Dashboard și adăugată în submeniul Header!`
+          : `„${pageEntry.title}” salvată ca Draft în Dashboard (fără pagină creată în Blogger).`,
+        'success'
+      );
+      jumpToCollection('dashboard');
     });
 
     canvas.querySelectorAll('[data-pb-field]').forEach(el => {
@@ -1455,6 +1470,7 @@
       const reviewCount = state.articles.filter(a => a.status === 'review').length;
       const liveCount = state.articles.filter(a => a.status === 'live').length;
       const workItems = state.articles.filter(a => a.status !== 'live').slice(0, 4);
+      const draftPages = state.pages.filter(pg => pg.status === 'draft' && pg.builderDraft);
       const recentLogs = state.backups.slice(0, 4);
 
       container.innerHTML = `
@@ -1481,6 +1497,19 @@
               <button class="btn-secondary btn-sm" id="dashAllArtBtn" type="button">Toate articolele</button>
             </div>
             <div class="activity-list">
+              ${draftPages.map(pg => `
+                <div class="activity-row">
+                  <div style="min-width:0;">
+                    <strong style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(pg.title)}</strong>
+                    <span class="muted small">Pagină · ${esc(pg.slug || '')}</span>
+                  </div>
+                  <div class="panel-actions" style="gap:6px;">
+                    <span class="status-badge draft">Draft</span>
+                    <button class="btn-secondary btn-sm" data-dash-preview-page="${pg.id}" type="button">Preview</button>
+                    ${p.canPublish ? `<button class="btn-primary btn-sm" data-dash-pub-page="${pg.id}" type="button">Publică live</button>` : ''}
+                  </div>
+                </div>
+              `).join('')}
               ${workItems.map(a => `
                 <div class="activity-row">
                   <div style="min-width:0;">
@@ -1492,7 +1521,7 @@
                     <button class="btn-secondary btn-sm" data-dash-edit="${a.id}" type="button">Deschide</button>
                   </div>
                 </div>
-              `).join('') || '<p class="muted small">Nu ai ciorne în lucru. Toate articolele sunt publicate.</p>'}
+              `).join('') || (!draftPages.length ? '<p class="muted small">Nu ai ciorne în lucru. Toate articolele și paginile sunt publicate.</p>' : '')}
             </div>
           </div>` : ''}
 
@@ -1545,6 +1574,28 @@
       container.querySelectorAll('[data-dash-edit]').forEach(b => b.addEventListener('click', () => {
         editingArticleId = b.dataset.dashEdit;
         switchTab('write');
+      }));
+      container.querySelectorAll('[data-dash-preview-page]').forEach(b => b.addEventListener('click', () => {
+        const pg = state.pages.find(x => x.id === b.dataset.dashPreviewPage);
+        if (!pg || !pg.builderDraft) return;
+        pageBuilderDraft = JSON.parse(JSON.stringify(pg.builderDraft));
+        pageBuilderDraft._pageId = pg.id;
+        switchTab('browser');
+        openPageBuilderPreview();
+      }));
+      container.querySelectorAll('[data-dash-pub-page]').forEach(b => b.addEventListener('click', async () => {
+        const pg = state.pages.find(x => x.id === b.dataset.dashPubPage);
+        if (!pg) return;
+        const slug = (pg.slug || '').replace('/p/', '').replace('.html', '');
+        const html = pg.rawHtml || (pg.builderDraft ? compilePageBuilderHtml(pg.builderDraft) : '');
+        const res = await pushStaticPage(slug, pg.title, html, { allowCreate: true, isDraft: false });
+        if (res && res.mode === 'live') {
+          pg.status = 'live';
+          if (res.data?.id) pg.remoteId = String(res.data.id);
+          if (res.data?.url) pg.url = res.data.url;
+          persist();
+          renderCmsMain();
+        }
       }));
       container.querySelectorAll('[data-open-col]').forEach(b => b.addEventListener('click', () => jumpToCollection(b.dataset.openCol)));
       return;
@@ -1693,11 +1744,12 @@
   }
 
   function renderPagesList(container) {
+    const canPub = canPublish();
     container.innerHTML = `
       <div class="cms-header-row">
         <div>
           <h1>Pagini Statice</h1>
-          <p class="muted small">Fiecare pagină recunoscută se deschide direct în editorul ei dedicat.</p>
+          <p class="muted small">Paginile noi din Page Builder stau în Draft aici (cu Preview complet) până la publicarea live.</p>
         </div>
         <button class="btn-primary" id="btnAddPage" type="button">+ Pagină nouă</button>
       </div>
@@ -1710,42 +1762,45 @@
               <td><code>${esc(p.slug || '—')}</code></td>
               <td><span class="badge-soft">${esc(p.template)}</span></td>
               <td><span class="status-badge ${p.status}">${esc(p.status)}</span></td>
-              <td>${p.editorKey ? `<button class="btn-secondary btn-sm" data-open-editor="${p.editorKey}" type="button">Deschide editor</button>` : '<span class="muted small">Protejat</span>'}</td>
+              <td style="text-align:right;">
+                <div class="panel-actions" style="justify-content:flex-end;gap:6px;">
+                  ${p.builderDraft ? `<button class="btn-secondary btn-sm" data-pg-preview="${p.id}" type="button">Preview</button>` : ''}
+                  ${p.builderDraft && p.status === 'draft' && canPub ? `<button class="btn-primary btn-sm" data-pg-publish="${p.id}" type="button">Publică live</button>` : ''}
+                  ${p.editorKey ? `<button class="btn-secondary btn-sm" data-open-editor="${p.editorKey}" type="button">Deschide editor</button>` : (!p.builderDraft ? '<span class="muted small">Protejat</span>' : '')}
+                </div>
+              </td>
             </tr>
           `).join('')}
         </tbody>
       </table>
     `;
     container.querySelectorAll('[data-open-editor]').forEach(b => b.addEventListener('click', () => jumpToCollection(b.dataset.openEditor)));
-    container.querySelector('#btnAddPage').addEventListener('click', () => {
-      openFormModal('Pagină nouă', [
-        { name: 'title', label: 'Titlu pagină', required: true, placeholder: 'Ex: Campania Drepturile Omului 2027' },
-        {
-          name: 'template',
-          label: 'Șablon',
-          type: 'select',
-          value: 'legal',
-          options: [
-            { value: 'legal', label: 'Pagină cu Cuprins (.lp-page)' },
-            { value: 'about', label: 'Prezentare / Campanie (.au-page)' }
-          ]
-        }
-      ], vals => {
-        const slug = '/p/' + vals.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + '.html';
-        state.pages.push({
-          id: 'pg-' + Date.now(),
-          title: vals.title,
-          slug,
-          template: vals.template === 'legal' ? 'legal (.lp-page)' : 'about (.au-page)',
-          editorKey: vals.template,
-          status: 'draft',
-          updatedAt: nowStamp().slice(0, 10)
-        });
-        addBackup(`Pagină nouă: ${vals.title}`);
+    container.querySelectorAll('[data-pg-preview]').forEach(b => b.addEventListener('click', () => {
+      const pg = state.pages.find(x => x.id === b.dataset.pgPreview);
+      if (!pg || !pg.builderDraft) return;
+      pageBuilderDraft = JSON.parse(JSON.stringify(pg.builderDraft));
+      pageBuilderDraft._pageId = pg.id;
+      switchTab('browser');
+      openPageBuilderPreview();
+    }));
+    container.querySelectorAll('[data-pg-publish]').forEach(b => b.addEventListener('click', async () => {
+      const pg = state.pages.find(x => x.id === b.dataset.pgPublish);
+      if (!pg) return;
+      const slug = (pg.slug || '').replace('/p/', '').replace('.html', '');
+      const html = pg.rawHtml || (pg.builderDraft ? compilePageBuilderHtml(pg.builderDraft) : '');
+      const res = await pushStaticPage(slug, pg.title, html, { allowCreate: true, isDraft: false });
+      if (res && res.mode === 'live') {
+        pg.status = 'live';
+        if (res.data?.id) pg.remoteId = String(res.data.id);
+        if (res.data?.url) pg.url = res.data.url;
         persist();
-        renderCmsMain();
-        toast(`Pagina „${vals.title}” creată ca Draft!`, 'success');
-      });
+        renderPagesList(container);
+      }
+    }));
+    container.querySelector('#btnAddPage').addEventListener('click', () => {
+      pageBuilderDraft = null;
+      switchTab('browser');
+      openPageBuilderPreview();
     });
   }
 
