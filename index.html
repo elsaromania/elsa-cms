@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=10" />
+  <link rel="stylesheet" href="styles.css?v=11" />
 </head>
 <body class="is-locked">
   <script>
@@ -113,57 +113,36 @@
           <div class="tool-group">
             <div class="group-label">Creează</div>
             <button class="shortcut-btn is-primary" id="scNewArticle" type="button">
-              <span class="shortcut-icon" aria-hidden="true">+</span>
+              <span class="shortcut-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+              </span>
               <span class="shortcut-copy">
                 <strong>Articol nou</strong>
                 <small>Editor vizual, WebP, Hero &amp; Taguri</small>
               </span>
             </button>
             <button class="shortcut-btn" id="scNewPage" type="button">
-              <span class="shortcut-icon" aria-hidden="true">□</span>
+              <span class="shortcut-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/><path d="M9 21V9"/></svg>
+              </span>
               <span class="shortcut-copy">
                 <strong>Pagină nouă</strong>
-                <small>Campanie, Proiect sau Politică</small>
+                <small>Preview Builder cu blocuri modulare</small>
               </span>
             </button>
           </div>
 
           <div class="tool-group">
             <div class="group-label">Secțiuni frecvente</div>
-            <button class="shortcut-btn" data-jump-collection="projects" type="button">
-              <span class="shortcut-icon" aria-hidden="true">★</span>
-              <span class="shortcut-copy">
-                <strong>Project Cards</strong>
-                <small>Imagini &amp; taguri atașate pe articole</small>
-              </span>
-            </button>
-            <button class="shortcut-btn" data-jump-collection="documents" type="button">
-              <span class="shortcut-icon" aria-hidden="true">▤</span>
-              <span class="shortcut-copy">
-                <strong>National Documents</strong>
-                <small>Statute, ghiduri și PDF-uri</small>
-              </span>
-            </button>
-            <button class="shortcut-btn" data-jump-collection="board" type="button">
-              <span class="shortcut-icon" aria-hidden="true">◎</span>
-              <span class="shortcut-copy">
-                <strong>National Board &amp; Team</strong>
-                <small>Echipa actuală și istoric BN</small>
-              </span>
-            </button>
-            <button class="shortcut-btn" data-jump-collection="banner" type="button">
-              <span class="shortcut-icon" aria-hidden="true">⚑</span>
-              <span class="shortcut-copy">
-                <strong>Home Banner</strong>
-                <small>Campania de pe prima pagină</small>
-              </span>
-            </button>
+            <div class="frequent-list" id="frequentSectionsList"></div>
           </div>
 
           <div class="tool-group">
             <div class="group-label">Flux de aprobare</div>
             <button class="shortcut-btn" id="scOpenReview" type="button">
-              <span class="shortcut-icon" aria-hidden="true">✓</span>
+              <span class="shortcut-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+              </span>
               <span class="shortcut-copy">
                 <strong>Coadă Review</strong>
                 <small id="scReviewSummary">0 articole așteaptă aprobare</small>
@@ -207,6 +186,7 @@
 
           <div class="preview-canvas" id="previewCanvas">
             <iframe class="preview-frame preview-frame-live" id="livePreviewIframe" title="Site Live ELSA România" src="https://elsaromania.blogspot.com/" sandbox="allow-same-origin allow-scripts allow-popups allow-forms"></iframe>
+            <div class="page-builder-canvas is-hidden" id="pageBuilderCanvas"></div>
           </div>
         </section>
       </div>
@@ -223,7 +203,7 @@
             <button class="cms-subtab" role="tab" aria-selected="false" data-cms-side="folders" type="button" title="Arhivă pe ani" aria-label="Arhivă pe ani">
               <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/></svg>
             </button>
-            <button class="cms-subtab" role="tab" aria-selected="false" data-cms-side="activity" type="button" title="Activitate &amp; Status" aria-label="Activitate și status">
+            <button class="cms-subtab" role="tab" aria-selected="false" data-cms-side="activity" type="button" title="Calendar Editorial" aria-label="Calendar Editorial">
               <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
             </button>
           </div>
@@ -447,10 +427,10 @@
   <!-- ================= TOASTS ================= -->
   <div class="toast-container" id="toastContainer" role="status" aria-live="polite"></div>
 
-  <script src="data.js?v=10"></script>
-  <script src="webp.js?v=10"></script>
-  <script src="api.js?v=10"></script>
-  <script src="editors.js?v=10"></script>
-  <script src="app.js?v=10"></script>
+  <script src="data.js?v=11"></script>
+  <script src="webp.js?v=11"></script>
+  <script src="api.js?v=11"></script>
+  <script src="editors.js?v=11"></script>
+  <script src="app.js?v=11"></script>
 </body>
 </html>
