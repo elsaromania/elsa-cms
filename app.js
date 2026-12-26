@@ -174,8 +174,19 @@
 
     const pill = document.getElementById('connectionPill');
     const lbl = document.getElementById('connectionLabel');
+    const sess = api.loadStoredSession();
     pill.classList.toggle('is-live', !!api.accessToken);
-    lbl.textContent = api.accessToken ? 'Google Live' : 'Demo Local';
+    if (api.accessToken) {
+      const hrsLeft = sess ? Math.max(1, Math.ceil((sess.expiresAt - Date.now()) / 3600000)) : 1;
+      lbl.textContent = 'Google Live';
+      pill.title = `Conectat live · Sesiune validă încă ~${hrsLeft}h`;
+    } else if (sess) {
+      lbl.textContent = 'Reconectează Google';
+      pill.title = 'Sesiunea CMS (12h) este activă, dar tokenul Google API (1h) a expirat. Click pentru reîmprospătare rapidă.';
+    } else {
+      lbl.textContent = 'Deconectat';
+      pill.title = 'Neconectat la Google Blogger & Drive';
+    }
     applyPermissionsToUI();
   }
 
@@ -270,7 +281,21 @@
   }
 
   document.querySelectorAll('.tab-btn').forEach(btn => btn.addEventListener('click', () => switchTab(btn.dataset.tab)));
-  document.getElementById('connectionPill').addEventListener('click', () => openAdminModal('api'));
+  document.getElementById('connectionPill').addEventListener('click', async () => {
+    const sess = api.loadStoredSession();
+    if (sess && !api.accessToken) {
+      try {
+        await api.connectGoogleOAuth(config, { silent: false, loginHint: sess.email });
+        refreshCounters();
+        toast('Token Google reîmprospătat!', 'success');
+        return;
+      } catch (err) {
+        toast(err.message, 'warn');
+        return;
+      }
+    }
+    openAdminModal('api');
+  });
 
   // Escape closes modals; Ctrl+K / Cmd+K opens Command Palette
   document.addEventListener('keydown', e => {
@@ -1610,7 +1635,7 @@
     }));
 
     list.querySelector('#logoutGoogleBtn')?.addEventListener('click', () => {
-      api.clearStoredToken();
+      api.clearStoredSession();
       document.getElementById('accountModal').classList.add('is-hidden');
       document.body.classList.add('is-locked');
       const st = document.getElementById('authGateStatus');
@@ -1619,10 +1644,60 @@
     document.getElementById('accountModal').classList.remove('is-hidden');
   });
 
-  // ---------------- AUTH GATE (WHITELIST STRICT PE CELE 11 ADRESE DE BIROU NAȚIONAL) ----------------
+  // ---------------- AUTH GATE (WHITELIST STRICT PE CELE 11 ADRESE DE BIROU NAȚIONAL · SESIUNE 12H) ----------------
+  let sessionExpiryTimer = null;
+
   function isAllowedElsaEmail(email) {
     const e = (email || '').toLowerCase().trim();
     return !!(window.ELSA_EMAIL_PROFILES && Object.prototype.hasOwnProperty.call(window.ELSA_EMAIL_PROFILES, e));
+  }
+
+  function ensureUserForEmail(emailLow) {
+    const profile = window.ELSA_EMAIL_PROFILES[emailLow];
+    let matched = state.users.find(u => (u.email || '').toLowerCase() === emailLow);
+    if (!matched) {
+      matched = { id: 'u-' + Date.now(), name: profile.name, email: emailLow, role: profile.role, initials: profile.initials };
+      state.users.push(matched);
+    }
+    activeUserId = matched.id;
+    return { matched, profile };
+  }
+
+  function scheduleSessionExpiry(session) {
+    if (sessionExpiryTimer) clearTimeout(sessionExpiryTimer);
+    if (!session || !session.expiresAt) return;
+    const msLeft = session.expiresAt - Date.now();
+    if (msLeft <= 0) {
+      api.clearStoredSession();
+      document.body.classList.add('is-locked');
+      const st = document.getElementById('authGateStatus');
+      if (st) { st.textContent = 'Sesiunea de 12 ore a expirat. Reconectează-te cu Google.'; st.className = 'auth-status is-info'; }
+      return;
+    }
+    sessionExpiryTimer = setTimeout(() => {
+      api.clearStoredSession();
+      document.body.classList.add('is-locked');
+      const st = document.getElementById('authGateStatus');
+      if (st) { st.textContent = 'Sesiunea de 12 ore a expirat. Reconectează-te cu Google.'; st.className = 'auth-status is-info'; }
+    }, Math.min(msLeft, 2147483647));
+  }
+
+  async function syncBloggerAndDriveQuietly() {
+    if (!api.accessToken) return;
+    try {
+      const synced = await api.syncFromBlogger(config, window.ELSA_AREAS, state.projects);
+      config.blogId = synced.blogId;
+      if (synced.articles.length) state.articles = synced.articles;
+      if (synced.pages.length) state.pages = synced.pages;
+      const drv = await api.syncCmsDataWithDrive(config, state);
+      config.driveFolderId = drv.rootId;
+      persist();
+      if (activeTab === 'cms') renderCmsMain();
+      if (activeTab === 'review') renderReview();
+    } catch (err) {
+      // Nu blocăm sesiunea la o eroare temporară de rețea
+      toast(err.message, 'warn');
+    }
   }
 
   async function completeAuthenticatedSession(statusEl) {
@@ -1635,33 +1710,18 @@
     const gUser = await api.fetchGoogleUserInfo();
     const emailLow = (gUser?.email || '').toLowerCase().trim();
     if (!emailLow || !isAllowedElsaEmail(emailLow)) {
-      api.clearStoredToken();
+      api.clearStoredSession();
       document.body.classList.add('is-locked');
       setGateMsg(`Acces respins (${emailLow || 'cont necunoscut'}). Doar adresele oficiale ale Biroului Național ELSA România au acces în consolă.`);
       return false;
     }
 
-    const profile = window.ELSA_EMAIL_PROFILES[emailLow];
-    let matched = state.users.find(u => (u.email || '').toLowerCase() === emailLow);
-    if (!matched) {
-      matched = { id: 'u-' + Date.now(), name: profile.name, email: emailLow, role: profile.role, initials: profile.initials };
-      state.users.push(matched);
-    }
-    activeUserId = matched.id;
+    const { profile } = ensureUserForEmail(emailLow);
+    const session = api.saveStoredSession(emailLow, profile);
+    scheduleSessionExpiry(session);
 
     setGateMsg('Se încarcă datele ELSA România...', true);
-    try {
-      const synced = await api.syncFromBlogger(config, window.ELSA_AREAS, state.projects);
-      config.blogId = synced.blogId;
-      if (synced.articles.length) state.articles = synced.articles;
-      if (synced.pages.length) state.pages = synced.pages;
-      const drv = await api.syncCmsDataWithDrive(config, state);
-      config.driveFolderId = drv.rootId;
-      persist();
-    } catch (err) {
-      // Dacă Blogger/Drive nu răspunde temporar, deblocăm totuși după ce identitatea ELSA a fost verificată
-      toast(err.message, 'warn');
-    }
+    await syncBloggerAndDriveQuietly();
 
     document.body.classList.remove('is-locked');
     refreshCounters();
@@ -1677,7 +1737,7 @@
     lbl.textContent = 'Se conectează...';
     if (statusEl) statusEl.classList.add('is-hidden');
     try {
-      await api.connectGoogleOAuth(config);
+      await api.connectGoogleOAuth(config, { silent: false });
       await completeAuthenticatedSession(statusEl);
     } catch (err) {
       if (statusEl) {
@@ -1690,14 +1750,54 @@
     }
   });
 
-  // La încărcare: dacă există deja un token valid în sesiune, verificăm automat emailul ELSA; altfel rămâne blocat.
+  // Verificare expirare sesiune la revenirea în tab (după sleep / 12h)
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible') return;
+    if (document.body.classList.contains('is-locked')) return;
+    const sess = api.loadStoredSession();
+    if (!sess || !isAllowedElsaEmail(sess.email)) {
+      api.clearStoredSession();
+      document.body.classList.add('is-locked');
+      const st = document.getElementById('authGateStatus');
+      if (st) { st.textContent = 'Sesiunea de 12 ore a expirat. Reconectează-te cu Google.'; st.className = 'auth-status is-info'; }
+    } else {
+      scheduleSessionExpiry(sess);
+    }
+  });
+
+  // La încărcare: dacă există o sesiune validă (<12h) pentru un email oficial BN, intrăm INSTANT fără login screen!
   (async function bootstrapAuth() {
+    const session = api.loadStoredSession();
+    if (session && isAllowedElsaEmail(session.email)) {
+      ensureUserForEmail(session.email);
+      document.body.classList.remove('is-locked');
+      scheduleSessionExpiry(session);
+      refreshCounters();
+      renderBrowserPreview();
+
+      // În fundal: sincronizăm Blogger + Drive (sau reîmprospătăm silențios tokenul Google dacă a trecut >1h)
+      if (!api.accessToken) {
+        try {
+          await api.connectGoogleOAuth(config, { silent: true, loginHint: session.email });
+          refreshCounters();
+        } catch (e) {
+          // Tokenul Google de 1h poate fi reîmprospătat cu un click pe „Reconectează Google” fără pierdere de date
+        }
+      }
+      if (api.accessToken) {
+        syncBloggerAndDriveQuietly();
+      }
+      return;
+    }
+
+    // Fallback: dacă există un token valid dar fără obiect session (migrare de la versiunea anterioară)
     if (api.accessToken) {
       const statusEl = document.getElementById('authGateStatus');
       if (statusEl) { statusEl.textContent = 'Se verifică sesiunea ELSA...'; statusEl.className = 'auth-status is-info'; }
       const ok = await completeAuthenticatedSession(statusEl);
       if (!ok) document.body.classList.add('is-locked');
     } else {
+      api.clearStoredSession();
       document.body.classList.add('is-locked');
     }
   })();
