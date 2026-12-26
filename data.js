@@ -17,7 +17,7 @@ window.ELSA_AREAS = [
 // Matrice oficială de permisiuni bazată pe adresa de email @ro.elsa.org
 window.ELSA_EMAIL_PROFILES = {
   'marketing@ro.elsa.org': {
-    name: 'VP Marketing (Owner)',
+    name: 'Marketing',
     role: 'Admin',
     initials: 'MK',
     tabs: ['browser', 'cms', 'files', 'write', 'review'],
@@ -48,7 +48,7 @@ window.ELSA_EMAIL_PROFILES = {
     isAdmin: true
   },
   'publicrelations@ro.elsa.org': {
-    name: 'VP Public Relations',
+    name: 'Public Relations',
     role: 'Editor',
     initials: 'PR',
     tabs: ['browser', 'cms', 'files', 'write', 'review'],
@@ -63,7 +63,7 @@ window.ELSA_EMAIL_PROFILES = {
     isAdmin: false
   },
   'academicactivities@ro.elsa.org': {
-    name: 'VP Academic Activities',
+    name: 'Academic Activities',
     role: 'Editor',
     initials: 'AA',
     tabs: ['browser', 'cms', 'files', 'write', 'review'],
@@ -78,7 +78,7 @@ window.ELSA_EMAIL_PROFILES = {
     isAdmin: false
   },
   'competitions@ro.elsa.org': {
-    name: 'VP Competitions',
+    name: 'Competitions',
     role: 'Author',
     initials: 'C',
     tabs: ['browser', 'cms', 'files', 'write'],
@@ -93,7 +93,7 @@ window.ELSA_EMAIL_PROFILES = {
     isAdmin: false
   },
   'humanresources@ro.elsa.org': {
-    name: 'VP Human Resources',
+    name: 'Human Resources',
     role: 'Author',
     initials: 'HR',
     tabs: ['browser', 'cms', 'files', 'write'],
@@ -108,7 +108,7 @@ window.ELSA_EMAIL_PROFILES = {
     isAdmin: false
   },
   'professionaldevelopment@ro.elsa.org': {
-    name: 'VP Professional Development',
+    name: 'Professional Development',
     role: 'Author',
     initials: 'PD',
     tabs: ['browser', 'cms', 'files', 'write'],
@@ -123,7 +123,7 @@ window.ELSA_EMAIL_PROFILES = {
     isAdmin: false
   },
   'seminarsconferences@ro.elsa.org': {
-    name: 'VP Seminars & Conferences',
+    name: 'Seminars & Conferences',
     role: 'Author',
     initials: 'SC',
     tabs: ['browser', 'cms', 'files', 'write'],
@@ -138,7 +138,7 @@ window.ELSA_EMAIL_PROFILES = {
     isAdmin: false
   },
   'fundraising@ro.elsa.org': {
-    name: 'VP Fundraising',
+    name: 'Fundraising',
     role: 'Editor',
     initials: 'FR',
     tabs: ['browser', 'cms', 'files'],
@@ -463,16 +463,16 @@ window.ELSA_SEED_DATA = {
   ],
 
   users: [
-    { id: 'u-mkt', name: 'VP Marketing (Owner)', email: 'marketing@ro.elsa.org', role: 'Admin', initials: 'MK' },
+    { id: 'u-mkt', name: 'Marketing', email: 'marketing@ro.elsa.org', role: 'Admin', initials: 'MK' },
     { id: 'u-pres', name: 'President', email: 'president@ro.elsa.org', role: 'Admin', initials: 'PR' },
-    { id: 'u-aa', name: 'VP Academic Activities', email: 'academicactivities@ro.elsa.org', role: 'Editor', initials: 'AA' },
-    { id: 'u-pr', name: 'VP Public Relations', email: 'publicrelations@ro.elsa.org', role: 'Editor', initials: 'PR' },
+    { id: 'u-aa', name: 'Academic Activities', email: 'academicactivities@ro.elsa.org', role: 'Editor', initials: 'AA' },
+    { id: 'u-pr', name: 'Public Relations', email: 'publicrelations@ro.elsa.org', role: 'Editor', initials: 'PR' },
     { id: 'u-sg', name: 'Secretary General', email: 'secgen@ro.elsa.org', role: 'Editor', initials: 'SG' },
-    { id: 'u-c', name: 'VP Competitions', email: 'competitions@ro.elsa.org', role: 'Author', initials: 'C' },
-    { id: 'u-hr', name: 'VP Human Resources', email: 'humanresources@ro.elsa.org', role: 'Author', initials: 'HR' },
-    { id: 'u-pd', name: 'VP Professional Development', email: 'professionaldevelopment@ro.elsa.org', role: 'Author', initials: 'PD' },
-    { id: 'u-sc', name: 'VP Seminars & Conferences', email: 'seminarsconferences@ro.elsa.org', role: 'Author', initials: 'SC' },
-    { id: 'u-fr', name: 'VP Fundraising', email: 'fundraising@ro.elsa.org', role: 'Editor', initials: 'FR' },
+    { id: 'u-c', name: 'Competitions', email: 'competitions@ro.elsa.org', role: 'Author', initials: 'C' },
+    { id: 'u-hr', name: 'Human Resources', email: 'humanresources@ro.elsa.org', role: 'Author', initials: 'HR' },
+    { id: 'u-pd', name: 'Professional Development', email: 'professionaldevelopment@ro.elsa.org', role: 'Author', initials: 'PD' },
+    { id: 'u-sc', name: 'Seminars & Conferences', email: 'seminarsconferences@ro.elsa.org', role: 'Author', initials: 'SC' },
+    { id: 'u-fr', name: 'Fundraising', email: 'fundraising@ro.elsa.org', role: 'Editor', initials: 'FR' },
     { id: 'u-fm', name: 'Treasurer', email: 'treasurer@ro.elsa.org', role: 'Editor', initials: 'FM' }
   ],
 
