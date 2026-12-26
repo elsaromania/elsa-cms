@@ -493,6 +493,7 @@
     }
 
     if (activeCollection === 'dashboard') {
+      const p = getActiveProfile();
       const reviewCount = state.articles.filter(a => a.status === 'review').length;
       const liveCount = state.articles.filter(a => a.status === 'live').length;
       const workItems = state.articles.filter(a => a.status !== 'live').slice(0, 4);
@@ -504,17 +505,18 @@
             <h1>Dashboard</h1>
             <p class="muted small">Panoul central pentru conținutul site-ului ELSA România. Apasă <kbd>Ctrl K</kbd> pentru căutare instant.</p>
           </div>
-          <button class="btn-primary" id="dashNewArticle" type="button">+ Articol nou</button>
+          ${p.canWriteArticles ? '<button class="btn-primary" id="dashNewArticle" type="button">+ Articol nou</button>' : ''}
         </div>
 
         <div class="stats-strip">
-          <div class="stat-tile"><span>Articole publicate</span><strong>${liveCount}</strong></div>
-          <div class="stat-tile"><span>În așteptare Review</span><strong>${reviewCount}</strong></div>
+          ${p.canWriteArticles ? `<div class="stat-tile"><span>Articole publicate</span><strong>${liveCount}</strong></div>` : ''}
+          ${p.canAccessReview ? `<div class="stat-tile"><span>În așteptare Review</span><strong>${reviewCount}</strong></div>` : ''}
           <div class="stat-tile"><span>Pagini conectate</span><strong>${state.pages.length}</strong></div>
-          <div class="stat-tile"><span>Project Cards</span><strong>${state.projects.length}</strong></div>
+          <div class="stat-tile"><span>Documente Naționale</span><strong>${state.documents.length}</strong></div>
         </div>
 
-        <div class="dash-split">
+        <div class="${p.canWriteArticles ? 'dash-split' : ''}" style="${p.canWriteArticles ? '' : 'margin-bottom:22px;'}">
+          ${p.canWriteArticles ? `
           <div class="panel-card">
             <div class="card-head">
               <h3>Continuă lucrul (Ciorne &amp; Review)</h3>
@@ -534,7 +536,7 @@
                 </div>
               `).join('') || '<p class="muted small">Nu ai ciorne în lucru. Toate articolele sunt publicate.</p>'}
             </div>
-          </div>
+          </div>` : ''}
 
           <div class="panel-card">
             <div class="card-head">
@@ -578,12 +580,11 @@
         editingArticleId = 'NEW';
         switchTab('write');
       });
-      container.querySelector('#dashAllArtBtn').addEventListener('click', () => jumpToCollection('articles'));
-      container.querySelector('#dashOpenBackupsBtn').addEventListener('click', () => openAdminModal('backups'));
+      container.querySelector('#dashAllArtBtn')?.addEventListener('click', () => jumpToCollection('articles'));
+      container.querySelector('#dashOpenBackupsBtn')?.addEventListener('click', () => openAdminModal('backups'));
       container.querySelectorAll('[data-dash-edit]').forEach(b => b.addEventListener('click', () => {
         editingArticleId = b.dataset.dashEdit;
-        activeCollection = 'article-editor';
-        renderCmsMain();
+        switchTab('write');
       }));
       container.querySelectorAll('[data-open-col]').forEach(b => b.addEventListener('click', () => jumpToCollection(b.dataset.openCol)));
       return;
