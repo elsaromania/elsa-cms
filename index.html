@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ELSA România — Studio CMS</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css?v=3" />
+</head>
+<body>
+  <a class="skip-link" href="#mainWorkspace">Sari la conținutul principal</a>
+
+  <!-- ================= TOP BAR ================= -->
+  <header class="topbar" role="banner">
+    <div class="topbar-left">
+      <div class="brand-mark" aria-label="ELSA România Studio">
+        <span class="brand-emblem" aria-hidden="true">E</span>
+        <span class="brand-name">ELSA Studio</span>
+      </div>
+
+      <nav class="primary-tabs" role="tablist" aria-label="Spații de lucru">
+        <button class="tab-btn is-active" role="tab" aria-selected="true" data-tab="browser" type="button">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>
+          <span>Browser</span>
+        </button>
+        <button class="tab-btn" role="tab" aria-selected="false" data-tab="cms" type="button">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/></svg>
+          <span>CMS</span>
+        </button>
+        <button class="tab-btn" role="tab" aria-selected="false" data-tab="files" type="button">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/></svg>
+          <span>Files</span>
+        </button>
+        <button class="tab-btn" role="tab" aria-selected="false" data-tab="review" type="button">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          <span>Review</span>
+          <span class="tab-counter" id="reviewCountBadge" aria-label="Articole în așteptare">0</span>
+        </button>
+      </nav>
+    </div>
+
+    <div class="topbar-right">
+      <button class="cmd-trigger" id="openCmdPaletteBtn" type="button" title="Căutare rapidă și comenzi (Ctrl+K)">
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+        <span>Caută…</span>
+        <kbd>Ctrl K</kbd>
+      </button>
+
+      <button class="status-pill" id="connectionPill" type="button" title="Stare conexiune Google Blogger &amp; Drive">
+        <span class="status-dot" aria-hidden="true"></span>
+        <span id="connectionLabel">Demo Local</span>
+      </button>
+
+      <button class="avatar-btn" id="openAccountBtn" type="button" aria-label="Schimbă contul sau rolul activ">
+        <span class="avatar-circle" id="activeUserAvatar">RB</span>
+        <span class="avatar-meta">
+          <span class="avatar-role" id="activeUserRole">Admin</span>
+        </span>
+      </button>
+
+      <button class="icon-btn" id="openAdminBtn" type="button" aria-label="Admin Console și Setări" title="Admin Console &amp; Setări">
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      </button>
+
+      <button class="btn-secondary btn-sm" id="sharePreviewBtn" type="button">Share</button>
+      <button class="btn-primary btn-sm" id="globalPublishBtn" type="button">Publish</button>
+    </div>
+  </header>
+
+  <!-- ================= MAIN WORKSPACE ================= -->
+  <main class="workspace" id="mainWorkspace">
+
+    <!-- ---------- VIEW 1: BROWSER (TOOLS + PREVIEW) ---------- -->
+    <section class="view is-active" id="view-browser" aria-label="Browser și scurtături">
+      <div class="split-layout">
+        <aside class="sidebar sidebar-tools" aria-label="Scurtături rapide">
+          <div class="sidebar-intro">
+            <h2>Acțiuni rapide</h2>
+            <p class="muted small">Publică articole sau actualizează paginile site-ului fără cod.</p>
+          </div>
+
+          <div class="tool-group">
+            <div class="group-label">Creează</div>
+            <button class="shortcut-btn is-primary" id="scNewArticle" type="button">
+              <span class="shortcut-icon" aria-hidden="true">+</span>
+              <span class="shortcut-copy">
+                <strong>Articol nou</strong>
+                <small>Editor vizual, WebP, Hero &amp; Taguri</small>
+              </span>
+            </button>
+            <button class="shortcut-btn" id="scNewPage" type="button">
+              <span class="shortcut-icon" aria-hidden="true">□</span>
+              <span class="shortcut-copy">
+                <strong>Pagină nouă</strong>
+                <small>Campanie, Proiect sau Politică</small>
+              </span>
+            </button>
+          </div>
+
+          <div class="tool-group">
+            <div class="group-label">Secțiuni frecvente</div>
+            <button class="shortcut-btn" data-jump-collection="projects" type="button">
+              <span class="shortcut-icon" aria-hidden="true">★</span>
+              <span class="shortcut-copy">
+                <strong>Project Cards</strong>
+                <small>Imagini &amp; taguri atașate pe articole</small>
+              </span>
+            </button>
+            <button class="shortcut-btn" data-jump-collection="documents" type="button">
+              <span class="shortcut-icon" aria-hidden="true">▤</span>
+              <span class="shortcut-copy">
+                <strong>National Documents</strong>
+                <small>Statute, ghiduri și PDF-uri</small>
+              </span>
+            </button>
+            <button class="shortcut-btn" data-jump-collection="board" type="button">
+              <span class="shortcut-icon" aria-hidden="true">◎</span>
+              <span class="shortcut-copy">
+                <strong>National Board &amp; Team</strong>
+                <small>Echipa actuală și istoric BN</small>
+              </span>
+            </button>
+            <button class="shortcut-btn" data-jump-collection="banner" type="button">
+              <span class="shortcut-icon" aria-hidden="true">⚑</span>
+              <span class="shortcut-copy">
+                <strong>Home Banner</strong>
+                <small>Campania de pe prima pagină</small>
+              </span>
+            </button>
+          </div>
+
+          <div class="tool-group">
+            <div class="group-label">Flux de aprobare</div>
+            <button class="shortcut-btn" id="scOpenReview" type="button">
+              <span class="shortcut-icon" aria-hidden="true">✓</span>
+              <span class="shortcut-copy">
+                <strong>Coadă Review</strong>
+                <small id="scReviewSummary">0 articole așteaptă aprobare</small>
+              </span>
+            </button>
+          </div>
+
+          <div class="sidebar-footer">
+            <button class="btn-secondary btn-full" id="scConnectGoogle" type="button">Setări Blogger &amp; Drive</button>
+          </div>
+        </aside>
+
+        <section class="preview-pane" aria-label="Previzualizare site live">
+          <div class="browser-bar">
+            <div class="browser-nav">
+              <button class="mini-icon-btn" id="previewReloadBtn" type="button" aria-label="Reîncarcă site-ul" title="Reîncarcă">↻</button>
+              <div class="url-bar">
+                <span class="url-lock" aria-hidden="true">●</span>
+                <input id="previewUrlInput" type="url" value="https://elsaromania.blogspot.com/" aria-label="Adresă site live" />
+              </div>
+              <a class="mini-icon-btn" id="openExternalSiteBtn" href="https://elsaromania.blogspot.com/" target="_blank" rel="noopener" aria-label="Deschide în tab nou" title="Deschide în tab nou">↗</a>
+            </div>
+
+            <div class="segmented" role="group" aria-label="Dimensiune ecran">
+              <button class="seg-btn is-active" data-vp="desktop" type="button">Desktop</button>
+              <button class="seg-btn" data-vp="tablet" type="button">Tabletă</button>
+              <button class="seg-btn" data-vp="mobile" type="button">Mobil</button>
+            </div>
+          </div>
+
+          <div class="route-strip" aria-label="Scurtături pagini live">
+            <button class="route-pill is-active" data-site-route="/" type="button">Acasă</button>
+            <button class="route-pill" data-site-route="/p/blog.html" type="button">Blog</button>
+            <button class="route-pill" data-site-route="/p/about-us.html" type="button">About Us</button>
+            <button class="route-pill" data-site-route="/p/elsa-romania.html" type="button">ELSA România</button>
+            <button class="route-pill" data-site-route="/p/istoric-membrii-bn.html" type="button">Former Board</button>
+            <button class="route-pill" data-site-route="/p/local-groups.html" type="button">Local Groups</button>
+            <button class="route-pill" data-site-route="/p/national-documents.html" type="button">National Documents</button>
+            <button class="route-pill" data-site-route="/p/contact.html" type="button">Contact</button>
+          </div>
+
+          <div class="preview-canvas" id="previewCanvas">
+            <iframe class="preview-frame preview-frame-live" id="livePreviewIframe" title="Site Live ELSA România" src="https://elsaromania.blogspot.com/" sandbox="allow-same-origin allow-scripts allow-popups allow-forms"></iframe>
+          </div>
+        </section>
+      </div>
+    </section>
+
+    <!-- ---------- VIEW 2: CMS (CONTENT & SITE MODULES) ---------- -->
+    <section class="view" id="view-cms" aria-label="Administrare conținut">
+      <div class="split-layout">
+        <aside class="sidebar sidebar-cms" aria-label="Navigare colecții">
+          <div class="cms-subtabs" role="tablist" aria-label="Mod navigare CMS">
+            <button class="cms-subtab is-active" role="tab" aria-selected="true" data-cms-side="collections" type="button" title="Colecții" aria-label="Colecții">
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+            </button>
+            <button class="cms-subtab" role="tab" aria-selected="false" data-cms-side="folders" type="button" title="Foldere" aria-label="Foldere">
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/></svg>
+            </button>
+            <button class="cms-subtab" role="tab" aria-selected="false" data-cms-side="tags" type="button" title="Taguri" aria-label="Taguri">
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><circle cx="7" cy="7" r="1.5"/></svg>
+            </button>
+          </div>
+
+          <div class="cms-side-panel is-active" id="cmsSide-collections">
+            <div class="group-label">Conținut</div>
+            <button class="side-item is-active" data-collection="dashboard" type="button"><span>Dashboard</span></button>
+            <button class="side-item" data-collection="articles" type="button"><span>Articole Blog</span><span class="count-chip" id="cntArticles">0</span></button>
+            <button class="side-item" data-collection="pages" type="button"><span>Pagini Statice</span><span class="count-chip" id="cntPages">0</span></button>
+
+            <div class="group-label">Structură ELSA</div>
+            <button class="side-item" data-collection="board" type="button"><span>National Board (BN)</span></button>
+            <button class="side-item" data-collection="team" type="button"><span>National Team</span></button>
+            <button class="side-item" data-collection="former-board" type="button"><span>Former Board History</span></button>
+            <button class="side-item" data-collection="local-groups" type="button"><span>Local Groups</span></button>
+
+            <div class="group-label">Pagini &amp; Module</div>
+            <button class="side-item" data-collection="projects" type="button"><span>Project Cards</span><span class="count-chip" id="cntProjects">0</span></button>
+            <button class="side-item" data-collection="documents" type="button"><span>National Documents</span></button>
+            <button class="side-item" data-collection="banner" type="button"><span>Home Banner</span></button>
+            <button class="side-item" data-collection="about" type="button"><span>About Us</span></button>
+            <button class="side-item" data-collection="contact" type="button"><span>Contact &amp; FAQ</span></button>
+            <button class="side-item" data-collection="legal" type="button"><span>Legal &amp; Confidențialitate</span></button>
+            <button class="side-item" data-collection="error404" type="button"><span>Pagina 404</span></button>
+
+            <div class="group-label">Identitate</div>
+            <button class="side-item" data-collection="branding" type="button"><span>Branding &amp; Teme</span></button>
+          </div>
+
+          <div class="cms-side-panel" id="cmsSide-folders">
+            <input class="side-search" id="folderSearchInput" type="search" placeholder="Caută foldere..." aria-label="Caută foldere" />
+            <button class="btn-primary btn-sm btn-full" id="createFolderBtn" type="button">+ Folder nou</button>
+            <div class="side-list" id="foldersList"></div>
+          </div>
+
+          <div class="cms-side-panel" id="cmsSide-tags">
+            <input class="side-search" id="tagSearchInput" type="search" placeholder="Caută taguri..." aria-label="Caută taguri" />
+            <div class="side-list" id="tagsSidebarList"></div>
+          </div>
+        </aside>
+
+        <section class="cms-main" id="cmsMainContent" aria-live="polite"></section>
+      </div>
+    </section>
+
+    <!-- ---------- VIEW 3: FILES (MEDIA WEBP + IMPORT + ADVANCED) ---------- -->
+    <section class="view" id="view-files" aria-label="Fișiere și media">
+      <div class="files-shell">
+        <div class="page-head">
+          <div>
+            <h1>Files &amp; Media Library</h1>
+            <p class="muted small">Toate imaginile încărcate sunt convertite automat în format <strong>WebP</strong> optimizat pentru viteză.</p>
+          </div>
+          <div class="head-actions">
+            <div class="segmented" role="group" aria-label="Mod vizualizare fișiere">
+              <button class="seg-btn is-active" data-files-mode="easy" type="button">Easy View</button>
+              <button class="seg-btn" data-files-mode="advanced" type="button">Advanced (Cod)</button>
+            </div>
+            <label class="btn-primary btn-sm file-upload-label">
+              + Încarcă imagine (WebP)
+              <input id="mediaUploadInput" type="file" accept="image/*" hidden />
+            </label>
+          </div>
+        </div>
+
+        <div class="files-body" id="filesEasyView">
+          <div class="files-grid-layout">
+            <div class="panel-card">
+              <div class="card-head">
+                <div>
+                  <h3>Import text curat din Google Docs</h3>
+                  <p class="muted small">Lipește textul unui articol și elimină automat stilurile inutile.</p>
+                </div>
+              </div>
+              <textarea class="import-textarea" id="docsImportInput" placeholder="Primul rând = Titlul articolului&#10;&#10;Restul paragrafelor..."></textarea>
+              <div class="panel-actions">
+                <button class="btn-secondary btn-sm" id="cleanImportBtn" type="button">Previzualizează HTML</button>
+                <button class="btn-primary btn-sm" id="sendImportToArticleBtn" type="button">Deschide ca Draft Articol</button>
+              </div>
+              <pre class="import-output is-hidden" id="importOutputBox"></pre>
+            </div>
+
+            <div class="panel-card">
+              <div class="card-head">
+                <h3>Bibliotecă Media</h3>
+                <span class="badge-soft" id="mediaCountBadge">0 fișiere</span>
+              </div>
+              <div class="media-grid" id="mediaLibraryGrid"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="files-body is-hidden" id="filesAdvancedView">
+          <div class="code-viewer-layout">
+            <div class="code-file-list" id="advancedFileList"></div>
+            <div class="code-editor-pane">
+              <div class="code-pane-header">
+                <span id="activeCodeFileName">config.json</span>
+                <button class="btn-secondary btn-sm" id="copyCodeBtn" type="button">Copiază</button>
+              </div>
+              <pre class="code-pre" id="advancedCodePreview"></pre>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ---------- VIEW 4: REVIEW ---------- -->
+    <section class="view" id="view-review" aria-label="Revizuire articole">
+      <div class="split-layout">
+        <aside class="sidebar sidebar-review" aria-label="Coadă de revizuire">
+          <div class="sidebar-intro">
+            <h2>Review Queue</h2>
+            <p class="muted small">Citește, comentează și aprobă înainte de publicare.</p>
+          </div>
+          <div class="review-queue" id="reviewQueueList"></div>
+        </aside>
+        <section class="review-workspace" id="reviewWorkspace"></section>
+      </div>
+    </section>
+  </main>
+
+  <!-- ================= MODAL: ADMIN CONSOLE & API ================= -->
+  <div class="modal-backdrop is-hidden" id="adminModal">
+    <div class="modal-dialog modal-lg" role="dialog" aria-modal="true" aria-labelledby="adminModalTitle">
+      <div class="modal-header">
+        <div>
+          <h2 id="adminModalTitle">Admin Console</h2>
+          <p class="muted small">Permisiuni echipă, conectare Blogger/Drive și backup-uri.</p>
+        </div>
+        <button class="icon-btn" data-close-modal="adminModal" type="button" aria-label="Închide fereastra">✕</button>
+      </div>
+
+      <div class="modal-tabs" role="tablist">
+        <button class="modal-tab is-active" role="tab" data-admin-tab="users" type="button">Useri &amp; Roluri</button>
+        <button class="modal-tab" role="tab" data-admin-tab="api" type="button">Conexiune Blogger &amp; Drive API</button>
+        <button class="modal-tab" role="tab" data-admin-tab="backups" type="button">Backup-uri</button>
+      </div>
+
+      <div class="modal-body" id="adminTab-users">
+        <div class="add-user-row">
+          <input type="text" id="newUserName" placeholder="Nume complet" aria-label="Nume complet" />
+          <input type="email" id="newUserEmail" placeholder="nume@ro.elsa.org" aria-label="Adresă email" />
+          <select id="newUserRole" aria-label="Rol utilizator">
+            <option value="Author">Author (doar draft)</option>
+            <option value="Reviewer">Reviewer (comentarii + aprobare)</option>
+            <option value="Editor">Editor (editare + publish)</option>
+            <option value="Admin">Admin (control total)</option>
+          </select>
+          <button class="btn-primary btn-sm" id="addUserBtn" type="button">+ Adaugă</button>
+        </div>
+        <div id="usersTableWrap"></div>
+      </div>
+
+      <div class="modal-body is-hidden" id="adminTab-api">
+        <div class="form-grid-2">
+          <label class="field">
+            <span>Google OAuth Client ID</span>
+            <input type="text" id="cfgClientId" placeholder="xxxx.apps.googleusercontent.com" />
+          </label>
+          <label class="field">
+            <span>Blogger Blog ID</span>
+            <input type="text" id="cfgBlogId" placeholder="Detectat automat la conectare" />
+          </label>
+          <label class="field">
+            <span>Blog URL</span>
+            <input type="url" id="cfgBlogUrl" value="https://elsaromania.blogspot.com/" />
+          </label>
+          <label class="field">
+            <span>Google Drive Folder ID</span>
+            <input type="text" id="cfgDriveFolderId" placeholder="Lasă gol — se creează automat ELSA_CMS_DATA" />
+          </label>
+        </div>
+        <div class="panel-actions">
+          <button class="btn-secondary" id="saveApiConfigBtn" type="button">Salvează</button>
+          <button class="btn-secondary" id="syncDriveNowBtn" type="button">Sincronizează Drive</button>
+          <button class="btn-primary" id="connectGoogleOAuthBtn" type="button">Conectează-te cu Google</button>
+        </div>
+        <p class="muted small" id="apiStatusText">Status: Mod Demo Local activ.</p>
+      </div>
+
+      <div class="modal-body is-hidden" id="adminTab-backups">
+        <p class="muted small">Copii salvate automat înainte de modificările importante.</p>
+        <div id="backupsList" class="backups-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= MODAL: ACCOUNT SWITCHER ================= -->
+  <div class="modal-backdrop is-hidden" id="accountModal">
+    <div class="modal-dialog modal-sm" role="dialog" aria-modal="true" aria-labelledby="accountModalTitle">
+      <div class="modal-header">
+        <h2 id="accountModalTitle">Rol activ</h2>
+        <button class="icon-btn" data-close-modal="accountModal" type="button" aria-label="Închide">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="muted small">Comută rolul pentru a verifica ce acțiuni sunt permise fiecărui membru.</p>
+        <div id="accountSwitchList" class="account-switch-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= REUSABLE ACCESSIBLE FORM MODAL (ZERO prompt()) ================= -->
+  <div class="modal-backdrop is-hidden" id="formModal">
+    <div class="modal-dialog modal-sm" role="dialog" aria-modal="true" aria-labelledby="formModalTitle">
+      <div class="modal-header">
+        <h2 id="formModalTitle">Adaugă element</h2>
+        <button class="icon-btn" data-close-modal="formModal" type="button" aria-label="Închide">✕</button>
+      </div>
+      <form class="modal-body" id="formModalBody"></form>
+    </div>
+  </div>
+
+  <!-- ================= COMMAND PALETTE (Ctrl+K) ================= -->
+  <div class="modal-backdrop is-hidden" id="cmdModal">
+    <div class="modal-dialog modal-cmd" role="dialog" aria-modal="true" aria-label="Căutare rapidă și comenzi">
+      <div class="cmd-input-row">
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+        <input id="cmdSearchInput" type="text" placeholder="Caută articole, pagini, module sau comenzi..." autocomplete="off" />
+        <kbd>ESC</kbd>
+      </div>
+      <div class="cmd-results" id="cmdResultsList" role="listbox"></div>
+    </div>
+  </div>
+
+  <!-- ================= TOASTS ================= -->
+  <div class="toast-container" id="toastContainer" role="status" aria-live="polite"></div>
+
+  <script src="data.js?v=3"></script>
+  <script src="webp.js?v=3"></script>
+  <script src="api.js?v=3"></script>
+  <script src="editors.js?v=3"></script>
+  <script src="app.js?v=3"></script>
+</body>
+</html>
