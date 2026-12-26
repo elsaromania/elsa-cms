@@ -145,7 +145,8 @@
     const coverBlock = article.coverUrl
       ? `<div class="separator" style="clear:both;text-align:center;"><img src="${escapeAttr(article.coverUrl)}" alt="${escapeAttr(article.title)}" /></div>\n`
       : '';
-    return `<p>Autor: ${escapeHtml(safeAuthor)}</p>\n${coverBlock}${formatRichTextBlock(article.body)}`;
+    const contentBlock = article.bodyHtml ? article.bodyHtml : formatRichTextBlock(article.body);
+    return `<p>Autor: ${escapeHtml(safeAuthor)}</p>\n${coverBlock}${contentBlock}`;
   }
 
   function compileArticleLabels(article) {
