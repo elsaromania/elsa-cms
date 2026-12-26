@@ -12,6 +12,10 @@
   let activeCollection = 'dashboard';
   let activeFolderFilter = null;
   let editingArticleId = null;
+  let prefillScheduleDate = '';
+  let calendarCursor = new Date();
+  let pageBuilderActive = false;
+  let pageBuilderDraft = null;
   let selectedReviewId = state.articles.find(a => a.status === 'review')?.id || state.articles[0]?.id || null;
   let activeUserId = state.users[0]?.id;
   let authenticatedEmail = '';
@@ -88,6 +92,18 @@
     return Array.isArray(p.collections) && p.collections.includes(col);
   }
   function getAllowedDocAreas() { return getActiveProfile().docAreas || '*'; }
+  function getAllowedArticleAreas() {
+    const p = getActiveProfile();
+    if (p.articleAreas !== undefined) return p.articleAreas;
+    return p.docAreas || '*';
+  }
+  function canEditArticle(art) {
+    const p = getActiveProfile();
+    if (!p.canWriteArticles) return false;
+    const allowed = getAllowedArticleAreas();
+    if (allowed === '*') return true;
+    return Array.isArray(allowed) && allowed.includes(art.area);
+  }
 
   function applyPermissionsToUI() {
     const p = getActiveProfile();
@@ -130,12 +146,10 @@
     const scNewArt = document.getElementById('scNewArticle');
     if (scNewArt) scNewArt.classList.toggle('is-hidden', !p.canWriteArticles);
     const scNewPg = document.getElementById('scNewPage');
-    if (scNewPg) scNewPg.classList.toggle('is-hidden', !canAccessCollection('pages'));
+    if (scNewPg) scNewPg.classList.toggle('is-hidden', !(canAccessCollection('pages') || p.canWriteArticles));
     const scRev = document.getElementById('scOpenReview');
     if (scRev) scRev.classList.toggle('is-hidden', !p.canAccessReview);
-    document.querySelectorAll('[data-jump-collection]').forEach(b => {
-      b.classList.toggle('is-hidden', !canAccessCollection(b.dataset.jumpCollection));
-    });
+    renderFrequentSections();
 
     // Dacă tab-ul sau colecția curentă nu mai e permisă după schimbarea contului, redirecționăm curat
     if (!p.tabs.includes(activeTab)) switchTab('browser');
@@ -306,7 +320,57 @@
     if (tab === 'review') renderReview();
   }
 
+  const USAGE_KEY = 'elsa_cms_usage_v1';
+  const FREQUENT_CATALOG = {
+    articles: { title: 'Articole Blog', sub: 'Publică, filtrează și setează Hero', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>' },
+    documents: { title: 'National Documents', sub: 'Statute, ghiduri și PDF-uri', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>' },
+    projects: { title: 'Project Cards', sub: 'Imagini & taguri atașate pe articole', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>' },
+    partners: { title: 'Sigle Parteneri', sub: 'Logo-uri & ordine bandă Partnerships', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>' },
+    board: { title: 'National Board (BN)', sub: 'Echipa de conducere actuală', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M6 20v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2"/></svg>' },
+    team: { title: 'National Team', sub: 'Directori și asistenți pe arii', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/></svg>' },
+    banner: { title: 'Home Banner', sub: 'Campania de pe prima pagină', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>' },
+    branding: { title: 'Branding & Proiecte', sub: 'Palete culori JSON și sigle', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r=".5"/><circle cx="17.5" cy="10.5" r=".5"/><circle cx="8.5" cy="7.5" r=".5"/><circle cx="6.5" cy="12.5" r=".5"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.9 0 1.6-.7 1.6-1.6 0-.4-.2-.8-.4-1.1-.3-.3-.4-.7-.4-1.1 0-.9.7-1.6 1.6-1.6H16c3.3 0 6-2.7 6-6 0-4.9-4.5-8.6-10-8.6z"/></svg>' },
+    contact: { title: 'Contact & FAQ', sub: 'Rutare emailuri și întrebări', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>' },
+    legal: { title: 'Legal & Politici', sub: 'GDPR și documente legale', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>' }
+  };
+
+  function loadUsageMap() {
+    try { return JSON.parse(localStorage.getItem(USAGE_KEY) || '{}'); } catch (e) { return {}; }
+  }
+  function recordSectionVisit(col) {
+    if (!FREQUENT_CATALOG[col]) return;
+    const map = loadUsageMap();
+    map[col] = (map[col] || 0) + 1;
+    localStorage.setItem(USAGE_KEY, JSON.stringify(map));
+    renderFrequentSections();
+  }
+  function renderFrequentSections() {
+    const wrap = document.getElementById('frequentSectionsList');
+    if (!wrap) return;
+    const map = loadUsageMap();
+    const allowedKeys = Object.keys(FREQUENT_CATALOG).filter(k => canAccessCollection(k));
+    allowedKeys.sort((a, b) => (map[b] || 0) - (map[a] || 0));
+    const top4 = allowedKeys.slice(0, 4);
+    wrap.innerHTML = top4.map(k => {
+      const item = FREQUENT_CATALOG[k];
+      return `
+        <button class="shortcut-btn" data-jump-collection="${k}" type="button">
+          <span class="shortcut-icon" aria-hidden="true">${item.icon}</span>
+          <span class="shortcut-copy">
+            <strong>${item.title}</strong>
+            <small>${item.sub}</small>
+          </span>
+        </button>
+      `;
+    }).join('');
+    wrap.querySelectorAll('[data-jump-collection]').forEach(b => {
+      b.addEventListener('click', () => jumpToCollection(b.dataset.jumpCollection));
+    });
+  }
+
   function jumpToCollection(col) {
+    recordSectionVisit(col);
+    activeFolderFilter = null;
     activeCollection = col;
     document.querySelectorAll('[data-collection]').forEach(b => b.classList.toggle('is-active', b.dataset.collection === col));
     switchTab('cms');
@@ -463,24 +527,215 @@
     btn.addEventListener('click', () => {
       document.querySelectorAll('[data-vp]').forEach(b => b.classList.toggle('is-active', b === btn));
       const frame = document.getElementById('livePreviewIframe');
+      const pb = document.getElementById('pageBuilderCanvas');
       frame.classList.toggle('is-tablet', btn.dataset.vp === 'tablet');
       frame.classList.toggle('is-mobile', btn.dataset.vp === 'mobile');
+      if (pb) {
+        pb.classList.toggle('is-tablet', btn.dataset.vp === 'tablet');
+        pb.classList.toggle('is-mobile', btn.dataset.vp === 'mobile');
+      }
     });
   });
 
   document.getElementById('previewReloadBtn').addEventListener('click', () => {
+    if (pageBuilderActive) {
+      closePageBuilderPreview();
+      return;
+    }
     const frame = document.getElementById('livePreviewIframe');
     const url = document.getElementById('previewUrlInput').value.trim() || config.blogUrl;
     frame.src = url;
     toast('Site live reîncărcat');
   });
 
+  function closePageBuilderPreview() {
+    pageBuilderActive = false;
+    document.getElementById('livePreviewIframe').classList.remove('is-hidden');
+    document.getElementById('pageBuilderCanvas').classList.add('is-hidden');
+  }
+
+  function openPageBuilderPreview() {
+    pageBuilderActive = true;
+    const allowedAreas = getAllowedArticleAreas();
+    const defaultArea = (Array.isArray(allowedAreas) && allowedAreas[0]) || getActiveProfile().defaultArea || 'AA';
+    if (!pageBuilderDraft) {
+      pageBuilderDraft = {
+        title: 'Campanie Nouă ELSA România',
+        area: defaultArea,
+        brandId: state.brands[0]?.id || '',
+        throwbackProject: '',
+        blocks: [
+          { id: 'blk-1', type: 'hero', heading: 'Titlu Campanie / Proiect', sub: 'Descriere scurtă care prezintă obiectivul paginii.', ctaText: 'Înscrie-te acum', ctaUrl: '/p/contact.html' },
+          { id: 'blk-2', type: 'text', heading: 'Despre acest proiect', body: 'Completează direct aici detaliile despre eveniment, calendar, condiții de participare și beneficii.' },
+          { id: 'blk-3', type: 'cards', heading: 'Repere principale', items: ['Etapa 1 · Înscrieri', 'Etapa 2 · Selecție', 'Etapa 3 · Eveniment'] }
+        ]
+      };
+    }
+    document.getElementById('livePreviewIframe').classList.add('is-hidden');
+    const canvas = document.getElementById('pageBuilderCanvas');
+    canvas.classList.remove('is-hidden');
+    renderPageBuilderPreview();
+  }
+
+  function compilePageBuilderHtml(d) {
+    const brand = state.brands.find(b => b.id === d.brandId) || { primary: '#0A3087', accent: '#FF7400', surface: '#F3F5F9' };
+    const blocksHtml = (d.blocks || []).map(blk => {
+      if (blk.type === 'hero') {
+        return `<section class="pb-hero" style="background:${brand.primary};color:#fff;padding:56px 32px;border-radius:16px;text-align:center;">
+  <h1 style="margin:0 0 12px;">${esc(blk.heading)}</h1>
+  <p style="max-width:640px;margin:0 auto 22px;opacity:.9;">${esc(blk.sub)}</p>
+  ${blk.ctaText ? `<a href="${esc(blk.ctaUrl || '#')}" style="display:inline-block;background:${brand.accent};color:#fff;padding:12px 24px;border-radius:999px;font-weight:700;text-decoration:none;">${esc(blk.ctaText)}</a>` : ''}
+</section>`;
+      }
+      if (blk.type === 'cards') {
+        return `<section class="pb-cards" style="padding:36px 0;">
+  <h2 style="color:${brand.primary};margin-bottom:18px;">${esc(blk.heading)}</h2>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px;">
+    ${(blk.items || []).map(it => `<div style="background:${brand.surface || '#F3F5F9'};padding:20px;border-radius:12px;border:1px solid #e2e8f0;font-weight:600;color:#1e293b;">${esc(it)}</div>`).join('\n    ')}
+  </div>
+</section>`;
+      }
+      if (blk.type === 'quote') {
+        return `<blockquote style="border-left:4px solid ${brand.accent};background:${brand.surface || '#F3F5F9'};padding:18px 22px;border-radius:0 12px 12px 0;font-style:italic;color:#1e293b;margin:24px 0;">${esc(blk.body || blk.heading)}</blockquote>`;
+      }
+      return `<section class="pb-text" style="padding:24px 0;">
+  <h2 style="color:${brand.primary};margin-bottom:10px;">${esc(blk.heading)}</h2>
+  <p style="line-height:1.7;color:#334155;">${esc(blk.body)}</p>
+</section>`;
+    }).join('\n');
+    return `<div class="elsa-custom-page" data-area="${esc(d.area)}" data-project="${esc(d.throwbackProject || '')}" data-brand="${esc(brand.name || '')}">\n${blocksHtml}\n</div>`;
+  }
+
+  function renderPageBuilderPreview() {
+    const canvas = document.getElementById('pageBuilderCanvas');
+    const d = pageBuilderDraft;
+    const brand = state.brands.find(b => b.id === d.brandId) || { primary: '#0A3087', accent: '#FF7400', surface: '#F3F5F9', name: 'ELSA România' };
+    const slugPreview = '/p/' + (d.title || 'pagina-noua').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + '.html';
+    document.getElementById('previewUrlInput').value = `Preview Builder · ${slugPreview}`;
+
+    canvas.innerHTML = `
+      <div class="pb-toolbar">
+        <div class="pb-toolbar-left">
+          <button class="btn-secondary btn-sm" id="pbExitBtn" type="button">← Site Live</button>
+          <input id="pbTitleInput" type="text" value="${esc(d.title)}" placeholder="Titlu pagină..." aria-label="Titlu pagină" />
+          <select id="pbAreaSel" aria-label="Arie">
+            ${window.ELSA_AREAS.map(a => `<option value="${a.code}" ${d.area === a.code ? 'selected' : ''}>${a.code} · ${a.name}</option>`).join('')}
+          </select>
+          <select id="pbBrandSel" aria-label="Temă brand">
+            ${state.brands.map(b => `<option value="${b.id}" ${d.brandId === b.id ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}
+          </select>
+        </div>
+        <div class="pb-toolbar-right">
+          <button class="btn-secondary btn-sm" data-pb-add="text" type="button">+ Text</button>
+          <button class="btn-secondary btn-sm" data-pb-add="cards" type="button">+ 3 Carduri</button>
+          <button class="btn-secondary btn-sm" data-pb-add="quote" type="button">+ Citat</button>
+          <button class="btn-primary btn-sm" id="pbPublishBtn" type="button">Publish</button>
+        </div>
+      </div>
+
+      <div class="pb-sheet">
+        ${d.blocks.map((blk, i) => `
+          <div class="pb-block-wrap">
+            <div class="pb-block-controls">
+              <span class="badge-soft">${esc(blk.type.toUpperCase())}</span>
+              <button class="btn-secondary btn-sm" data-pb-move="${i}:-1" type="button" ${i === 0 ? 'disabled' : ''}>↑</button>
+              <button class="btn-secondary btn-sm" data-pb-move="${i}:1" type="button" ${i === d.blocks.length - 1 ? 'disabled' : ''}>↓</button>
+              <button class="btn-danger btn-sm" data-pb-del="${i}" type="button">×</button>
+            </div>
+            ${blk.type === 'hero' ? `
+              <div class="pb-live-hero" style="background:${esc(brand.primary)};">
+                <h1 contenteditable="true" data-pb-field="${i}:heading">${esc(blk.heading)}</h1>
+                <p contenteditable="true" data-pb-field="${i}:sub">${esc(blk.sub)}</p>
+                <span class="pb-live-cta" style="background:${esc(brand.accent)};" contenteditable="true" data-pb-field="${i}:ctaText">${esc(blk.ctaText)}</span>
+              </div>
+            ` : blk.type === 'cards' ? `
+              <div class="pb-live-section">
+                <h2 style="color:${esc(brand.primary)};" contenteditable="true" data-pb-field="${i}:heading">${esc(blk.heading)}</h2>
+                <div class="pb-live-cards-grid">
+                  ${(blk.items || []).map((it, ci) => `<div class="pb-live-card" style="background:${esc(brand.surface || '#F3F5F9')};" contenteditable="true" data-pb-card="${i}:${ci}">${esc(it)}</div>`).join('')}
+                </div>
+              </div>
+            ` : blk.type === 'quote' ? `
+              <blockquote class="pb-live-quote" style="border-left-color:${esc(brand.accent)};background:${esc(brand.surface || '#F3F5F9')};" contenteditable="true" data-pb-field="${i}:body">${esc(blk.body || blk.heading)}</blockquote>
+            ` : `
+              <div class="pb-live-section">
+                <h2 style="color:${esc(brand.primary)};" contenteditable="true" data-pb-field="${i}:heading">${esc(blk.heading)}</h2>
+                <p contenteditable="true" data-pb-field="${i}:body">${esc(blk.body)}</p>
+              </div>
+            `}
+          </div>
+        `).join('')}
+      </div>
+    `;
+
+    canvas.querySelector('#pbExitBtn').addEventListener('click', () => {
+      closePageBuilderPreview();
+      loadLiveSiteUrl(config.blogUrl);
+    });
+    canvas.querySelector('#pbTitleInput').addEventListener('input', e => { d.title = e.target.value; });
+    canvas.querySelector('#pbAreaSel').addEventListener('change', e => { d.area = e.target.value; });
+    canvas.querySelector('#pbBrandSel').addEventListener('change', e => { d.brandId = e.target.value; renderPageBuilderPreview(); });
+
+    canvas.querySelectorAll('[data-pb-field]').forEach(el => {
+      el.addEventListener('blur', () => {
+        const [bi, field] = el.dataset.pbField.split(':');
+        if (d.blocks[Number(bi)]) d.blocks[Number(bi)][field] = el.textContent.trim();
+      });
+    });
+    canvas.querySelectorAll('[data-pb-card]').forEach(el => {
+      el.addEventListener('blur', () => {
+        const [bi, ci] = el.dataset.pbCard.split(':').map(Number);
+        if (d.blocks[bi]?.items) d.blocks[bi].items[ci] = el.textContent.trim();
+      });
+    });
+    canvas.querySelectorAll('[data-pb-add]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const t = btn.dataset.pbAdd;
+        if (t === 'cards') d.blocks.push({ id: 'blk-' + Date.now(), type: 'cards', heading: 'Secțiune Carduri', items: ['Card 1', 'Card 2', 'Card 3'] });
+        else if (t === 'quote') d.blocks.push({ id: 'blk-' + Date.now(), type: 'quote', body: 'Un citat relevant sau o informație evidențiată.' });
+        else d.blocks.push({ id: 'blk-' + Date.now(), type: 'text', heading: 'Secțiune nouă', body: 'Scrie aici conținutul secțiunii...' });
+        renderPageBuilderPreview();
+      });
+    });
+    canvas.querySelectorAll('[data-pb-move]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const [i, dir] = btn.dataset.pbMove.split(':').map(Number);
+        const tgt = i + dir;
+        if (tgt < 0 || tgt >= d.blocks.length) return;
+        const tmp = d.blocks[i]; d.blocks[i] = d.blocks[tgt]; d.blocks[tgt] = tmp;
+        renderPageBuilderPreview();
+      });
+    });
+    canvas.querySelectorAll('[data-pb-del]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        d.blocks.splice(Number(btn.dataset.pbDel), 1);
+        renderPageBuilderPreview();
+      });
+    });
+    canvas.querySelector('#pbPublishBtn').addEventListener('click', async () => {
+      const slug = slugPreview.replace('/p/', '').replace('.html', '');
+      const html = compilePageBuilderHtml(d);
+      state.pages.unshift({
+        id: 'pg-' + Date.now(),
+        title: d.title || 'Pagină nouă',
+        slug: slugPreview,
+        template: `modular (${d.area})`,
+        editorKey: null,
+        status: 'draft',
+        updatedAt: nowStamp().slice(0, 10)
+      });
+      addBackup(`Pagină nouă: ${d.title}`);
+      persist();
+      await pushStaticPage(slug, d.title || 'Pagină nouă', html);
+    });
+  }
+
   document.getElementById('scNewArticle').addEventListener('click', () => {
     editingArticleId = 'NEW';
+    prefillScheduleDate = '';
     switchTab('write');
   });
-  document.getElementById('scNewPage').addEventListener('click', () => jumpToCollection('pages'));
-  document.querySelectorAll('[data-jump-collection]').forEach(b => b.addEventListener('click', () => jumpToCollection(b.dataset.jumpCollection)));
+  document.getElementById('scNewPage').addEventListener('click', openPageBuilderPreview);
   document.getElementById('scOpenReview').addEventListener('click', () => switchTab('review'));
   document.getElementById('scConnectGoogle').addEventListener('click', () => openAdminModal('api'));
 
@@ -495,12 +750,17 @@
       });
       document.querySelectorAll('.cms-side-panel').forEach(p => p.classList.toggle('is-active', p.id === `cmsSide-${target}`));
       if (target === 'folders') renderFoldersSidebar();
-      if (target === 'activity') renderActivitySidebar();
+      if (target === 'activity') {
+        renderActivitySidebar();
+        activeCollection = 'calendar';
+        renderEditorialCalendar(document.getElementById('cmsMainContent'));
+      }
     });
   });
 
   document.querySelectorAll('[data-collection]').forEach(btn => {
     btn.addEventListener('click', () => {
+      recordSectionVisit(btn.dataset.collection);
       activeFolderFilter = null;
       activeCollection = btn.dataset.collection;
       document.querySelectorAll('[data-collection]').forEach(b => b.classList.toggle('is-active', b === btn));
@@ -554,17 +814,140 @@
     });
   }
 
+  function renderEditorialCalendar(container) {
+    const canWrite = !!getActiveProfile().canWriteArticles;
+    const year = calendarCursor.getFullYear();
+    const month = calendarCursor.getMonth();
+    const monthNames = ['Ianuarie', 'Februarie', 'Martie', 'Aprilie', 'Mai', 'Iunie', 'Iulie', 'August', 'Septembrie', 'Octombrie', 'Noiembrie', 'Decembrie'];
+    const firstDay = new Date(year, month, 1);
+    const startOffset = (firstDay.getDay() + 6) % 7; // Luni = 0
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+    const todayStr = new Date().toISOString().slice(0, 10);
+
+    // Map articles by YYYY-MM-DD (prefer scheduledAt, fallback updatedAt)
+    const byDate = {};
+    state.articles.forEach(a => {
+      const raw = a.scheduledAt || a.updatedAt || '';
+      const m = raw.match(/(\d{4}-\d{2}-\d{2})/);
+      if (!m) return;
+      if (!byDate[m[1]]) byDate[m[1]] = [];
+      byDate[m[1]].push(a);
+    });
+
+    const cells = [];
+    for (let i = 0; i < startOffset; i++) cells.push('<div class="cal-cell is-empty"></div>');
+    for (let d = 1; d <= daysInMonth; d++) {
+      const iso = `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+      const items = byDate[iso] || [];
+      const isToday = iso === todayStr;
+      cells.push(`
+        <div class="cal-cell ${isToday ? 'is-today' : ''}">
+          <div class="cal-cell-head">
+            <span class="cal-day-num">${d}</span>
+            ${canWrite ? `<button class="cal-add-btn" data-cal-add="${iso}" type="button" title="Programează articol pe ${iso}">+</button>` : ''}
+          </div>
+          <div class="cal-events">
+            ${items.map(a => {
+              const editable = canEditArticle(a);
+              const kind = a.scheduledAt ? 'scheduled' : a.status;
+              return `
+                <button class="cal-pill is-${kind}" data-cal-art="${a.id}" type="button" title="${esc(a.title)} (${esc(a.area)})${editable ? '' : ' · Doar citire'}">
+                  <span class="cal-pill-area">${esc(a.area)}</span>
+                  <span class="cal-pill-title">${esc(a.title)}</span>
+                </button>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `);
+    }
+
+    container.innerHTML = `
+      <div class="cms-header-row">
+        <div>
+          <h1>Calendar Editorial</h1>
+          <p class="muted small">Programează articole direct pe zile sau verifică publicațiile planificate ale echipei.</p>
+        </div>
+        <div class="head-actions">
+          <div class="segmented">
+            <button class="seg-btn" id="calPrevBtn" type="button">←</button>
+            <button class="seg-btn is-active" id="calTodayBtn" type="button">${monthNames[month]} ${year}</button>
+            <button class="seg-btn" id="calNextBtn" type="button">→</button>
+          </div>
+          ${canWrite ? '<button class="btn-primary btn-sm" id="calQuickScheduleBtn" type="button">+ Programează</button>' : ''}
+        </div>
+      </div>
+
+      <div class="cal-legend">
+        <span><i class="cal-dot is-live"></i> Publicat</span>
+        <span><i class="cal-dot is-scheduled"></i> Programat</span>
+        <span><i class="cal-dot is-review"></i> În Review</span>
+        <span><i class="cal-dot is-draft"></i> Draft</span>
+      </div>
+
+      <div class="cal-grid-wrap">
+        <div class="cal-weekdays">
+          <span>Lun</span><span>Mar</span><span>Mie</span><span>Joi</span><span>Vin</span><span>Sâm</span><span>Dum</span>
+        </div>
+        <div class="cal-grid">${cells.join('')}</div>
+      </div>
+    `;
+
+    container.querySelector('#calPrevBtn').addEventListener('click', () => { calendarCursor = new Date(year, month - 1, 1); renderEditorialCalendar(container); });
+    container.querySelector('#calNextBtn').addEventListener('click', () => { calendarCursor = new Date(year, month + 1, 1); renderEditorialCalendar(container); });
+    container.querySelector('#calTodayBtn').addEventListener('click', () => { calendarCursor = new Date(); renderEditorialCalendar(container); });
+    container.querySelector('#calQuickScheduleBtn')?.addEventListener('click', () => {
+      editingArticleId = 'NEW';
+      prefillScheduleDate = `${todayStr}T10:00`;
+      switchTab('write');
+    });
+    container.querySelectorAll('[data-cal-add]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        editingArticleId = 'NEW';
+        prefillScheduleDate = `${btn.dataset.calAdd}T10:00`;
+        switchTab('write');
+      });
+    });
+    container.querySelectorAll('[data-cal-art]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const a = state.articles.find(x => x.id === btn.dataset.calArt);
+        if (!a) return;
+        if (canEditArticle(a)) {
+          editingArticleId = a.id;
+          prefillScheduleDate = '';
+          switchTab('write');
+        } else if (a.url) {
+          window.open(a.url, '_blank', 'noopener');
+        } else {
+          toast(`Articol din aria ${a.area} — acces doar în citire.`, 'warn');
+        }
+      });
+    });
+  }
+
   function renderActivitySidebar() {
     const wrap = document.getElementById('activitySidebarList');
     if (!wrap) return;
+    const scheduled = state.articles.filter(a => a.scheduledAt).slice(0, 5);
     const reviewItems = state.articles.filter(a => a.status === 'review');
-    const recent = state.backups.slice(0, 8);
+    const recent = state.backups.slice(0, 6);
     wrap.innerHTML = `
+      <button class="btn-primary btn-sm btn-full" id="sideOpenCalBtn" type="button" style="margin-bottom:8px;">Deschide Calendar Editorial</button>
       ${reviewItems.length ? `
         <div class="side-activity-card">
           <strong>${reviewItems.length} ${reviewItems.length === 1 ? 'articol' : 'articole'} în Review</strong>
           <button class="btn-secondary btn-sm btn-full" id="sideJumpReviewBtn" type="button" style="margin-top:6px;">Deschide Review</button>
         </div>` : ''}
+      ${scheduled.length ? `
+        <div class="group-label" style="margin-top:10px;">Programate (${scheduled.length})</div>
+        ${scheduled.map(a => `
+          <div class="side-activity-row">
+            <strong>${esc(a.title)}</strong>
+            <span class="muted small">${esc(a.area)} · ${esc(a.scheduledAt.replace('T', ' '))}</span>
+          </div>
+        `).join('')}
+      ` : ''}
+      <div class="group-label" style="margin-top:10px;">Ultimele modificări</div>
       ${recent.map(b => `
         <div class="side-activity-row">
           <strong>${esc(b.target)}</strong>
@@ -572,6 +955,10 @@
         </div>
       `).join('') || '<p class="muted small">Nicio activitate recentă.</p>'}
     `;
+    wrap.querySelector('#sideOpenCalBtn')?.addEventListener('click', () => {
+      activeCollection = 'calendar';
+      renderEditorialCalendar(document.getElementById('cmsMainContent'));
+    });
     wrap.querySelector('#sideJumpReviewBtn')?.addEventListener('click', () => switchTab('review'));
   }
 
@@ -686,6 +1073,10 @@
       return;
     }
 
+    if (activeCollection === 'calendar') {
+      renderEditorialCalendar(container);
+      return;
+    }
     if (activeCollection === 'articles') {
       renderArticlesList(container, activeFolderFilter);
       return;
@@ -702,10 +1093,12 @@
 
   function renderArticlesList(container, folderFilter = null) {
     const canWrite = !!getActiveProfile().canWriteArticles;
+    const allowedAreas = getAllowedArticleAreas();
+    const defaultAreaFilter = (!folderFilter && Array.isArray(allowedAreas) && allowedAreas.length === 1) ? allowedAreas[0] : '';
     const headingTitle = folderFilter ? folderFilter.label : 'Articole Blog';
     const headingSub = folderFilter
-      ? 'Arhivă filtrată automat după anul publicării sau status.'
-      : 'Caută, filtrează și alege articolul <strong>Hero</strong> pentru fiecare arie.';
+      ? 'Toate articolele pot fi vizualizate; poți edita articolele aferente ariei tale.'
+      : 'Caută, filtrează și alege articolul <strong>Hero</strong> pentru aria ta.';
 
     container.innerHTML = `
       <div class="cms-header-row">
@@ -719,7 +1112,7 @@
         <input id="artSearchIn" type="search" placeholder="Caută după titlu, autor sau tag..." aria-label="Caută articole" />
         <select id="artAreaFilter" aria-label="Filtrează după arie">
           <option value="">Toate ariile</option>
-          ${window.ELSA_AREAS.map(a => `<option value="${a.code}">${a.code} — ${a.name}</option>`).join('')}
+          ${window.ELSA_AREAS.map(a => `<option value="${a.code}" ${defaultAreaFilter === a.code ? 'selected' : ''}>${a.code} · ${a.name}</option>`).join('')}
         </select>
         <select id="artStatusFilter" aria-label="Filtrează după status">
           <option value="">Toate statusurile</option>
@@ -728,10 +1121,12 @@
           <option value="draft">Draft</option>
         </select>
       </div>
+      <div class="table-scroll-wrap">
       <table class="list-table">
         <thead><tr><th>Titlu</th><th>Arie &amp; Proiect</th><th>Autor</th><th>Taguri</th><th>Status</th><th></th></tr></thead>
         <tbody id="artTbody"></tbody>
       </table>
+      </div>
     `;
 
     const tbody = container.querySelector('#artTbody');
@@ -753,7 +1148,9 @@
           (!st || a.status === st) &&
           (!q || a.title.toLowerCase().includes(q) || a.author.toLowerCase().includes(q) || (a.tags || []).some(t => t.toLowerCase().includes(q)));
       });
-      tbody.innerHTML = list.map(a => `
+      tbody.innerHTML = list.map(a => {
+        const editable = canEditArticle(a);
+        return `
         <tr>
           <td>
             <strong>${esc(a.title)}</strong>
@@ -766,18 +1163,19 @@
           <td><span class="status-badge ${a.status}">${a.status === 'live' ? 'Live' : a.status === 'review' ? 'In Review' : 'Draft'}</span></td>
           <td>
             <div class="panel-actions" style="justify-content:flex-end;">
-              ${canWrite ? `
+              ${editable ? `
                 <button class="btn-secondary btn-sm" data-edit-art="${a.id}" type="button">Editează</button>
                 <button class="btn-secondary btn-sm" data-dup-art="${a.id}" type="button" title="Duplică articolul">Duplică</button>
                 <button class="btn-danger btn-sm" data-del-art="${a.id}" type="button" aria-label="Șterge ${esc(a.title)}">Șterge</button>
-              ` : (a.url ? `<a class="btn-secondary btn-sm" href="${esc(a.url)}" target="_blank" rel="noopener">Citește ↗</a>` : '<span class="muted small">Doar citire</span>')}
+              ` : (a.url ? `<a class="btn-secondary btn-sm" href="${esc(a.url)}" target="_blank" rel="noopener">Citește ↗</a>` : '<span class="badge-soft">Doar citire</span>')}
             </div>
           </td>
-        </tr>
-      `).join('') || '<tr><td colspan="6" class="muted">Niciun articol găsit.</td></tr>';
+        </tr>`;
+      }).join('') || '<tr><td colspan="6" class="muted">Niciun articol găsit.</td></tr>';
 
       tbody.querySelectorAll('[data-edit-art]').forEach(b => b.addEventListener('click', () => {
         editingArticleId = b.dataset.editArt;
+        prefillScheduleDate = '';
         switchTab('write');
       }));
       tbody.querySelectorAll('[data-dup-art]').forEach(b => b.addEventListener('click', () => {
@@ -878,7 +1276,11 @@
   function renderArticleEditor(container, standalone = false) {
     const isNew = editingArticleId === 'NEW';
     const existing = isNew ? null : state.articles.find(a => a.id === editingArticleId);
-    const defaultArea = (Array.isArray(getAllowedDocAreas()) && getAllowedDocAreas()[0]) || 'AA';
+    const allowedAreas = getAllowedArticleAreas();
+    const writerAreas = allowedAreas === '*'
+      ? window.ELSA_AREAS
+      : window.ELSA_AREAS.filter(a => Array.isArray(allowedAreas) && allowedAreas.includes(a.code));
+    const defaultArea = getActiveProfile().defaultArea || (writerAreas[0]?.code) || 'AA';
     const art = existing
       ? JSON.parse(JSON.stringify(existing))
       : {
@@ -893,6 +1295,7 @@
           status: 'draft',
           coverUrl: '',
           body: '',
+          scheduledAt: prefillScheduleDate || '',
           updatedAt: nowStamp(),
           comments: []
         };
@@ -973,8 +1376,8 @@
         <aside class="editor-card">
           <label class="field">
             <span>Arie de activitate</span>
-            <select id="edArea">
-              ${window.ELSA_AREAS.map(a => `<option value="${a.code}" ${art.area === a.code ? 'selected' : ''}>${a.code} — ${a.name}</option>`).join('')}
+            <select id="edArea" ${writerAreas.length === 1 ? 'disabled' : ''}>
+              ${(writerAreas.length ? writerAreas : window.ELSA_AREAS).map(a => `<option value="${a.code}" ${art.area === a.code ? 'selected' : ''}>${a.code} · ${a.name}</option>`).join('')}
             </select>
           </label>
 
