@@ -16,11 +16,103 @@
   let activeCodeFile = 'config.json';
   let autosaveTimer = null;
 
-  // ---------------- PERMISSIONS & HELPERS ----------------
+  // Ensure all 11 official @ro.elsa.org accounts exist in users list
+  (function ensureOfficialUsers() {
+    if (!window.ELSA_EMAIL_PROFILES) return;
+    const existingEmails = new Set((state.users || []).map(u => (u.email || '').toLowerCase()));
+    if (!existingEmails.has('marketing@ro.elsa.org')) {
+      state.users = JSON.parse(JSON.stringify(window.ELSA_SEED_DATA.users));
+      activeUserId = state.users[0]?.id;
+    }
+  })();
+
+  // ---------------- PERMISSIONS (EMAIL-BASED PROFILE MATRIX) ----------------
   function getActiveUser() { return state.users.find(u => u.id === activeUserId) || state.users[0]; }
-  function canPublish() { const r = getActiveUser()?.role; return r === 'Admin' || r === 'Editor'; }
-  function canReview() { const r = getActiveUser()?.role; return r === 'Admin' || r === 'Editor' || r === 'Reviewer'; }
-  function isAdmin() { return getActiveUser()?.role === 'Admin'; }
+
+  function getActiveProfile() {
+    const u = getActiveUser();
+    const email = (u?.email || '').toLowerCase().trim();
+    const mapped = window.ELSA_EMAIL_PROFILES && window.ELSA_EMAIL_PROFILES[email];
+    if (mapped) return mapped;
+    // Fallback pentru conturi adăugate manual în Admin Console
+    const r = u?.role || 'Author';
+    return {
+      name: u?.name || 'User',
+      role: r,
+      initials: u?.initials || 'ER',
+      tabs: r === 'Admin' || r === 'Editor' ? ['browser', 'cms', 'files', 'write', 'review'] : r === 'Reviewer' ? ['browser', 'cms', 'files', 'review'] : ['browser', 'cms', 'files', 'write'],
+      collections: r === 'Admin' ? '*' : ['dashboard', 'articles', 'documents'],
+      docAreas: '*',
+      canWriteArticles: r !== 'Reviewer',
+      canPublish: r === 'Admin' || r === 'Editor',
+      canAccessReview: r === 'Admin' || r === 'Editor' || r === 'Reviewer',
+      canApproveReview: r === 'Admin' || r === 'Editor' || r === 'Reviewer',
+      canEditInReview: r === 'Admin' || r === 'Editor',
+      isAdmin: r === 'Admin'
+    };
+  }
+
+  function canPublish() { return !!getActiveProfile().canPublish; }
+  function canReview() { return !!getActiveProfile().canAccessReview; }
+  function canApproveReview() { return !!getActiveProfile().canApproveReview; }
+  function canEditInReview() { return !!getActiveProfile().canEditInReview; }
+  function isAdmin() { return !!getActiveProfile().isAdmin; }
+  function canAccessCollection(col) {
+    const p = getActiveProfile();
+    if (p.collections === '*') return true;
+    return Array.isArray(p.collections) && p.collections.includes(col);
+  }
+  function getAllowedDocAreas() { return getActiveProfile().docAreas || '*'; }
+
+  function applyPermissionsToUI() {
+    const p = getActiveProfile();
+    // 1. Top bar tabs
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      const allowed = p.tabs.includes(btn.dataset.tab);
+      btn.classList.toggle('is-hidden', !allowed);
+    });
+    // 2. Gear button (Admin Console) — păstrat vizibil pentru conectare Google, dar tab-ul Useri e doar pt Admin
+    const addUserRow = document.querySelector('.add-user-row');
+    if (addUserRow) addUserRow.classList.toggle('is-hidden', !p.isAdmin);
+    // 3. Global Publish button
+    const pubBtn = document.getElementById('globalPublishBtn');
+    if (pubBtn) pubBtn.classList.toggle('is-hidden', !p.canPublish);
+
+    // 4. CMS sidebar collections + ascundere automată a grupurilor goale
+    const sideWrap = document.getElementById('cmsSide-collections');
+    if (sideWrap) {
+      sideWrap.querySelectorAll('[data-collection]').forEach(btn => {
+        btn.classList.toggle('is-hidden', !canAccessCollection(btn.dataset.collection));
+      });
+      const children = Array.from(sideWrap.children);
+      for (let i = 0; i < children.length; i++) {
+        if (children[i].classList.contains('group-label')) {
+          let hasVisible = false;
+          for (let j = i + 1; j < children.length && !children[j].classList.contains('group-label'); j++) {
+            if (!children[j].classList.contains('is-hidden')) { hasVisible = true; break; }
+          }
+          children[i].classList.toggle('is-hidden', !hasVisible);
+        }
+      }
+    }
+
+    // 5. Browser sidebar shortcuts
+    const scNewArt = document.getElementById('scNewArticle');
+    if (scNewArt) scNewArt.classList.toggle('is-hidden', !p.canWriteArticles);
+    const scNewPg = document.getElementById('scNewPage');
+    if (scNewPg) scNewPg.classList.toggle('is-hidden', !canAccessCollection('pages'));
+    const scRev = document.getElementById('scOpenReview');
+    if (scRev) scRev.classList.toggle('is-hidden', !p.canAccessReview);
+    document.querySelectorAll('[data-jump-collection]').forEach(b => {
+      b.classList.toggle('is-hidden', !canAccessCollection(b.dataset.jumpCollection));
+    });
+
+    // Dacă tab-ul sau colecția curentă nu mai e permisă după schimbarea contului, redirecționăm curat
+    if (!p.tabs.includes(activeTab)) switchTab('browser');
+    if (activeCollection !== 'article-editor' && !canAccessCollection(activeCollection)) {
+      activeCollection = 'dashboard';
+    }
+  }
   function nowStamp() { return new Date().toISOString().slice(0, 16).replace('T', ' '); }
 
   function toast(msg, type = '') {
@@ -78,12 +170,13 @@
 
     const u = getActiveUser();
     document.getElementById('activeUserAvatar').textContent = u.initials || 'ER';
-    document.getElementById('activeUserRole').textContent = u.role;
+    document.getElementById('activeUserRole').textContent = u.name || u.role;
 
     const pill = document.getElementById('connectionPill');
     const lbl = document.getElementById('connectionLabel');
     pill.classList.toggle('is-live', !!api.accessToken);
     lbl.textContent = api.accessToken ? 'Google Live' : 'Demo Local';
+    applyPermissionsToUI();
   }
 
   // ---------------- REUSABLE ACCESSIBLE FORM MODAL (ZERO prompt()) ----------------
@@ -138,6 +231,7 @@
   const editorCtx = {
     state,
     getConfig: () => config,
+    getAllowedDocAreas,
     persist,
     toast,
     addBackup,
@@ -148,6 +242,10 @@
 
   // ---------------- NAVIGATION ----------------
   function switchTab(tab) {
+    if (!getActiveProfile().tabs.includes(tab)) {
+      toast('Nu ai acces la această secțiune cu contul activ.', 'warn');
+      return;
+    }
     activeTab = tab;
     document.querySelectorAll('.tab-btn').forEach(b => {
       const isAct = b.dataset.tab === tab;
@@ -158,6 +256,10 @@
     if (tab === 'browser') renderBrowserPreview();
     if (tab === 'cms') renderCmsMain();
     if (tab === 'files') renderFiles();
+    if (tab === 'write') {
+      if (!editingArticleId) editingArticleId = 'NEW';
+      renderArticleEditor(document.getElementById('writerStudioRoot'), true);
+    }
     if (tab === 'review') renderReview();
   }
 
@@ -184,31 +286,30 @@
 
   // ---------------- COMMAND PALETTE (Ctrl+K) ----------------
   function getCommandItems() {
+    const p = getActiveProfile();
     const base = [
-      { title: '+ Articol nou de blog', group: 'Acțiune', run: () => { editingArticleId = 'NEW'; activeCollection = 'article-editor'; switchTab('cms'); } },
-      { title: 'Deschide Review Queue', group: 'Navigare', run: () => switchTab('review') },
+      p.canWriteArticles && { title: '+ Articol nou de blog', group: 'Acțiune', run: () => { editingArticleId = 'NEW'; switchTab('write'); } },
+      p.canAccessReview && { title: 'Deschide Review Queue', group: 'Navigare', run: () => switchTab('review') },
       { title: 'Deschide Files & WebP Media', group: 'Navigare', run: () => switchTab('files') },
       { title: 'Deschide Browser (Site Live)', group: 'Navigare', run: () => switchTab('browser') },
-      { title: 'Admin Console & Conectare Google', group: 'Setări', run: () => openAdminModal('api') },
+      { title: 'Setări & Conectare Google', group: 'Setări', run: () => openAdminModal('api') },
       { title: 'Backup-uri & Restaurare', group: 'Setări', run: () => openAdminModal('backups') },
-      { title: 'Project Cards', group: 'Modul', run: () => jumpToCollection('projects') },
-      { title: 'National Documents', group: 'Modul', run: () => jumpToCollection('documents') },
-      { title: 'National Board (BN)', group: 'Modul', run: () => jumpToCollection('board') },
-      { title: 'National Team', group: 'Modul', run: () => jumpToCollection('team') },
-      { title: 'Former Board History', group: 'Modul', run: () => jumpToCollection('former-board') },
-      { title: 'Local Groups', group: 'Modul', run: () => jumpToCollection('local-groups') },
-      { title: 'Home Banner', group: 'Modul', run: () => jumpToCollection('banner') },
-      { title: 'About Us', group: 'Modul', run: () => jumpToCollection('about') },
-      { title: 'Contact & FAQ', group: 'Modul', run: () => jumpToCollection('contact') },
-      { title: 'Legal & Confidențialitate', group: 'Modul', run: () => jumpToCollection('legal') },
-      { title: 'Pagina 404', group: 'Modul', run: () => jumpToCollection('error404') },
-      { title: 'Branding & Teme', group: 'Modul', run: () => jumpToCollection('branding') }
-    ];
-    const artItems = state.articles.map(a => ({
-      title: a.title,
-      group: `Articol · ${a.area}`,
-      run: () => { editingArticleId = a.id; activeCollection = 'article-editor'; switchTab('cms'); }
-    }));
+      canAccessCollection('projects') && { title: 'Project Cards', group: 'Modul', run: () => jumpToCollection('projects') },
+      canAccessCollection('documents') && { title: 'National Documents', group: 'Modul', run: () => jumpToCollection('documents') },
+      canAccessCollection('board') && { title: 'National Board (BN)', group: 'Modul', run: () => jumpToCollection('board') },
+      canAccessCollection('team') && { title: 'National Team', group: 'Modul', run: () => jumpToCollection('team') },
+      canAccessCollection('former-board') && { title: 'Former Board History', group: 'Modul', run: () => jumpToCollection('former-board') },
+      canAccessCollection('local-groups') && { title: 'Local Groups', group: 'Modul', run: () => jumpToCollection('local-groups') },
+      canAccessCollection('banner') && { title: 'Home Banner', group: 'Modul', run: () => jumpToCollection('banner') },
+      canAccessCollection('about') && { title: 'About Us', group: 'Modul', run: () => jumpToCollection('about') },
+      canAccessCollection('contact') && { title: 'Contact & FAQ', group: 'Modul', run: () => jumpToCollection('contact') },
+      canAccessCollection('legal') && { title: 'Legal & Confidențialitate', group: 'Modul', run: () => jumpToCollection('legal') },
+      canAccessCollection('error404') && { title: 'Pagina 404', group: 'Modul', run: () => jumpToCollection('error404') },
+      canAccessCollection('branding') && { title: 'Branding & Teme', group: 'Modul', run: () => jumpToCollection('branding') }
+    ].filter(Boolean);
+    const artItems = canAccessCollection('articles')
+      ? state.articles.map(a => ({ title: a.title, group: `Articol · ${a.area}`, run: () => { editingArticleId = a.id; switchTab('write'); } }))
+      : [];
     return base.concat(artItems);
   }
 
@@ -317,8 +418,7 @@
 
   document.getElementById('scNewArticle').addEventListener('click', () => {
     editingArticleId = 'NEW';
-    activeCollection = 'article-editor';
-    switchTab('cms');
+    switchTab('write');
   });
   document.getElementById('scNewPage').addEventListener('click', () => jumpToCollection('pages'));
   document.querySelectorAll('[data-jump-collection]').forEach(b => b.addEventListener('click', () => jumpToCollection(b.dataset.jumpCollection)));
@@ -455,24 +555,28 @@
           </div>
         </div>
 
-        <h2 style="font-size:14.5px;margin-bottom:12px;">Module editabile</h2>
+        <h2 style="font-size:14.5px;margin-bottom:12px;">Module disponibile pentru contul tău</h2>
         <div class="cms-cards-grid">
-          <button class="collection-card" data-open-col="articles" type="button"><h3>Articole Blog</h3><p>Editor vizual, Hero pe arie, WebP &amp; Taguri</p></button>
-          <button class="collection-card" data-open-col="projects" type="button"><h3>Project Cards</h3><p>Carduri cu imagini atașate automat pe articole</p></button>
-          <button class="collection-card" data-open-col="board" type="button"><h3>National Board (BN)</h3><p>Portrete, roluri, emailuri și LinkedIn</p></button>
-          <button class="collection-card" data-open-col="team" type="button"><h3>National Team</h3><p>Directori și asistenți pe departamente</p></button>
-          <button class="collection-card" data-open-col="former-board" type="button"><h3>Former Board History</h3><p>Arhiva mandatelor anterioare BN</p></button>
-          <button class="collection-card" data-open-col="documents" type="button"><h3>National Documents</h3><p>Statute, regulamente și ghiduri PDF</p></button>
-          <button class="collection-card" data-open-col="contact" type="button"><h3>Contact &amp; FAQ</h3><p>Rutare emailuri și întrebări frecvente</p></button>
-          <button class="collection-card" data-open-col="about" type="button"><h3>About Us</h3><p>Misiune, valori și citat ELSA</p></button>
-          <button class="collection-card" data-open-col="legal" type="button"><h3>Legal &amp; Politici</h3><p>GDPR și termeni cu cuprins automat</p></button>
-          <button class="collection-card" data-open-col="branding" type="button"><h3>Branding &amp; Teme</h3><p>Palete JSON Figma și sigle proiecte</p></button>
+          ${[
+            { key: 'articles', title: 'Articole Blog', desc: 'Editor vizual, Hero pe arie, WebP & Taguri' },
+            { key: 'projects', title: 'Project Cards', desc: 'Carduri cu imagini atașate automat pe articole' },
+            { key: 'board', title: 'National Board (BN)', desc: 'Portrete, roluri, emailuri și LinkedIn' },
+            { key: 'team', title: 'National Team', desc: 'Directori și asistenți pe departamente' },
+            { key: 'former-board', title: 'Former Board History', desc: 'Arhiva mandatelor anterioare BN' },
+            { key: 'local-groups', title: 'Local Groups', desc: 'Harta filialelor și URL-urile grupurilor locale' },
+            { key: 'documents', title: 'National Documents', desc: 'Statute, regulamente și ghiduri PDF' },
+            { key: 'contact', title: 'Contact & FAQ', desc: 'Rutare emailuri și întrebări frecvente' },
+            { key: 'about', title: 'About Us', desc: 'Misiune, valori și citat ELSA' },
+            { key: 'legal', title: 'Legal & Politici', desc: 'GDPR și termeni cu cuprins automat' },
+            { key: 'branding', title: 'Branding & Teme', desc: 'Palete JSON Figma și sigle proiecte' }
+          ].filter(m => canAccessCollection(m.key)).map(m => `
+            <button class="collection-card" data-open-col="${m.key}" type="button"><h3>${m.title}</h3><p>${m.desc}</p></button>
+          `).join('')}
         </div>
       `;
-      container.querySelector('#dashNewArticle').addEventListener('click', () => {
+      container.querySelector('#dashNewArticle')?.addEventListener('click', () => {
         editingArticleId = 'NEW';
-        activeCollection = 'article-editor';
-        renderCmsMain();
+        switchTab('write');
       });
       container.querySelector('#dashAllArtBtn').addEventListener('click', () => jumpToCollection('articles'));
       container.querySelector('#dashOpenBackupsBtn').addEventListener('click', () => openAdminModal('backups'));
@@ -564,8 +668,7 @@
 
       tbody.querySelectorAll('[data-edit-art]').forEach(b => b.addEventListener('click', () => {
         editingArticleId = b.dataset.editArt;
-        activeCollection = 'article-editor';
-        renderCmsMain();
+        switchTab('write');
       }));
       tbody.querySelectorAll('[data-dup-art]').forEach(b => b.addEventListener('click', () => {
         const src = state.articles.find(x => x.id === b.dataset.dupArt);
@@ -600,8 +703,7 @@
 
     container.querySelector('#btnNewArticle').addEventListener('click', () => {
       editingArticleId = 'NEW';
-      activeCollection = 'article-editor';
-      renderCmsMain();
+      switchTab('write');
     });
   }
 
@@ -662,17 +764,18 @@
     });
   }
 
-  // ---------------- ARTICLE EDITOR (RICH TOOLBAR + WEBP + HERO GUARD + TAG AUTOCOMPLETE) ----------------
-  function renderArticleEditor(container) {
+  // ---------------- ARTICLE EDITOR / WRITER STUDIO (RICH TOOLBAR + GRAMMAR CHECK + LIVE PREVIEW) ----------------
+  function renderArticleEditor(container, standalone = false) {
     const isNew = editingArticleId === 'NEW';
     const existing = isNew ? null : state.articles.find(a => a.id === editingArticleId);
+    const defaultArea = (Array.isArray(getAllowedDocAreas()) && getAllowedDocAreas()[0]) || 'AA';
     const art = existing
       ? JSON.parse(JSON.stringify(existing))
       : {
           id: 'art-' + Date.now(),
           title: '',
           author: getActiveUser().name,
-          area: 'AA',
+          area: defaultArea,
           project: '',
           tags: [],
           isHero: false,
@@ -689,7 +792,10 @@
     container.innerHTML = `
       <div class="cms-header-row">
         <div>
-          <button class="btn-secondary btn-sm" id="backToArticlesBtn" type="button" style="margin-bottom:8px;">← Înapoi la articole</button>
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:6px;flex-wrap:wrap;">
+            <button class="btn-secondary btn-sm" id="backToArticlesBtn" type="button">← Lista articole</button>
+            ${standalone ? '<button class="btn-secondary btn-sm" id="resetNewArtBtn" type="button">+ Articol gol</button>' : ''}
+          </div>
           <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
             <h1>${isNew ? 'Articol nou' : 'Editează articolul'}</h1>
             <span class="autosave-pill" id="autosavePill">● Autosave activ</span>
@@ -698,7 +804,7 @@
         <div class="head-actions">
           <button class="btn-secondary" id="saveDraftBtn" type="button">Salvează Draft</button>
           <button class="btn-secondary" id="sendToReviewBtn" type="button">Trimite la Review</button>
-          <button class="btn-primary" id="publishArticleBtn" type="button" ${canPublish() ? '' : 'disabled title="Rolul tău actual nu are drept de Publish"'}>Publish</button>
+          <button class="btn-primary" id="publishArticleBtn" type="button" ${canPublish() ? '' : 'disabled title="Contul tău trimite articolele la Review pentru publicare"'}>Publish</button>
         </div>
       </div>
 
@@ -723,18 +829,35 @@
           </div>
 
           <div class="field">
-            <span>Conținut articol</span>
+            <span style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+              <span>Conținut articol</span>
+              <div class="panel-actions">
+                <select id="grammarLangSel" aria-label="Limbă verificare gramaticală" style="background:var(--bg-input);border:1px solid var(--border-strong);border-radius:5px;padding:3px 7px;font-size:11.5px;">
+                  <option value="ro">Română</option>
+                  <option value="en-US">English</option>
+                </select>
+                <button class="btn-secondary btn-sm" id="runGrammarCheckBtn" type="button">✓ Verifică gramatica</button>
+                <button class="btn-secondary btn-sm" id="toggleArticlePreviewBtn" type="button">Preview articol</button>
+              </div>
+            </span>
             <div class="rich-toolbar" role="toolbar" aria-label="Formatare text">
               <button class="rt-btn" data-fmt="bold" type="button" title="Bold"><strong>B</strong></button>
               <button class="rt-btn" data-fmt="italic" type="button" title="Italic"><em>I</em></button>
-              <button class="rt-btn" data-fmt="h2" type="button" title="Subtitlu">H2</button>
-              <button class="rt-btn" data-fmt="list" type="button" title="Listă">• Listă</button>
+              <button class="rt-btn" data-fmt="h2" type="button" title="Titlu secțiune">H2</button>
+              <button class="rt-btn" data-fmt="h3" type="button" title="Subtitlu">H3</button>
+              <button class="rt-btn" data-fmt="list" type="button" title="Listă cu buline">• Listă</button>
+              <button class="rt-btn" data-fmt="ol" type="button" title="Listă numerotată">1. Listă</button>
               <button class="rt-btn" data-fmt="quote" type="button" title="Citat">“ Citat</button>
+              <button class="rt-btn" data-fmt="link" type="button" title="Inserează link">🔗 Link</button>
+              <button class="rt-btn" data-fmt="hr" type="button" title="Linie separatoare">—</button>
               <span class="rt-sep" aria-hidden="true"></span>
               <label class="rt-btn file-upload-label" title="Încarcă și inserează imagine WebP">+ Imagine WebP<input type="file" id="edInlineImgUpload" accept="image/*" hidden /></label>
             </div>
-            <textarea id="edBody" placeholder="Scrie sau lipește aici conținutul articolului...">${esc(art.body)}</textarea>
+            <textarea id="edBody" style="min-height:300px;" placeholder="Scrie sau lipește aici conținutul articolului...">${esc(art.body)}</textarea>
+            <div class="article-live-paper is-hidden" id="edLivePaper"></div>
           </div>
+
+          <div class="grammar-panel is-hidden" id="grammarPanel"></div>
         </div>
 
         <aside class="editor-card">
@@ -811,15 +934,110 @@
         const end = bodyEl.selectionEnd;
         const sel = bodyEl.value.slice(start, end) || 'text';
         const mode = btn.dataset.fmt;
+        if (mode === 'link') {
+          openFormModal('Inserează link', [
+            { name: 'label', label: 'Text afișat', required: true, value: sel },
+            { name: 'url', label: 'Adresă URL', type: 'url', required: true, placeholder: 'https://...' }
+          ], vals => {
+            bodyEl.setRangeText(`[${vals.label}](${vals.url})`, start, end, 'end');
+            bodyEl.focus();
+            scheduleAutosave();
+          });
+          return;
+        }
         let rep = sel;
         if (mode === 'bold') rep = `**${sel}**`;
         if (mode === 'italic') rep = `*${sel}*`;
         if (mode === 'h2') rep = `\n\n## ${sel}\n\n`;
+        if (mode === 'h3') rep = `\n\n### ${sel}\n\n`;
         if (mode === 'list') rep = `\n\n- ${sel}\n- element 2\n\n`;
+        if (mode === 'ol') rep = `\n\n1. ${sel}\n2. element 2\n\n`;
         if (mode === 'quote') rep = `\n\n> ${sel}\n\n`;
+        if (mode === 'hr') rep = `\n\n---\n\n`;
         bodyEl.setRangeText(rep, start, end, 'end');
         bodyEl.focus();
+        scheduleAutosave();
       });
+    });
+
+    // Toggle Live Paper Preview
+    const paperEl = container.querySelector('#edLivePaper');
+    const prevToggleBtn = container.querySelector('#toggleArticlePreviewBtn');
+    if (prevToggleBtn && paperEl) {
+      prevToggleBtn.addEventListener('click', () => {
+        const showing = !paperEl.classList.contains('is-hidden');
+        if (showing) {
+          paperEl.classList.add('is-hidden');
+          bodyEl.classList.remove('is-hidden');
+          prevToggleBtn.textContent = 'Preview articol';
+        } else {
+          paperEl.innerHTML = api.formatRichTextBlock(bodyEl.value) || '<p style="color:#64748b;">Scrie conținut pentru a vedea previzualizarea.</p>';
+          bodyEl.classList.add('is-hidden');
+          paperEl.classList.remove('is-hidden');
+          prevToggleBtn.textContent = 'Înapoi la editare';
+        }
+      });
+    }
+
+    // Grammar Check (LanguageTool RO/EN + 1-click apply)
+    const gramBtn = container.querySelector('#runGrammarCheckBtn');
+    const gramPanel = container.querySelector('#grammarPanel');
+    if (gramBtn && gramPanel) {
+      gramBtn.addEventListener('click', async () => {
+        const lang = container.querySelector('#grammarLangSel')?.value || 'ro';
+        const txt = bodyEl.value;
+        if (!txt.trim()) return toast('Scrie mai întâi textul articolului.', 'warn');
+        gramBtn.disabled = true;
+        gramBtn.textContent = 'Se verifică...';
+        try {
+          const issues = await api.checkGrammar(txt, lang);
+          gramPanel.classList.remove('is-hidden');
+          if (!issues.length) {
+            gramPanel.innerHTML = '<div class="card-head"><strong>✓ Nicio greșeală gramaticală detectată!</strong><button class="btn-secondary btn-sm" id="closeGramBtn" type="button">Închide</button></div>';
+          } else {
+            gramPanel.innerHTML = `
+              <div class="card-head">
+                <strong>Verificare gramaticală (${issues.length} ${issues.length === 1 ? 'sugestie' : 'sugestii'})</strong>
+                <button class="btn-secondary btn-sm" id="closeGramBtn" type="button">Închide</button>
+              </div>
+              ${issues.slice(0, 12).map((iss, idx) => `
+                <div class="grammar-item">
+                  <div class="small"><strong>${esc(iss.shortMessage)}:</strong> ${esc(iss.message)} (<code>${esc(iss.badText)}</code>)</div>
+                  <div class="grammar-chips">
+                    ${iss.replacements.map(rep => `<button class="grammar-fix-btn" data-g-idx="${idx}" data-g-rep="${api.escapeAttr(rep)}" type="button">Înlocuiește cu „${esc(rep)}”</button>`).join('') || '<span class="muted small">Corectează manual în text.</span>'}
+                  </div>
+                </div>
+              `).join('')}
+            `;
+            gramPanel.querySelectorAll('[data-g-rep]').forEach(b => {
+              b.addEventListener('click', () => {
+                const iss = issues[Number(b.dataset.gIdx)];
+                if (!iss) return;
+                const val = bodyEl.value;
+                const foundPos = val.indexOf(iss.badText, Math.max(0, iss.offset - 15));
+                if (foundPos !== -1) {
+                  bodyEl.value = val.slice(0, foundPos) + b.dataset.gRep + val.slice(foundPos + iss.badText.length);
+                  b.closest('.grammar-item')?.remove();
+                  updateMetaPreview();
+                  scheduleAutosave();
+                  toast(`Înlocuit „${iss.badText}” → „${b.dataset.gRep}”`, 'success');
+                }
+              });
+            });
+          }
+          gramPanel.querySelector('#closeGramBtn')?.addEventListener('click', () => gramPanel.classList.add('is-hidden'));
+        } catch (err) {
+          toast(err.message, 'warn');
+        } finally {
+          gramBtn.disabled = false;
+          gramBtn.textContent = '✓ Verifică gramatica';
+        }
+      });
+    }
+
+    container.querySelector('#resetNewArtBtn')?.addEventListener('click', () => {
+      editingArticleId = 'NEW';
+      renderArticleEditor(container, standalone);
     });
 
     function updateMetaPreview() {
@@ -1023,7 +1241,7 @@
       renderCmsMain();
     }
 
-    container.querySelector('#backToArticlesBtn').addEventListener('click', () => { activeCollection = 'articles'; renderCmsMain(); });
+    container.querySelector('#backToArticlesBtn').addEventListener('click', () => { jumpToCollection('articles'); });
     container.querySelector('#saveDraftBtn').addEventListener('click', () => commitArticle('draft'));
     container.querySelector('#sendToReviewBtn').addEventListener('click', () => commitArticle('review'));
     container.querySelector('#publishArticleBtn').addEventListener('click', () => {
@@ -1172,10 +1390,16 @@
         <textarea id="newReviewComment" class="compact" placeholder="Scrie un comentariu sau o sugestie..." style="background:var(--bg-input);border:1px solid var(--border-strong);border-radius:7px;padding:9px;"></textarea>
         <div class="panel-actions">
           <button class="btn-secondary btn-sm" id="addReviewCommentBtn" type="button">Adaugă comentariu</button>
-          <button class="btn-primary btn-sm" id="approvePublishBtn" type="button" ${canReview() ? '' : 'disabled'}>Aprobă &amp; Publică</button>
+          ${canEditInReview() ? '<button class="btn-secondary btn-sm" id="editFromReviewBtn" type="button">Editează articolul</button>' : ''}
+          <button class="btn-primary btn-sm" id="approvePublishBtn" type="button" ${canApproveReview() ? '' : 'disabled title="Acest cont poate citi și comenta în Review, dar nu poate aproba publicarea"'}>Aprobă &amp; Publică</button>
         </div>
       </aside>
     `;
+
+    ws.querySelector('#editFromReviewBtn')?.addEventListener('click', () => {
+      editingArticleId = art.id;
+      switchTab('write');
+    });
 
     ws.querySelector('#addReviewCommentBtn').addEventListener('click', () => {
       const txt = ws.querySelector('#newReviewComment').value.trim();
@@ -1189,7 +1413,7 @@
     });
 
     ws.querySelector('#approvePublishBtn').addEventListener('click', async () => {
-      if (!canReview()) return toast('Nu ai drept de aprobare.', 'warn');
+      if (!canApproveReview()) return toast('Acest cont nu poate aproba publicarea din Review.', 'warn');
       art.status = 'live';
       art.updatedAt = nowStamp();
       addBackup(`Aprobat: ${art.title}`);
@@ -1332,7 +1556,13 @@
     api.saveConfig(config);
     try {
       await api.connectGoogleOAuth(config);
-      document.getElementById('apiStatusText').textContent = 'Status: Conectat! Se sincronizează Blogger și Drive...';
+      document.getElementById('apiStatusText').textContent = 'Status: Conectat! Se sincronizează profilul, Blogger și Drive...';
+
+      const gUser = await api.fetchGoogleUserInfo();
+      if (gUser && gUser.email) {
+        const matched = state.users.find(u => (u.email || '').toLowerCase() === gUser.email.toLowerCase());
+        if (matched) activeUserId = matched.id;
+      }
       refreshCounters();
 
       const synced = await api.syncFromBlogger(config, window.ELSA_AREAS, state.projects);
