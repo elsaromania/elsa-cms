@@ -49,7 +49,7 @@
         <input id="docsSearchIn" type="search" placeholder="Caută după titlu, categorie sau tag..." aria-label="Caută document" />
         <select id="docsDeptFilter" aria-label="Filtrează după arie" ${isScoped && availableAreas.length === 1 ? 'disabled' : ''}>
           ${!isScoped ? '<option value="">Toate ariile</option>' : ''}
-          ${availableAreas.map(a => `<option value="${a.code}">${a.code} — ${a.name}</option>`).join('')}
+          ${availableAreas.map(a => `<option value="${a.code}">${a.code} · ${a.name}</option>`).join('')}
         </select>
       </div>
 
@@ -67,7 +67,7 @@
       const defaultDept = existing?.dept || (availableAreas[0]?.code || 'IM');
       ctx.openFormModal(existing ? `Editează document` : 'Document nou', [
         { name: 'title', label: 'Titlu document', required: true, value: existing?.title || '', placeholder: 'Ex: Statutul ELSA România 2026' },
-        { name: 'dept', label: 'Arie', type: 'select', options: availableAreas.map(a => ({ value: a.code, label: `${a.code} — ${a.name}` })), value: defaultDept },
+        { name: 'dept', label: 'Arie', type: 'select', options: availableAreas.map(a => ({ value: a.code, label: `${a.code} · ${a.name}` })), value: defaultDept },
         { name: 'filter', label: 'Categorie / Filtru', required: true, value: existing?.filter || 'Ghiduri' },
         { name: 'tags', label: 'Taguri (separate prin virgulă)', value: (existing?.tags || []).join(', '), placeholder: 'Ex: GDPR, 2026, Oficial' },
         { name: 'url', label: 'Link Google Drive (PDF)', type: 'url', required: true, value: existing?.url || '', placeholder: 'https://drive.google.com/file/d/...' }
@@ -394,11 +394,12 @@
                 <button class="btn-danger btn-sm" data-del-dept="${gi}" type="button">Șterge dept.</button>
               </div>
             </div>
-            <table class="list-table">
-              <thead><tr><th>Funcție</th><th>Nume</th><th></th></tr></thead>
+            <table class="list-table nt-aligned-table">
+              <colgroup><col style="width:48%"/><col style="width:38%"/><col style="width:14%"/></colgroup>
+              <thead><tr><th>Funcție</th><th>Nume</th><th style="text-align:right;"></th></tr></thead>
               <tbody>
                 ${(g.members || []).map((m, mi) => `
-                  <tr><td>${esc(m.role)}</td><td><strong>${esc(m.name)}</strong></td><td><button class="btn-danger btn-sm" data-del-tm="${gi}:${mi}" type="button">Șterge</button></td></tr>
+                  <tr><td>${esc(m.role)}</td><td><strong>${esc(m.name)}</strong></td><td style="text-align:right;"><button class="btn-danger btn-sm" data-del-tm="${gi}:${mi}" type="button">Șterge</button></td></tr>
                 `).join('') || '<tr><td colspan="3" class="muted">Niciun membru în acest departament.</td></tr>'}
               </tbody>
             </table>
@@ -1122,7 +1123,9 @@
                 <h3>${esc(p.name)}</h3>
                 <span class="badge-soft">${esc(p.category || 'Partener')}</span>
               </div>
-              <div class="panel-actions" style="gap:6px;">
+              <div class="panel-actions" style="gap:4px;">
+                <button class="btn-secondary btn-sm" data-move-partner="${idx}:-1" type="button" title="Mută stânga" aria-label="Mută stânga" ${idx === 0 ? 'disabled' : ''}>←</button>
+                <button class="btn-secondary btn-sm" data-move-partner="${idx}:1" type="button" title="Mută dreapta" aria-label="Mută dreapta" ${idx === state.partners.length - 1 ? 'disabled' : ''}>→</button>
                 <button class="btn-secondary btn-sm" data-edit-partner="${p.id}" type="button">Edit</button>
                 <button class="btn-danger btn-sm" data-del-partner="${p.id}" type="button" aria-label="Șterge ${esc(p.name)}">×</button>
               </div>
@@ -1211,6 +1214,20 @@
       chk.addEventListener('change', () => {
         const p = state.partners.find(x => x.id === chk.dataset.togglePartner);
         if (p) { p.active = chk.checked; ctx.persist(); renderPartners(container, ctx); }
+      });
+    });
+
+    container.querySelectorAll('[data-move-partner]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const [iStr, dStr] = btn.dataset.movePartner.split(':');
+        const i = Number(iStr), target = i + Number(dStr);
+        if (target < 0 || target >= state.partners.length) return;
+        const tmp = state.partners[i];
+        state.partners[i] = state.partners[target];
+        state.partners[target] = tmp;
+        ctx.persist();
+        renderPartners(container, ctx);
+        ctx.toast('Ordinea partenerilor a fost actualizată!', 'success');
       });
     });
 
