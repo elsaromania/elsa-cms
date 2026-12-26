@@ -4,6 +4,8 @@
   const STORAGE_KEY = 'elsa_cms_state_v2';
   const CFG_KEY = 'elsa_cms_api_cfg_v1';
   const TOKEN_KEY = 'elsa_cms_oauth_token_v1';
+  const SESSION_KEY = 'elsa_cms_session_v1';
+  const SESSION_MAX_MS = 12 * 60 * 60 * 1000; // 12 ore
 
   const DEFAULT_CFG = {
     clientId: '931206957361-1l6c0es6kuds6pq71u10e4p8qkq126g3.apps.googleusercontent.com',
@@ -30,6 +32,36 @@
   function clearStoredToken() {
     localStorage.removeItem(TOKEN_KEY);
     if (window.ELSA_API) window.ELSA_API.accessToken = null;
+  }
+
+  function loadStoredSession() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(SESSION_KEY) || 'null');
+      if (raw && raw.email && raw.expiresAt && Date.now() < raw.expiresAt) {
+        return raw;
+      }
+      if (raw) localStorage.removeItem(SESSION_KEY);
+    } catch (e) {}
+    return null;
+  }
+
+  function saveStoredSession(email, profile = {}) {
+    const now = Date.now();
+    const payload = {
+      email: String(email || '').toLowerCase().trim(),
+      name: profile.name || email,
+      role: profile.role || 'Member',
+      initials: profile.initials || 'ER',
+      startedAt: now,
+      expiresAt: now + SESSION_MAX_MS
+    };
+    localStorage.setItem(SESSION_KEY, JSON.stringify(payload));
+    return payload;
+  }
+
+  function clearStoredSession() {
+    localStorage.removeItem(SESSION_KEY);
+    clearStoredToken();
   }
 
   function escapeHtml(str) {
@@ -380,27 +412,38 @@ ${linksHtml}
 
   // ===================== GOOGLE OAUTH + BLOGGER API v3 =====================
 
-  async function connectGoogleOAuth(cfg, silent = false) {
+  async function connectGoogleOAuth(cfg, opts = false) {
     if (!cfg.clientId) throw new Error('Completează Google OAuth Client ID.');
+    const silent = typeof opts === 'boolean' ? opts : !!opts.silent;
+    const loginHint = typeof opts === 'object' && opts ? (opts.loginHint || '') : '';
     return new Promise((resolve, reject) => {
+      let settled = false;
+      const done = (fn, val) => { if (!settled) { settled = true; fn(val); } };
       const init = () => {
         try {
-          const client = window.google.accounts.oauth2.initTokenClient({
+          const clientOpts = {
             client_id: cfg.clientId,
             scope: 'https://www.googleapis.com/auth/blogger https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/userinfo.profile',
             callback: (resp) => {
               if (resp && resp.access_token) {
                 window.ELSA_API.accessToken = resp.access_token;
                 saveStoredToken(resp.access_token, resp.expires_in);
-                resolve(resp.access_token);
+                done(resolve, resp.access_token);
               } else {
-                reject(new Error('Autentificarea Google a fost anulată.'));
+                done(reject, new Error(resp?.error_description || 'Autentificarea Google a fost anulată.'));
               }
+            },
+            error_callback: (err) => {
+              done(reject, new Error(err?.message || 'Fereastra Google OAuth a fost închisă sau blocată.'));
             }
-          });
-          client.requestAccessToken({ prompt: silent ? '' : 'consent' });
+          };
+          if (loginHint) clientOpts.hint = loginHint;
+          const client = window.google.accounts.oauth2.initTokenClient(clientOpts);
+          const reqOpts = { prompt: silent ? '' : (loginHint ? '' : 'select_account') };
+          if (loginHint) reqOpts.hint = loginHint;
+          client.requestAccessToken(reqOpts);
         } catch (err) {
-          reject(err);
+          done(reject, err);
         }
       };
       if (window.google && window.google.accounts && window.google.accounts.oauth2) init();
@@ -409,7 +452,7 @@ ${linksHtml}
         s.src = 'https://accounts.google.com/gsi/client';
         s.async = true;
         s.onload = init;
-        s.onerror = () => reject(new Error('Nu s-a putut încărca Google Identity Services.'));
+        s.onerror = () => done(reject, new Error('Nu s-a putut încărca Google Identity Services.'));
         document.head.appendChild(s);
       }
     });
@@ -535,9 +578,27 @@ ${linksHtml}
     return results;
   }
 
-  async function apiRequest(url, options = {}) {
+  async function apiRequest(url, options = {}, _retried = false) {
+    if (!window.ELSA_API.accessToken) {
+      const sess = loadStoredSession();
+      if (sess && !_retried) {
+        try {
+          await connectGoogleOAuth(loadConfig(), { silent: true, loginHint: sess.email });
+        } catch (e) {}
+      }
+    }
     const headers = Object.assign({ 'Authorization': `Bearer ${window.ELSA_API.accessToken}` }, options.headers || {});
     const res = await fetch(url, Object.assign({}, options, { headers }));
+    if (res.status === 401 && !_retried) {
+      clearStoredToken();
+      const sess = loadStoredSession();
+      if (sess) {
+        try {
+          await connectGoogleOAuth(loadConfig(), { silent: true, loginHint: sess.email });
+          return apiRequest(url, options, true);
+        } catch (e) {}
+      }
+    }
     if (!res.ok) throw new Error(`Google API (${res.status}): ${await res.text()}`);
     return res;
   }
@@ -931,6 +992,10 @@ ${linksHtml}
   window.ELSA_API = {
     accessToken: loadStoredToken(),
     clearStoredToken,
+    loadStoredSession,
+    saveStoredSession,
+    clearStoredSession,
+    SESSION_MAX_MS,
     parseFigmaBrandsJson,
     escapeHtml,
     escapeAttr,
