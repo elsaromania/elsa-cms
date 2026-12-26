@@ -2,17 +2,176 @@
 
 window.ELSA_AREAS = [
   { code: 'AA', name: 'Academic Activities', slug: '/p/academic-activities.html' },
-  { code: 'MCC', name: 'Competitions', slug: '/p/competitions.html' },
+  { code: 'C', name: 'Competitions', slug: '/p/competitions.html' },
   { code: 'S&C', name: 'Seminars & Conferences', slug: '/p/seminars-conferences.html' },
   { code: 'PD', name: 'Professional Development', slug: '/p/professional-development.html' },
-  { code: 'ERE', name: 'External Relations & Expansion', slug: '/p/external-relations.html' },
-  { code: 'IM', name: 'Internal Management', slug: '/p/internal-management.html' },
-  { code: 'FM', name: 'Financial Management', slug: '/p/financial-management.html' },
-  { code: 'M&PR', name: 'Marketing & Public Relations', slug: '/p/marketing-pr.html' },
   { code: 'HR', name: 'Human Resources', slug: '/p/human-resources.html' },
   { code: 'FR', name: 'Fundraising', slug: '/p/fundraising.html' },
+  { code: 'FM', name: 'Financial Management', slug: '/p/financial-management.html' },
+  { code: 'MKT', name: 'Marketing', slug: '/p/marketing-pr.html' },
+  { code: 'PR', name: 'Public Relations', slug: '/p/marketing-pr.html' },
+  { code: 'IM', name: 'Internal Management', slug: '/p/internal-management.html' },
+  { code: 'ERE', name: 'External Relations & Expansion', slug: '/p/external-relations.html' },
   { code: 'BM', name: 'Board Management', slug: '/p/board-management.html' }
 ];
+
+// Matrice oficială de permisiuni bazată pe adresa de email @ro.elsa.org
+window.ELSA_EMAIL_PROFILES = {
+  'marketing@ro.elsa.org': {
+    name: 'VP Marketing (Owner)',
+    role: 'Admin',
+    initials: 'MK',
+    tabs: ['browser', 'cms', 'files', 'write', 'review'],
+    collections: '*',
+    docAreas: '*',
+    canWriteArticles: true,
+    canPublish: true,
+    canAccessReview: true,
+    canApproveReview: true,
+    canEditInReview: true,
+    isAdmin: true
+  },
+  'president@ro.elsa.org': {
+    name: 'President',
+    role: 'Admin',
+    initials: 'PR',
+    tabs: ['browser', 'cms', 'files', 'write', 'review'],
+    collections: '*',
+    docAreas: '*',
+    canWriteArticles: true,
+    canPublish: true,
+    canAccessReview: true,
+    canApproveReview: false, // Nu poate aproba/publica din Review
+    canEditInReview: false,
+    isAdmin: true
+  },
+  'publicrelations@ro.elsa.org': {
+    name: 'VP Public Relations',
+    role: 'Editor',
+    initials: 'PR',
+    tabs: ['browser', 'cms', 'files', 'write', 'review'],
+    collections: ['dashboard', 'articles', 'pages', 'board', 'team', 'former-board', 'local-groups', 'projects', 'documents', 'banner', 'about', 'contact', 'legal', 'error404'],
+    docAreas: ['PR'],
+    canWriteArticles: true,
+    canPublish: true,
+    canAccessReview: true,
+    canApproveReview: true,
+    canEditInReview: true,
+    isAdmin: false
+  },
+  'academicactivities@ro.elsa.org': {
+    name: 'VP Academic Activities',
+    role: 'Editor',
+    initials: 'AA',
+    tabs: ['browser', 'cms', 'files', 'write', 'review'],
+    collections: ['dashboard', 'articles', 'documents'],
+    docAreas: ['AA'],
+    canWriteArticles: true,
+    canPublish: true,
+    canAccessReview: true,
+    canApproveReview: true,
+    canEditInReview: true,
+    isAdmin: false
+  },
+  'competitions@ro.elsa.org': {
+    name: 'VP Competitions',
+    role: 'Author',
+    initials: 'C',
+    tabs: ['browser', 'cms', 'files', 'write'],
+    collections: ['dashboard', 'articles', 'documents'],
+    docAreas: ['C'],
+    canWriteArticles: true,
+    canPublish: false,
+    canAccessReview: false,
+    canApproveReview: false,
+    canEditInReview: false,
+    isAdmin: false
+  },
+  'humanresources@ro.elsa.org': {
+    name: 'VP Human Resources',
+    role: 'Author',
+    initials: 'HR',
+    tabs: ['browser', 'cms', 'files', 'write'],
+    collections: ['dashboard', 'articles', 'documents'],
+    docAreas: ['HR'],
+    canWriteArticles: true,
+    canPublish: false,
+    canAccessReview: false,
+    canApproveReview: false,
+    canEditInReview: false,
+    isAdmin: false
+  },
+  'professionaldevelopment@ro.elsa.org': {
+    name: 'VP Professional Development',
+    role: 'Author',
+    initials: 'PD',
+    tabs: ['browser', 'cms', 'files', 'write'],
+    collections: ['dashboard', 'articles', 'documents'],
+    docAreas: ['PD'],
+    canWriteArticles: true,
+    canPublish: false,
+    canAccessReview: false,
+    canApproveReview: false,
+    canEditInReview: false,
+    isAdmin: false
+  },
+  'seminarsconferences@ro.elsa.org': {
+    name: 'VP Seminars & Conferences',
+    role: 'Author',
+    initials: 'SC',
+    tabs: ['browser', 'cms', 'files', 'write'],
+    collections: ['dashboard', 'articles', 'documents'],
+    docAreas: ['S&C'],
+    canWriteArticles: true,
+    canPublish: false,
+    canAccessReview: false,
+    canApproveReview: false,
+    canEditInReview: false,
+    isAdmin: false
+  },
+  'fundraising@ro.elsa.org': {
+    name: 'VP Fundraising',
+    role: 'Editor',
+    initials: 'FR',
+    tabs: ['browser', 'cms', 'files'],
+    collections: ['dashboard', 'documents'],
+    docAreas: ['FR'],
+    canWriteArticles: false,
+    canPublish: false,
+    canAccessReview: false,
+    canApproveReview: false,
+    canEditInReview: false,
+    isAdmin: false
+  },
+  'treasurer@ro.elsa.org': {
+    name: 'Treasurer',
+    role: 'Editor',
+    initials: 'FM',
+    tabs: ['browser', 'cms', 'files'],
+    collections: ['dashboard', 'documents'],
+    docAreas: ['FM'],
+    canWriteArticles: false,
+    canPublish: false,
+    canAccessReview: false,
+    canApproveReview: false,
+    canEditInReview: false,
+    isAdmin: false
+  },
+  'secgen@ro.elsa.org': {
+    name: 'Secretary General',
+    role: 'Editor',
+    initials: 'SG',
+    tabs: ['browser', 'cms', 'files'],
+    collections: ['dashboard', 'board', 'team', 'local-groups', 'legal', 'contact', 'documents'],
+    docAreas: '*',
+    canWriteArticles: false,
+    canPublish: true,
+    canAccessReview: false,
+    canApproveReview: false,
+    canEditInReview: false,
+    isAdmin: false
+  }
+};
 
 window.ELSA_SEED_DATA = {
   articles: [
@@ -269,10 +428,17 @@ window.ELSA_SEED_DATA = {
   ],
 
   users: [
-    { id: 'u-1', name: 'Robert (Admin)', email: 'admin@ro.elsa.org', role: 'Admin', initials: 'RB' },
-    { id: 'u-2', name: 'Elena Marinescu', email: 'elena.m@ro.elsa.org', role: 'Reviewer', initials: 'EM' },
-    { id: 'u-3', name: 'Ana-Maria Popescu', email: 'ana.p@ro.elsa.org', role: 'Editor', initials: 'AP' },
-    { id: 'u-4', name: 'Radu Stanciu', email: 'radu.s@ro.elsa.org', role: 'Author', initials: 'RS' }
+    { id: 'u-mkt', name: 'VP Marketing (Owner)', email: 'marketing@ro.elsa.org', role: 'Admin', initials: 'MK' },
+    { id: 'u-pres', name: 'President', email: 'president@ro.elsa.org', role: 'Admin', initials: 'PR' },
+    { id: 'u-aa', name: 'VP Academic Activities', email: 'academicactivities@ro.elsa.org', role: 'Editor', initials: 'AA' },
+    { id: 'u-pr', name: 'VP Public Relations', email: 'publicrelations@ro.elsa.org', role: 'Editor', initials: 'PR' },
+    { id: 'u-sg', name: 'Secretary General', email: 'secgen@ro.elsa.org', role: 'Editor', initials: 'SG' },
+    { id: 'u-c', name: 'VP Competitions', email: 'competitions@ro.elsa.org', role: 'Author', initials: 'C' },
+    { id: 'u-hr', name: 'VP Human Resources', email: 'humanresources@ro.elsa.org', role: 'Author', initials: 'HR' },
+    { id: 'u-pd', name: 'VP Professional Development', email: 'professionaldevelopment@ro.elsa.org', role: 'Author', initials: 'PD' },
+    { id: 'u-sc', name: 'VP Seminars & Conferences', email: 'seminarsconferences@ro.elsa.org', role: 'Author', initials: 'SC' },
+    { id: 'u-fr', name: 'VP Fundraising', email: 'fundraising@ro.elsa.org', role: 'Editor', initials: 'FR' },
+    { id: 'u-fm', name: 'Treasurer', email: 'treasurer@ro.elsa.org', role: 'Editor', initials: 'FM' }
   ],
 
   backups: [
