@@ -151,6 +151,12 @@
     if (scRev) scRev.classList.toggle('is-hidden', !p.canAccessReview);
     renderFrequentSections();
 
+    // Ascunde automat grupurile goale din Browser sidebar (ex: CREEAZĂ, FLUX DE APROBARE când nu au butoane vizibile)
+    document.querySelectorAll('#browserSidebarDefault .tool-group').forEach(grp => {
+      const visibleBtns = Array.from(grp.querySelectorAll('.shortcut-btn')).filter(b => !b.classList.contains('is-hidden'));
+      grp.classList.toggle('is-hidden', visibleBtns.length === 0);
+    });
+
     // Dacă tab-ul sau colecția curentă nu mai e permisă după schimbarea contului, redirecționăm curat
     if (!p.tabs.includes(activeTab)) switchTab('browser');
     if (activeCollection !== 'article-editor' && !canAccessCollection(activeCollection)) {
