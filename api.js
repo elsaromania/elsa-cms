@@ -1191,6 +1191,26 @@ ${linksHtml}
     return await writeJsonToDrive('generated-docs.json', rootId, docsList);
   }
 
+  async function getCustomDocsMetaFromDrive(cfg) {
+    if (!window.ELSA_API.accessToken) return null;
+    const { rootId } = await ensureDriveStructure(cfg);
+    return await findFileWithMetaInFolder('custom-docs.json', rootId);
+  }
+
+  async function loadCustomDocsFromDrive(cfg) {
+    if (!window.ELSA_API.accessToken) return null;
+    const { rootId } = await ensureDriveStructure(cfg);
+    return await readJsonWithMetaFromDrive('custom-docs.json', rootId);
+  }
+
+  async function saveCustomDocsToDrive(cfg, payload) {
+    if (!window.ELSA_API.accessToken) return null;
+    const { rootId } = await ensureDriveStructure(cfg);
+    const res = await writeJsonToDrive('custom-docs.json', rootId, payload);
+    const meta = await findFileWithMetaInFolder('custom-docs.json', rootId);
+    return { id: res?.id || meta?.id || '', modifiedTime: meta?.modifiedTime || new Date().toISOString() };
+  }
+
   // ===================== GOOGLE CALENDAR API v3 (BIDIRECTIONAL) =====================
   async function fetchGoogleCalendarEvents(calendarId, timeMinIso, timeMaxIso) {
     const cid = encodeURIComponent(calendarId || 'primary');
@@ -1299,6 +1319,9 @@ ${linksHtml}
     saveDocPresenceToDrive,
     loadGeneratedDocsFromDrive,
     saveGeneratedDocsToDrive,
+    getCustomDocsMetaFromDrive,
+    loadCustomDocsFromDrive,
+    saveCustomDocsToDrive,
     fetchGoogleCalendarEvents,
     upsertGoogleCalendarEvent,
     deleteGoogleCalendarEvent
