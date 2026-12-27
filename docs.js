@@ -759,26 +759,25 @@
 
   let a4ResizeObs = null;
   function fitA4Frames() {
-    const preview = document.getElementById('previewCanvas');
+    const scrollEl = document.getElementById('dsPagesScroll');
     const canvas = document.getElementById('docStudioCanvas');
-    if (!preview || !canvas || canvas.classList.contains('is-hidden')) return;
-    const strip = canvas.querySelector('.ds-area-strip');
-    const availH = Math.max(400, preview.clientHeight - (strip?.offsetHeight || 48) - 28);
+    if (!scrollEl || !canvas || canvas.classList.contains('is-hidden')) return;
+    // Exact inner viewport height inside scroll pane (20px top + 24px bottom guaranteed margin)
+    const availH = Math.max(360, scrollEl.clientHeight - 44);
     const isDesktopSide = window.innerWidth > 1180;
 
     canvas.querySelectorAll('.ds-a4-frame').forEach(frame => {
       const a4 = frame.querySelector('.ds-a4');
       if (!a4) return;
       a4.style.transform = '';
-      const natW = a4.offsetWidth || 794;
-      const isSched = a4.classList.contains('ds-a4-schedule');
-      const natH = isSched ? a4.scrollHeight : Math.max(1060, a4.scrollHeight);
+      const natW = 794; // Exact ISO A4 width at 96 DPI (210mm)
+      const natH = Math.max(1123, a4.scrollHeight); // Exact ISO A4 height at 96 DPI (297mm)
 
       const layout = frame.closest('.ds-sg-layout');
-      const inspectorW = (layout && isDesktopSide) ? 276 : 0;
-      const availW = Math.max(300, preview.clientWidth - 40 - inspectorW);
+      const inspectorW = (layout && isDesktopSide) ? 276 : 0; // 256px card + 20px gap
+      const availW = Math.max(300, scrollEl.clientWidth - 48 - inspectorW);
 
-      const scale = Math.max(0.35, Math.min(1, availH / natH, availW / natW));
+      const scale = Math.max(0.32, Math.min(1, availH / natH, availW / natW));
       frame.style.width = `${Math.round(natW * scale)}px`;
       frame.style.height = `${Math.round(natH * scale)}px`;
       a4.style.transform = scale < 0.999 ? `scale(${scale.toFixed(4)})` : '';
@@ -787,14 +786,15 @@
   }
 
   function ensureA4ResizeObserver() {
-    const preview = document.getElementById('previewCanvas');
-    if (!preview || typeof ResizeObserver === 'undefined' || a4ResizeObs) return;
+    const scrollEl = document.getElementById('dsPagesScroll');
+    if (!scrollEl || typeof ResizeObserver === 'undefined') return;
+    if (a4ResizeObs) a4ResizeObs.disconnect();
     let raf = 0;
     a4ResizeObs = new ResizeObserver(() => {
       if (raf) return;
       raf = requestAnimationFrame(() => { raf = 0; fitA4Frames(); });
     });
-    a4ResizeObs.observe(preview);
+    a4ResizeObs.observe(scrollEl);
   }
 
   // ---------------- SIDEBAR (SCOPED: GENERAL vs ACTIVE AREA) ----------------
@@ -875,7 +875,7 @@
       if (AREA_KEYS.has(key)) docState.lastAreaPage = key;
       save();
       renderAll();
-      document.getElementById('previewCanvas')?.scrollTo({ top: 0, behavior: 'smooth' });
+      document.getElementById('dsPagesScroll')?.scrollTo({ top: 0, behavior: 'auto' });
     }));
     side.querySelector('#dsEdition')?.addEventListener('input', e => { docState.icn.edition = e.target.value; save(); renderCanvas(); });
     side.querySelector('#dsLocation')?.addEventListener('input', e => { docState.icn.location = e.target.value; save(); renderCanvas(); });
@@ -1063,7 +1063,7 @@
     }
 
     const isWide = docState.activeTpl === 'icn' && ['general-schedule', 'letter', 'info-icn', 'info-spirit', 'areas-list'].includes(pg);
-    canvas.innerHTML = `${topBar}<div class="ds-pages-stack ${isWide ? 'is-wide' : ''}">${bodyHtml}</div>`;
+    canvas.innerHTML = `${topBar}<div class="ds-pages-scroll" id="dsPagesScroll"><div class="ds-pages-stack ${isWide ? 'is-wide' : ''}">${bodyHtml}</div></div>`;
 
     canvas.querySelectorAll('[data-ds-scope]').forEach(btn => btn.addEventListener('click', () => {
       const scope = btn.dataset.dsScope;
@@ -1076,7 +1076,7 @@
       }
       save();
       renderAll();
-      document.getElementById('previewCanvas')?.scrollTo({ top: 0, behavior: 'smooth' });
+      document.getElementById('dsPagesScroll')?.scrollTo({ top: 0, behavior: 'auto' });
     }));
     canvas.querySelector('#dsStripNewDoc')?.addEventListener('click', openNewDocSetup);
 
@@ -1198,7 +1198,11 @@
     });
     if (pg === 'general-schedule') bindGeneralSchedule(canvas);
     ensureA4ResizeObserver();
+    fitA4Frames();
     requestAnimationFrame(fitA4Frames);
+    if (document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(() => requestAnimationFrame(fitA4Frames));
+    }
   }
 
   function openNewDocSetup() {
