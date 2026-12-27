@@ -3437,6 +3437,7 @@
       refreshHomeDocShortcut();
       if (activeTab === 'browser' && homeViewMode === 'hub') renderHomeHub();
       if (activeTab === 'cms') renderCmsMain();
+      if (activeTab === 'projects') window.ELSA_PM?.render?.();
       if (activeTab === 'review') renderReview();
       if (activeTab === 'docs') window.ELSA_DOCS?.openHub?.();
       toast(`Previzualizare dashboard: ${getActiveUser().name}`, 'success');
@@ -3602,6 +3603,7 @@
       refreshHomeDocShortcut();
       if (activeTab === 'browser' && homeViewMode === 'hub') renderHomeHub();
       if (activeTab === 'cms') renderCmsMain();
+      if (activeTab === 'projects') window.ELSA_PM?.render?.();
       if (activeTab === 'review') renderReview();
       if (activeTab === 'docs') window.ELSA_DOCS?.openHub?.();
       toast(`Previzualizare: ${getActiveUser().name} (${getActiveUser().role})`);
@@ -4516,6 +4518,7 @@
       config.driveFolderId = drv.rootId;
       persist();
       if (activeTab === 'cms') renderCmsMain();
+      if (activeTab === 'projects') window.ELSA_PM?.render?.();
       if (activeTab === 'review') renderReview();
     } catch (err) {
       // Nu blocăm sesiunea la o eroare temporară de rețea
