@@ -3490,6 +3490,22 @@ html[data-theme-mode="light"] .code, html[data-theme-mode="light"] code {
   flex-direction: column;
   gap: 6px;
 }
+.ds-sync-wrap { display: flex; flex-direction: column; gap: 4px; margin-bottom: 2px; }
+.ds-sync-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.ds-sync-ind { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; color: var(--text-secondary); min-width: 0; overflow: hidden; }
+.ds-sync-ind span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ds-sync-ind i { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; background: #64748b; display: inline-block; }
+.ds-sync-ind.is-ok i { background: #22c55e; box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.22); }
+.ds-sync-ind.is-busy i { background: #f59e0b; animation: pulse 1s infinite; }
+.ds-sync-btn {
+  width: 22px; height: 22px; border-radius: 6px; border: 1px solid var(--border-strong);
+  background: var(--bg-input); color: var(--text-secondary); font-size: 12px; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+}
+.ds-sync-btn:hover { background: var(--bg-hover); color: var(--text-primary); }
+.ds-peers-line { display: flex; align-items: center; gap: 5px; font-size: 10.5px; color: #86efac; line-height: 1.3; }
+.ds-peer-dot { width: 6px; height: 6px; border-radius: 50%; background: #22c55e; flex-shrink: 0; }
+@keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
 .ds-side-meta-grid { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 6px; }
 .ds-side-meta-grid .field input { padding: 6px 8px; font-size: 12px; }
 
