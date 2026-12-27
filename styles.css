@@ -3641,6 +3641,75 @@ html[data-theme-mode="light"] .code, html[data-theme-mode="light"] code {
   .ds-covers-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ds-a4 { padding: 24px 20px; min-height: 600px; }
 }
+/* Faza 3: Program General 08:00–00:00 Merge/Unmerge Grid + Unified Color Scheme */
+.ds-sg-toolbar {
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.ds-sg-sel-info { font-size: 12px; color: var(--text-secondary); }
+.ds-sg-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.ds-sg-actions input, .ds-sg-actions select {
+  background: var(--bg-input);
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  padding: 5px 8px;
+  font-size: 12px;
+  color: var(--text-primary);
+}
+.ds-sg-actions input { width: 155px; }
+.ds-sg-palette-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 7px 12px;
+}
+.ds-color-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--text-secondary);
+  padding: 2px 7px 2px 3px;
+  border-radius: 999px;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  cursor: pointer;
+}
+.ds-color-chip input[type="color"] { width: 16px; height: 16px; border: none; padding: 0; background: none; cursor: pointer; border-radius: 50%; }
+.ds-a4.ds-a4-schedule { padding: 28px 30px 22px; }
+.ds-sched-grid {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-family: 'EB Garamond', 'Times New Roman', serif;
+  font-size: 12px;
+  color: #000000;
+}
+.ds-sched-grid th, .ds-sched-grid td {
+  border: 1px solid #334155;
+  text-align: center;
+  vertical-align: middle;
+  padding: 2px 4px;
+  height: 22px;
+}
+.ds-sched-grid thead th { background: #f8fafc; font-weight: 700; font-size: 12.5px; height: 28px; }
+.ds-sg-time { width: 88px; font-size: 10.5px !important; font-weight: 600; color: #1e293b; background: #ffffff; white-space: nowrap; }
+.ds-sg-day-inp { width: 100%; border: none; background: transparent; text-align: center; font-family: 'EB Garamond', 'Times New Roman', serif; font-weight: 700; font-size: 12.5px; color: #000000; }
+.ds-sg-cell { cursor: pointer; font-weight: 600; font-size: 11px; line-height: 1.2; overflow-wrap: anywhere; transition: box-shadow 0.1s ease; user-select: none; }
+.ds-sg-cell:hover { box-shadow: inset 0 0 0 1.5px rgba(9, 47, 135, 0.55); }
+.ds-sg-cell.is-sel { box-shadow: inset 0 0 0 2.5px #092F87 !important; }
+
 .ds-page-nav { display: flex; flex-direction: column; gap: 2px; }
 
 /* ================= REDUCED MOTION & RESPONSIVE ================= */
@@ -3675,15 +3744,15 @@ html[data-theme-mode="light"] .code, html[data-theme-mode="light"] code {
 
   /* Pe mobil ascundem preview-ul iframe al website-ului ca să rămână spațiu util; rămâne butonul direct către site */
   .mobile-live-site-btn { display: flex; align-items: center; justify-content: center; }
-  #view-browser:not(:has(.easy-article-canvas:not(.is-hidden), .page-builder-canvas:not(.is-hidden))) .preview-pane {
+  #view-browser:not(:has(.easy-article-canvas:not(.is-hidden), .page-builder-canvas:not(.is-hidden), .doc-studio-canvas:not(.is-hidden))) .preview-pane {
     display: none;
   }
-  #view-browser:not(:has(.easy-article-canvas:not(.is-hidden), .page-builder-canvas:not(.is-hidden))) .sidebar {
+  #view-browser:not(:has(.easy-article-canvas:not(.is-hidden), .page-builder-canvas:not(.is-hidden), .doc-studio-canvas:not(.is-hidden))) .sidebar {
     max-height: none;
     border-bottom: none;
     padding-bottom: 84px;
   }
-  #view-browser:has(.easy-article-canvas:not(.is-hidden), .page-builder-canvas:not(.is-hidden)) .sidebar {
+  #view-browser:has(.easy-article-canvas:not(.is-hidden), .page-builder-canvas:not(.is-hidden), .doc-studio-canvas:not(.is-hidden)) .sidebar {
     max-height: 260px;
   }
   .browser-bar { flex-wrap: wrap; height: auto; padding: 8px 10px; gap: 8px; }
