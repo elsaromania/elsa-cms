@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=40" />
+  <link rel="stylesheet" href="styles.css?v=41" />
 </head>
 <body class="is-locked">
   <script>
@@ -424,7 +424,24 @@
       <div class="modal-body">
         <p class="muted small">Comută rolul pentru a verifica ce acțiuni sunt permise fiecărui membru.</p>
         <div id="accountSwitchList" class="account-switch-list"></div>
+        <div class="account-theme-row">
+          <button class="btn-secondary btn-full btn-sm" id="openThemeFromAccountBtn" type="button">Personalizează tema &amp; culorile mele</button>
+        </div>
       </div>
+    </div>
+  </div>
+
+  <!-- ================= MODAL: PER-USER THEME CUSTOMIZER ================= -->
+  <div class="modal-backdrop is-hidden" id="themeModal">
+    <div class="modal-dialog modal-md" role="dialog" aria-modal="true" aria-labelledby="themeModalTitle">
+      <div class="modal-header">
+        <div>
+          <h2 id="themeModalTitle">Temă &amp; Aspect Personal</h2>
+          <p class="muted small">Setarea se aplică strict pe contul tău și verifică automat contrastul WCAG.</p>
+        </div>
+        <button class="icon-btn" data-close-modal="themeModal" type="button" aria-label="Închide">✕</button>
+      </div>
+      <div class="modal-body" id="themeModalBody"></div>
     </div>
   </div>
 
@@ -479,13 +496,14 @@
   <!-- ================= TOASTS ================= -->
   <div class="toast-container" id="toastContainer" role="status" aria-live="polite"></div>
 
-  <script src="data.js?v=40"></script>
-  <script src="webp.js?v=40"></script>
-  <script src="api.js?v=40"></script>
-  <script src="editors.js?v=40"></script>
-  <script src="app.js?v=40"></script>
-  <script src="pm.js?v=40"></script>
-  <script src="jam.js?v=40"></script>
-  <script src="motion.js?v=40"></script>
+  <script src="data.js?v=41"></script>
+  <script src="webp.js?v=41"></script>
+  <script src="api.js?v=41"></script>
+  <script src="editors.js?v=41"></script>
+  <script src="app.js?v=41"></script>
+  <script src="pm.js?v=41"></script>
+  <script src="jam.js?v=41"></script>
+  <script src="motion.js?v=41"></script>
+  <script src="themes.js?v=41"></script>
 </body>
 </html>
