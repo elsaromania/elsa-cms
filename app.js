@@ -682,6 +682,8 @@
       isFeatured: false,
       status: 'draft',
       coverUrl: '',
+      coverAlt: '',
+      coverCaption: '',
       bodyHtml: '<p>Începe să scrii articolul direct pe template-ul ELSA România...</p>',
       scheduledAt: '',
       updatedAt: nowStamp(),
@@ -779,6 +781,7 @@
           <button class="rt-btn" data-ea-cmd="h3" type="button" title="Subtitlu H3">H3</button>
           <button class="rt-btn" data-ea-cmd="ul" type="button" title="Listă">• Listă</button>
           <button class="rt-btn" data-ea-cmd="quote" type="button" title="Citat">“ Citat</button>
+          <button class="rt-btn" id="eaPickMediaBtn" type="button" title="Inserează imagine salvată cu metadate">+ Din Media</button>
           <label class="rt-btn file-upload-label" title="Inserează imagine WebP în articol">+ Imagine WebP<input type="file" id="eaInlineImgUpload" accept="image/*" hidden /></label>
         </div>
         <div class="ea-actions-group">
@@ -828,13 +831,17 @@
       if (art.coverUrl) {
         coverSlot.innerHTML = `
           <div class="ea-cover-img-wrap">
-            <img src="${esc(art.coverUrl)}" alt="${esc(art.title || 'Cover')}" />
-            <label class="ea-cover-change-btn file-upload-label">Schimbă imaginea (WebP)<input type="file" id="eaCoverSlotUpload" accept="image/*" hidden /></label>
-          </div>`;
+            <img src="${esc(art.coverUrl)}" alt="${esc(art.coverAlt || art.title || 'Cover')}" />
+            <label class="ea-cover-change-btn file-upload-label">Schimbă imaginea<input type="file" id="eaCoverSlotUpload" accept="image/*" hidden /></label>
+          </div>
+          <div class="ea-cover-caption" id="eaCoverCaptionLive" contenteditable="true" data-placeholder="Legendă / credit foto (se completează automat din Biblioteca Media)...">${esc(art.coverCaption || '')}</div>`;
+        coverSlot.querySelector('#eaCoverCaptionLive')?.addEventListener('input', e => {
+          art.coverCaption = e.currentTarget.innerText.trim();
+        });
       } else {
         coverSlot.innerHTML = `
           <label class="ea-cover-empty file-upload-label">
-            <span>↑ Încarcă Imagine Hero (conversie automată WebP)</span>
+            <span>↑ Încarcă Imagine Hero</span>
             <small>Recomandat 16:9 · apare sus pe articol și pe cardul din Blog</small>
             <input type="file" id="eaCoverSlotUpload" accept="image/*" hidden />
           </label>`;
@@ -914,11 +921,22 @@
         const up = await api.uploadWebpImage(file, config, { maxWidth: 1600, quality: 0.84 });
         art.coverUrl = up.url;
         side.querySelector('#eaCoverUrl').value = up.url;
-        state.media.unshift({ id: up.id, name: up.name, folder: 'Articole', size: up.size, url: up.url });
+        const newItem = { id: up.id, name: up.name, folder: 'Articole', size: up.size, alt: '', caption: '', url: up.url };
+        state.media.unshift(newItem);
+        art.coverAlt = '';
+        art.coverCaption = '';
         persist();
         syncLiveTemplate();
-        toast(`Cover WebP încărcat (${up.summary})`, 'success');
+        toast(`Cover încărcat (${up.summary})`, 'success');
       } catch (err) { toast(err.message, 'warn'); }
+    }
+
+    function applyMediaMetaToCover(url) {
+      const m = state.media.find(x => x.url === url);
+      if (m) {
+        if (!art.coverAlt && m.alt) art.coverAlt = m.alt;
+        if (!art.coverCaption && m.caption) art.coverCaption = m.caption;
+      }
     }
 
     // Tags autocomplete in sidebar
@@ -962,7 +980,11 @@
     // Wire sidebar inputs
     side.querySelector('#eaExitBtn').addEventListener('click', () => { exitBrowserContextualMode(); loadLiveSiteUrl(config.blogUrl); });
     side.querySelector('#eaAuthor').addEventListener('input', e => { art.author = e.target.value; syncLiveTemplate(); });
-    side.querySelector('#eaCoverUrl').addEventListener('input', e => { art.coverUrl = e.target.value.trim(); syncLiveTemplate(); });
+    side.querySelector('#eaCoverUrl').addEventListener('input', e => {
+      art.coverUrl = e.target.value.trim();
+      applyMediaMetaToCover(art.coverUrl);
+      syncLiveTemplate();
+    });
     side.querySelector('#eaCoverUpload').addEventListener('change', e => handleEasyCoverFile(e.target.files?.[0]));
     side.querySelector('#eaArea').addEventListener('change', e => { art.area = e.target.value; document.getElementById('previewUrlInput').value = `Easy Mode · Articol nou (${art.area})`; syncLiveTemplate(); });
     side.querySelector('#eaProject').addEventListener('change', e => { art.project = e.target.value; syncLiveTemplate(); });
@@ -989,16 +1011,56 @@
       });
     });
 
+    canvas.querySelector('#eaPickMediaBtn')?.addEventListener('click', () => {
+      const modal = document.getElementById('formModal');
+      document.getElementById('formModalTitle').textContent = 'Alege din Biblioteca Media';
+      document.getElementById('formModalFields').innerHTML = `
+        <p class="muted small" style="margin-bottom:10px;">Selectează o imagine salvată — descrierea (alt) și legenda/creditul foto se completează automat.</p>
+        <div class="media-picker-grid">
+          ${state.media.map(m => `
+            <button class="media-picker-item" type="button" data-pick-media="${esc(m.id)}">
+              <img src="${esc(m.url)}" alt="${esc(m.alt || m.name)}" />
+              <strong>${esc(m.name)}</strong>
+              <small>${esc(m.caption || m.alt || 'Fără metadate')}</small>
+            </button>
+          `).join('')}
+        </div>
+      `;
+      const submitBtn = document.getElementById('formModalSubmit');
+      submitBtn.classList.add('is-hidden');
+      const closePicker = () => {
+        modal.classList.add('is-hidden');
+        submitBtn.classList.remove('is-hidden');
+      };
+      document.getElementById('formModalFields').querySelectorAll('[data-pick-media]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const m = state.media.find(x => x.id === btn.dataset.pickMedia);
+          if (!m) return;
+          closePicker();
+          bodyEl.focus();
+          const capHtml = m.caption ? `<figcaption style="font-size:12.5px;color:#64748b;font-style:italic;margin-top:6px;">${esc(m.caption)}</figcaption>` : '';
+          document.execCommand('insertHTML', false, `<figure class="separator" style="clear:both;text-align:center;margin:16px 0;"><img src="${esc(m.url)}" alt="${esc(m.alt || m.name)}" style="max-width:100%;border-radius:10px;" />${capHtml}</figure><p></p>`);
+          art.bodyHtml = bodyEl.innerHTML;
+          syncLiveTemplate();
+          toast('Imagine inserată cu metadatele salvate!', 'success');
+        });
+      });
+      const formEl = document.getElementById('formModalForm');
+      formEl.onsubmit = e => { e.preventDefault(); closePicker(); };
+      modal.querySelectorAll('[data-close-modal="formModal"]').forEach(x => x.addEventListener('click', () => submitBtn.classList.remove('is-hidden'), { once: true }));
+      modal.classList.remove('is-hidden');
+    });
+
     canvas.querySelector('#eaInlineImgUpload').addEventListener('change', async e => {
       const f = e.target.files?.[0];
       if (!f) return;
       try {
-        toast('Se convertește imaginea în WebP...');
+        toast('Se optimizează imaginea...');
         const up = await api.uploadWebpImage(f, config, { maxWidth: 1400, quality: 0.84 });
-        state.media.unshift({ id: up.id, name: up.name, folder: 'Articole', size: up.size, url: up.url });
+        state.media.unshift({ id: up.id, name: up.name, folder: 'Articole', size: up.size, alt: '', caption: '', url: up.url });
         persist();
         bodyEl.focus();
-        document.execCommand('insertHTML', false, `<div class="separator" style="clear:both;text-align:center;margin:16px 0;"><img src="${esc(up.url)}" alt="${esc(up.name)}" style="max-width:100%;border-radius:10px;" /></div><p></p>`);
+        document.execCommand('insertHTML', false, `<figure class="separator" style="clear:both;text-align:center;margin:16px 0;"><img src="${esc(up.url)}" alt="${esc(up.name)}" style="max-width:100%;border-radius:10px;" /></figure><p></p>`);
         art.bodyHtml = bodyEl.innerHTML;
         syncLiveTemplate();
         toast(`Imagine inserată (${up.summary})`, 'success');
@@ -2507,22 +2569,48 @@
     });
   }
 
-  // ---------------- FILES (WEBP AUTO-CONVERSION) ----------------
+  // ---------------- FILES (WEBP AUTO-CONVERSION + METADATA) ----------------
+  function openMediaMetaModal(mediaItem, titleOverride = 'Metadate imagine') {
+    if (!mediaItem) return;
+    openFormModal(titleOverride, [
+      { name: 'caption', label: 'Legendă / Credit foto (se inserează automat în articole)', value: mediaItem.caption || '', placeholder: 'ex: Foto: Marketing ELSA România' },
+      { name: 'alt', label: 'Text alternativ / Descriere (Alt SEO)', value: mediaItem.alt || '', placeholder: 'ex: Participanții la finala națională' },
+      { name: 'folder', label: 'Categorie / Folder', value: mediaItem.folder || (state.folders[0] || 'Articole 2026'), placeholder: 'ex: Articole 2026' }
+    ], vals => {
+      mediaItem.caption = (vals.caption || '').trim();
+      mediaItem.alt = (vals.alt || '').trim();
+      mediaItem.folder = (vals.folder || '').trim() || mediaItem.folder;
+      persist();
+      renderFiles();
+      toast('Metadatele imaginii au fost salvate!', 'success');
+    });
+  }
+
   function renderFiles() {
-    document.getElementById('mediaLibraryGrid').innerHTML = state.media.map(m => `
+    document.getElementById('mediaLibraryGrid').innerHTML = state.media.map(m => {
+      const metaText = m.caption || m.alt || '';
+      return `
       <div class="media-tile">
-        <div class="media-tile-img"><img src="${esc(m.url)}" alt="${esc(m.name)}" /></div>
+        <div class="media-tile-img"><img src="${esc(m.url)}" alt="${esc(m.alt || m.name)}" /></div>
         <div class="media-tile-meta">
           <strong title="${esc(m.name)}">${esc(m.name)}</strong>
           <small>${esc(m.folder)} · ${esc(m.size)}</small>
-          <button class="btn-secondary btn-sm" data-copy-url="${esc(m.url)}" type="button">Copiază link</button>
+          <div class="media-tile-caption ${metaText ? '' : 'is-empty'}" title="${esc(metaText)}">${metaText ? esc(metaText) : 'Fără metadate'}</div>
+          <div class="media-tile-actions">
+            <button class="btn-secondary btn-sm" data-copy-url="${esc(m.url)}" type="button">Copiază link</button>
+            <button class="btn-secondary btn-sm" data-edit-media="${esc(m.id)}" type="button" title="Editează legendă / alt">Editează</button>
+          </div>
         </div>
-      </div>
-    `).join('');
+      </div>`;
+    }).join('');
 
     document.querySelectorAll('[data-copy-url]').forEach(b => b.addEventListener('click', () => {
       navigator.clipboard?.writeText(b.dataset.copyUrl);
       toast('Link imagine copiat!', 'success');
+    }));
+    document.querySelectorAll('[data-edit-media]').forEach(b => b.addEventListener('click', () => {
+      const item = state.media.find(x => x.id === b.dataset.editMedia);
+      openMediaMetaModal(item);
     }));
 
     const advFiles = {
@@ -2551,12 +2639,14 @@
     const f = e.target.files?.[0];
     if (!f) return;
     try {
-      toast(`Se convertește „${f.name}” în WebP...`);
+      toast(`Se optimizează „${f.name}”...`);
       const up = await api.uploadWebpImage(f, config, { maxWidth: 1600, quality: 0.84 });
-      state.media.unshift({ id: up.id, name: up.name, folder: state.folders[0] || 'media', size: up.size, url: up.url });
+      const newItem = { id: up.id, name: up.name, folder: state.folders[0] || 'media', size: up.size, alt: '', caption: '', url: up.url };
+      state.media.unshift(newItem);
       persist();
       renderFiles();
       toast(`Încărcat (${up.summary})`, 'success');
+      openMediaMetaModal(newItem, 'Adaugă metadate pentru imagine');
     } catch (err) { toast(err.message, 'warn'); }
   });
 
@@ -3082,6 +3172,7 @@
     const steps = [
       {
         badge: roleName,
+        group: 'browser',
         title: `Bun venit în ELSA Studio,\n${roleName}!`,
         body: 'Acesta este Dashboard-ul de administrare al site-ului ELSA România. Bulina verde de lângă numele tău confirmă statusul sesiunii.',
         tip: 'Poți relua acest ghid oricând apăsând pe numele tău → „Reia tutorialul”.',
@@ -3096,6 +3187,7 @@
     if (p.canWriteArticles) {
       steps.push({
         badge: 'Articol nou',
+        group: 'browser',
         title: 'De aici creezi un articol nou',
         body: 'Apasă acest buton din meniul din stânga pentru a deschide editorul vizual direct pe template-ul articolului. La pasul următor îți arătăm cum arată înăuntru.',
         selector: '#scNewArticle',
@@ -3108,6 +3200,7 @@
 
       steps.push({
         badge: 'Articole · Easy Mode',
+        group: 'easy-article',
         title: 'Scrie articole direct pe template',
         body: isFull || emailLow === 'publicrelations@ro.elsa.org'
           ? 'Acesta este template-ul real al articolului. Încarci imaginea principală, scrii titlul și textul direct pe pagină, apoi salvezi Draft, trimiți la Review sau dai Publish.'
@@ -3119,6 +3212,7 @@
 
       steps.push({
         badge: 'Project Card & Taguri',
+        group: 'easy-article',
         title: 'La ce folosesc Project Cards și tagurile',
         body: 'Tagurile grupează articolele pe teme în Blog (și au autocomplete cu numărul de utilizări). Dacă alegi un Project Card, imaginea și butonul proiectului se atașează automat pe articol.',
         tip: 'Pentru articole din Calendar, apasă + pe orice zi ca să alegi culoarea, ora și modul Easy sau Normal Compose.',
@@ -3131,6 +3225,7 @@
     if (isFull || emailLow === 'publicrelations@ro.elsa.org') {
       steps.push({
         badge: 'Pagini noi',
+        group: 'page-builder',
         title: 'Page Builder (Pagină nouă)',
         body: 'Construiești pagini de campanii sau proiecte cu blocuri modulare. Toate controalele sunt în panoul din stânga, iar preview-ul live în dreapta. Salvezi întâi ca Draft în Dashboard și apoi apeși Publică live.',
         selector: '#browserSidebarContextual',
@@ -3140,6 +3235,7 @@
     } else if (canAccessCollection('pages')) {
       steps.push({
         badge: 'Pagini',
+        group: 'pages',
         title: 'Paginile Ariei tale',
         body: 'Aici vezi și editezi strict paginile și campaniile asociate Ariei tale.',
         disclaimer: '(nu poți modifica paginile altor departamente)',
@@ -3298,7 +3394,7 @@
         badge: 'Branding',
         group: 'branding',
         title: 'Branding & Proiecte',
-        body: 'Importă fișiere JSON cu palete de culori pentru proiecte, editează nuanțele cu color picker-ul integrat și încarcă siglele oficiale.',
+        body: 'Poți încărca un fișier JSON cu paleta de culori sau poți crea un brand nou direct din pagină cu butonul „+ Proiect nou”. Editezi nuanțele cu color picker-ul integrat și încarci siglele oficiale.',
         selector: '[data-collection="branding"]',
         beforeShow: () => goCmsCol('branding')
       });
@@ -3348,8 +3444,8 @@
     steps.push({
       badge: 'Files · Pas 2',
       group: 'files',
-      title: 'Încarcă imagini în Biblioteca Media',
-      body: 'Încarcă orice imagine (PNG/JPG) apăsând acest buton — sistemul o optimizează automat pentru viteză optimă pe site.',
+      title: 'Încarcă și adaugă metadate pozei',
+      body: 'Încarcă orice imagine (PNG/JPG) — este optimizată și salvată în Bibliotecă pentru utilizări viitoare.\nImediat după încărcare (sau apăsând „Editează” pe card) poți completa descrierea (alt) și legenda/creditul foto, care se completează automat când folosești poza în articole.',
       selector: '#view-files .file-upload-label',
       beforeShow: goFiles
     });
@@ -3396,6 +3492,7 @@
       steps.push({
         badge: 'Admin · 1/5',
         group: 'admin',
+        adminTab: 'users',
         title: 'Useri & Roluri + Asistenți',
         body: 'Aici vezi cele 11 conturi oficiale ale Biroului Național și poți invita asistenți cu permisiuni alese manual pentru fiecare modul.',
         selector: '[data-admin-tab="users"]',
@@ -3404,6 +3501,7 @@
       steps.push({
         badge: 'Admin · 2/5',
         group: 'admin',
+        adminTab: 'api',
         title: 'Conexiune Blogger & Drive API',
         body: 'Datele tehnice de conectare la site și arhiva Google Drive (inclusiv câmpul Blog URL dacă treceți la un domeniu custom). Nu este nevoie să modifici nimic în utilizarea zilnică.',
         selector: '[data-admin-tab="api"]',
@@ -3412,6 +3510,7 @@
       steps.push({
         badge: 'Admin · 3/5',
         group: 'admin',
+        adminTab: 'mandate',
         title: 'Reset tutorial pentru toți',
         body: 'Folosește butonul „Reset tutorial pentru toți” când vrei ca fiecare utilizator să revadă ghidul de setup la următoarea conectare (fără să modifice datele din site).',
         selector: '#resetTutorialAllBtn',
@@ -3420,6 +3519,7 @@
       steps.push({
         badge: 'Admin · 4/5',
         group: 'admin',
+        adminTab: 'mandate',
         title: 'Arhivare Mandat BN & Reset Total',
         body: 'Folosește această secțiune exclusiv la predarea mandatului: arhivează automat membrii actuali din Biroul Național în Former Board History (ex: 2026-2027), golește datele vechi păstrând funcțiile și reactivează tutorialul pentru noul birou.',
         disclaimer: 'Atenție: necesită scrierea cuvântului RESET și creează automat un backup înainte.',
@@ -3429,6 +3529,7 @@
       steps.push({
         badge: 'Admin · 5/5',
         group: 'admin',
+        adminTab: 'backups',
         title: 'Backup-uri & Restaurare',
         body: 'Orice modificare importantă salvează automat un punct de restaurare aici. Dacă ceva a fost modificat greșit, revii la versiunea anterioară cu un singur click.',
         selector: '[data-admin-tab="backups"]',
@@ -3441,6 +3542,7 @@
 
   let onbSteps = [];
   let onbIdx = 0;
+  let onbIsContextual = false;
 
   function clearOnbHighlight() {
     document.querySelectorAll('.onb-highlight').forEach(el => el.classList.remove('onb-highlight'));
@@ -3551,16 +3653,25 @@
     else tipEl.classList.add('is-hidden');
 
     const dotsWrap = document.getElementById('onbDots');
-    dotsWrap.innerHTML = onbSteps.map((_, i) =>
-      `<button type="button" class="onb-dot ${i === onbIdx ? 'is-active' : ''}" data-onb-jump="${i}" aria-label="Pasul ${i + 1}"></button>`
-    ).join('');
-    dotsWrap.querySelectorAll('[data-onb-jump]').forEach(d => d.addEventListener('click', () => {
-      onbIdx = Number(d.dataset.onbJump);
-      renderOnboardingStep();
-    }));
+    if (onbIsContextual && onbSteps.length <= 1) {
+      dotsWrap.innerHTML = '';
+      dotsWrap.classList.add('is-hidden');
+    } else {
+      dotsWrap.classList.remove('is-hidden');
+      dotsWrap.innerHTML = onbSteps.map((_, i) =>
+        `<button type="button" class="onb-dot ${i === onbIdx ? 'is-active' : ''}" data-onb-jump="${i}" aria-label="Pasul ${i + 1}"></button>`
+      ).join('');
+      dotsWrap.querySelectorAll('[data-onb-jump]').forEach(d => d.addEventListener('click', () => {
+        onbIdx = Number(d.dataset.onbJump);
+        renderOnboardingStep();
+      }));
+    }
 
+    document.getElementById('onbSkipBtn').classList.toggle('is-hidden', onbIsContextual);
     document.getElementById('onbPrevBtn').classList.toggle('is-hidden', onbIdx === 0);
-    document.getElementById('onbNextBtn').textContent = onbIdx === onbSteps.length - 1 ? 'Finalizează' : 'Înainte';
+    document.getElementById('onbNextBtn').textContent = onbIdx === onbSteps.length - 1
+      ? (onbIsContextual ? 'Am înțeles' : 'Finalizează')
+      : 'Înainte';
 
     overlay.classList.remove('is-hidden');
     card.classList.remove('is-hidden');
@@ -3583,21 +3694,57 @@
     clearOnbHighlight();
     document.getElementById('onboardingOverlay').classList.add('is-hidden');
     document.getElementById('coachCard').classList.add('is-hidden');
-    document.getElementById('adminModal')?.classList.add('is-hidden');
-    if (markDone) {
+    if (!onbIsContextual) document.getElementById('adminModal')?.classList.add('is-hidden');
+    if (markDone && !onbIsContextual) {
       const email = (authenticatedEmail || getActiveUser()?.email || '').toLowerCase();
       const epoch = state.tutorialEpoch || 1;
       if (email) localStorage.setItem(`${ONB_STORAGE_PREFIX}${email}_v${epoch}`, '1');
     }
+    onbIsContextual = false;
   }
 
   function startOnboarding(force = false) {
     const email = (authenticatedEmail || getActiveUser()?.email || '').toLowerCase();
     const epoch = state.tutorialEpoch || 1;
     if (!force && email && localStorage.getItem(`${ONB_STORAGE_PREFIX}${email}_v${epoch}`) === '1') return;
+    onbIsContextual = false;
     onbSteps = buildTutorialSteps();
     onbIdx = 0;
     renderOnboardingStep();
+  }
+
+  function getContextualFallbackStep(group) {
+    const map = {
+      articles: {
+        badge: 'Articole Blog',
+        group: 'articles',
+        title: 'Gestionare Articole Blog',
+        body: 'Aici vezi articolele din aria ta (și read-only din celelalte arii). Poți filtra după an, status sau Hero și poți deschide orice articol pentru editare.',
+        selector: '[data-collection="articles"]'
+      },
+      pages: {
+        badge: 'Pagini Statice',
+        group: 'pages',
+        title: 'Pagini Statice & Campanii',
+        body: 'Aici editezi paginile statice și campaniile publicate sau salvate ca Draft înainte de lansarea live pe site.',
+        selector: '[data-collection="pages"]'
+      },
+      calendar: {
+        badge: 'Calendar Editorial',
+        group: 'calendar',
+        title: 'Calendar Editorial',
+        body: 'Apasă + pe orice zi pentru a programa un articol. Poți alege culoarea, ora și modul Easy sau Normal Compose.',
+        selector: '[data-cms-side="activity"]'
+      },
+      dashboard: {
+        badge: 'Dashboard',
+        group: 'dashboard',
+        title: 'Panou principal CMS',
+        body: 'De aici ai acces rapid la toate modulele permise rolului tău și la ultimele activități din site.',
+        selector: '[data-collection="dashboard"]'
+      }
+    };
+    return map[group] || null;
   }
 
   document.getElementById('onbPrevBtn')?.addEventListener('click', () => {
@@ -3610,14 +3757,42 @@
   document.getElementById('onbSkipBtn')?.addEventListener('click', () => closeOnboarding(true));
   document.getElementById('floatingHelpBtn')?.addEventListener('click', () => {
     const allSteps = buildTutorialSteps();
-    let targetGroup = '';
-    if (!document.getElementById('adminModal')?.classList.contains('is-hidden')) targetGroup = 'admin';
-    else if (activeTab === 'files') targetGroup = 'files';
-    else if (activeTab === 'review') targetGroup = 'review';
-    else if (activeTab === 'cms') targetGroup = activeCollection;
+    let contextual = [];
 
-    const contextual = targetGroup ? allSteps.filter(s => s.group === targetGroup) : [];
-    onbSteps = contextual.length ? contextual : allSteps;
+    const adminOpen = !document.getElementById('adminModal')?.classList.contains('is-hidden');
+    if (adminOpen) {
+      const activeAdmTab = document.querySelector('[data-admin-tab].is-active')?.dataset.adminTab;
+      contextual = allSteps.filter(s => s.group === 'admin' && (!activeAdmTab || s.adminTab === activeAdmTab));
+      if (!contextual.length) contextual = allSteps.filter(s => s.group === 'admin');
+    } else if (activeTab === 'browser') {
+      const easyOpen = !document.getElementById('easyArticleCanvas')?.classList.contains('is-hidden');
+      const pbOpen = !document.getElementById('pageBuilderCanvas')?.classList.contains('is-hidden');
+      const grp = easyOpen ? 'easy-article' : pbOpen ? 'page-builder' : 'browser';
+      contextual = allSteps.filter(s => s.group === grp);
+    } else if (activeTab === 'files') {
+      contextual = allSteps.filter(s => s.group === 'files');
+    } else if (activeTab === 'review') {
+      contextual = allSteps.filter(s => s.group === 'review');
+    } else if (activeTab === 'cms') {
+      const colGroup = activeCollection === 'article-editor' ? 'articles' : activeCollection;
+      contextual = allSteps.filter(s => s.group === colGroup);
+      if (!contextual.length) {
+        const fb = getContextualFallbackStep(colGroup);
+        if (fb) contextual = [fb];
+      }
+    }
+
+    if (!contextual.length) {
+      contextual = [{
+        badge: 'Ajutor rapid',
+        title: 'Ghid pentru secțiunea curentă',
+        body: 'Nu există pași suplimentari pentru acest ecran. Poți relua oricând tutorialul complet apăsând pe numele tău → „Reia tutorialul”.',
+        selector: '#openAccountBtn'
+      }];
+    }
+
+    onbIsContextual = true;
+    onbSteps = contextual;
     onbIdx = 0;
     renderOnboardingStep();
   });
