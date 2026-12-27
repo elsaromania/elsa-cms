@@ -3084,7 +3084,6 @@
   }
 
   document.getElementById('openAdminBtn').addEventListener('click', () => openAdminModal('users'));
-  document.getElementById('openThemeTopbarBtn')?.addEventListener('click', () => window.ELSA_THEMES?.openModal());
   document.querySelectorAll('[data-admin-tab]').forEach(b => b.addEventListener('click', () => openAdminModal(b.dataset.adminTab)));
   document.querySelectorAll('[data-close-modal]').forEach(b => b.addEventListener('click', () => document.getElementById(b.dataset.closeModal).classList.add('is-hidden')));
 
@@ -3160,26 +3159,39 @@
     list.innerHTML = (needsReconnect
       ? `<button class="btn-primary btn-full" id="reconnectGoogleQuickBtn" type="button" style="margin-bottom:6px;">Reconectează Google Live</button>`
       : '')
-      + (canSwitchRoles
-      ? `
-        <div class="account-switch-scroll">
-          ${state.users.map(u => `
-            <button class="account-card ${u.id === activeUserId ? 'is-active' : ''}" data-pick-user="${u.id}" type="button">
-              <div class="account-card-left">
-                <span class="avatar-circle">${renderAvatarHtml(u)}</span>
-                <div><strong>${esc(u.name)}</strong><div class="muted small">${esc(u.email)}</div></div>
-              </div>
-              <span class="badge-soft">${esc(u.role)}</span>
-            </button>
-          `).join('')}
-        </div>
-      `
-      : `<div class="account-card is-active"><div class="account-card-left"><span class="avatar-circle">${renderAvatarHtml(getActiveUser())}</span><div><strong>${esc(getActiveUser().name)}</strong><div class="muted small">${esc(getActiveUser().email)}</div></div></div><span class="badge-soft">${esc(getActiveUser().role)}</span></div>`)
+      + `<div class="account-switch-scroll">
+          ${state.users.map(u => {
+            const isCurr = u.id === activeUserId;
+            return canSwitchRoles
+              ? `<button class="account-card ${isCurr ? 'is-active' : ''}" data-pick-user="${u.id}" type="button">
+                  <div class="account-card-left">
+                    <span class="avatar-circle">${renderAvatarHtml(u)}</span>
+                    <div><strong>${esc(u.name)}</strong><div class="muted small">${esc(u.email)}</div></div>
+                  </div>
+                  <span class="badge-soft">${esc(u.role)}</span>
+                </button>`
+              : `<div class="account-card ${isCurr ? 'is-active' : ''}" style="cursor:default;">
+                  <div class="account-card-left">
+                    <span class="avatar-circle">${renderAvatarHtml(u)}</span>
+                    <div><strong>${esc(u.name)}</strong><div class="muted small">${esc(u.email)}</div></div>
+                  </div>
+                  <span class="badge-soft">${isCurr ? 'Activ' : esc(u.role)}</span>
+                </div>`;
+          }).join('')}
+        </div>`
       + `<div class="account-footer-bar">
-          ${canSwitch ? '<button class="btn-secondary btn-sm" id="quickInviteAsstBtn" type="button">+ Invită</button>' : ''}
+          <button class="icon-btn" id="openThemeFromAccountBtn" type="button" title="Temă &amp; culori personale" aria-label="Temă și culori personale" style="border:1px solid var(--border-strong);background:var(--bg-card);">
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r=".75" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".75" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".75" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".75" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.93 0 1.65-.75 1.65-1.69 0-.44-.18-.84-.44-1.13-.29-.29-.44-.65-.44-1.13a1.64 1.64 0 0 1 1.67-1.67H16c3.31 0 6-2.69 6-6 0-4.96-4.49-8.98-10-8.98z"/></svg>
+          </button>
+          ${canSwitchRoles ? '<button class="btn-secondary btn-sm" id="quickInviteAsstBtn" type="button">+ Invită</button>' : ''}
           <button class="btn-secondary btn-sm" id="replayTutorialBtn" type="button">Tutorial</button>
           <button class="btn-danger btn-sm" id="logoutGoogleBtn" type="button">Sign out</button>
         </div>`;
+
+    list.querySelector('#openThemeFromAccountBtn')?.addEventListener('click', () => {
+      document.getElementById('accountModal').classList.add('is-hidden');
+      window.ELSA_THEMES?.openModal();
+    });
 
     list.querySelector('#reconnectGoogleQuickBtn')?.addEventListener('click', async () => {
       try {
