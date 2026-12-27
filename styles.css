@@ -3175,7 +3175,17 @@ select {
 }
 
 /* Per-User Theme Customizer */
-.account-theme-row { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); }
+.account-footer-bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+.account-footer-bar #logoutGoogleBtn { margin-left: auto; }
 .modal-dialog.modal-md { max-width: 620px; }
 .theme-section { margin-bottom: 16px; }
 .theme-sec-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; font-size: 12.5px; }
