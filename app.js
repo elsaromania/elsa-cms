@@ -104,6 +104,35 @@
     if (allowed === '*') return true;
     return Array.isArray(allowed) && allowed.includes(art.area);
   }
+  function getAllowedPageAreas() {
+    const p = getActiveProfile();
+    if (p.pageAreas === '*') return '*';
+    if (Array.isArray(p.pageAreas)) return p.pageAreas;
+    return [];
+  }
+  function canAccessPage(pg) {
+    const allowed = getAllowedPageAreas();
+    if (allowed === '*') return true;
+    if (!allowed.length) return false;
+    const pgArea = (pg.area || (pg.builderDraft && pg.builderDraft.area) || '').toUpperCase();
+    if (pgArea && allowed.some(c => c.toUpperCase() === pgArea)) return true;
+
+    const slugLow = (pg.slug || '').toLowerCase();
+    const titleLow = (pg.title || '').toLowerCase();
+    const tagsLow = (pg.tags || []).map(t => String(t).toLowerCase());
+    const tmplLow = (pg.template || '').toLowerCase();
+
+    return allowed.some(code => {
+      const areaObj = window.ELSA_AREAS.find(a => a.code === code);
+      const areaName = areaObj ? areaObj.name.toLowerCase() : code.toLowerCase();
+      const areaSlug = areaObj && areaObj.slug ? areaObj.slug.toLowerCase() : '';
+      return (areaSlug && slugLow === areaSlug)
+        || (areaName && (titleLow.includes(areaName) || slugLow.includes(areaName.replace(/[^a-z0-9]+/g, '-'))))
+        || tagsLow.includes(code.toLowerCase())
+        || tagsLow.includes(areaName)
+        || tmplLow.includes(`(${code.toLowerCase()})`);
+    });
+  }
 
   function applyPermissionsToUI() {
     const p = getActiveProfile();
@@ -1213,6 +1242,8 @@
         id: d._pageId || ('pg-' + Date.now()),
         title: d.title || 'Pagină nouă',
         slug: slugPreview,
+        area: d.area,
+        tags: [d.area],
         template: `modular (${d.area})`,
         editorKey: null,
         status: 'draft',
@@ -1510,7 +1541,7 @@
       const reviewCount = state.articles.filter(a => a.status === 'review').length;
       const liveCount = state.articles.filter(a => a.status === 'live').length;
       const workItems = state.articles.filter(a => a.status !== 'live').slice(0, 4);
-      const draftPages = state.pages.filter(pg => pg.status === 'draft' && pg.builderDraft);
+      const draftPages = state.pages.filter(pg => pg.status === 'draft' && pg.builderDraft && canAccessPage(pg));
       const recentLogs = state.backups.slice(0, 4);
 
       container.innerHTML = `
@@ -1793,21 +1824,23 @@
       { key: 'campanii', label: 'Campanii' },
       { key: 'sistem', label: 'Sistem' }
     ];
+    const visiblePages = state.pages.filter(p => canAccessPage(p));
     const filtered = activePageCat === 'all'
-      ? state.pages
-      : state.pages.filter(p => classifyPageCategory(p) === activePageCat);
+      ? visiblePages
+      : visiblePages.filter(p => classifyPageCategory(p) === activePageCat);
+    const isScopedPages = getAllowedPageAreas() !== '*';
 
     container.innerHTML = `
       <div class="cms-header-row">
         <div>
           <h1>Pagini Statice</h1>
-          <p class="muted small">Paginile sunt grupate pe Arii, Proiecte, Campanii și Sistem ca Dashboard-ul să rămână curat.</p>
+          <p class="muted small">${isScopedPages ? `Vezi și editezi strict paginile și campaniile asociate ariei ${esc(getAllowedPageAreas().join(', '))}.` : 'Paginile sunt grupate pe Arii, Proiecte, Campanii și Sistem ca Dashboard-ul să rămână curat.'}</p>
         </div>
         <button class="btn-primary" id="btnAddPage" type="button">+ Pagină nouă</button>
       </div>
       <div class="page-cat-tabs" role="tablist">
         ${cats.map(c => {
-          const cnt = c.key === 'all' ? state.pages.length : state.pages.filter(p => classifyPageCategory(p) === c.key).length;
+          const cnt = c.key === 'all' ? visiblePages.length : visiblePages.filter(p => classifyPageCategory(p) === c.key).length;
           return `<button class="route-pill ${activePageCat === c.key ? 'is-active' : ''}" data-pg-cat="${c.key}" type="button">${c.label} (${cnt})</button>`;
         }).join('')}
       </div>
@@ -3060,7 +3093,7 @@
     persist();
     api.saveMandateMetaToDrive(config, {
       tutorialEpoch: state.tutorialEpoch,
-      currentMandate: state.currentMandate || '26/27'
+      currentMandate: state.currentMandate || '2026-2027'
     }).catch(() => {});
     toast(`Tutorial resetat pentru toți utilizatorii (versiunea ${state.tutorialEpoch})!`, 'success');
   });
@@ -3071,7 +3104,7 @@
     if (confirmTxt !== 'RESET') {
       return toast('Scrie RESET în câmpul de confirmare pentru a continua.', 'warn');
     }
-    const label = (document.getElementById('mandateArchiveLabel').value || '26/27').trim();
+    const label = (document.getElementById('mandateArchiveLabel').value || '2026-2027').trim();
 
     // 1. Backup complet automat înainte de arhivare
     addBackup(`Pre-Reset Mandat ${label}`);
