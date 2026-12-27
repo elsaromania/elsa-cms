@@ -180,15 +180,7 @@
       <div class="ds-side-scroll">
         <div class="sidebar-intro">
           <h2>Document Studio</h2>
-          <p class="muted small">Format A4 · EB Garamond · 11 arii.</p>
-        </div>
-
-        <div class="tool-group">
-          <div class="group-label">Template</div>
-          <div class="segmented" style="width:100%;display:grid;grid-template-columns:1fr 1fr;">
-            <button class="seg-btn ${isIcn ? 'is-active' : ''}" data-ds-tpl="icn" type="button">Materiale ICN</button>
-            <button class="seg-btn ${!isIcn ? 'is-active' : ''}" data-ds-tpl="report" type="button">Activity Report</button>
-          </div>
+          <p class="muted small">${isIcn ? `Materiale ICN ${esc(docState.icn.edition)} · ${esc(docState.icn.location)}` : `Activity Report ICN ${esc(docState.report.edition)}`}</p>
         </div>
 
         ${isIcn ? `
@@ -226,11 +218,6 @@
       </div>
     `;
 
-    side.querySelectorAll('[data-ds-tpl]').forEach(b => b.addEventListener('click', () => {
-      docState.activeTpl = b.dataset.dsTpl;
-      save();
-      renderAll();
-    }));
     side.querySelectorAll('[data-ds-page]').forEach(b => b.addEventListener('click', () => {
       docState.activeIcnPage = b.dataset.dsPage;
       save();
@@ -418,10 +405,16 @@
     const form = document.getElementById('formModalBody');
     document.getElementById('formModalTitle').textContent = 'Creează Document (Google Docs)';
     form.innerHTML = `
-      <p class="muted small" style="margin-bottom:10px;">Creează instant un <strong>Google Doc colaborativ</strong> în Drive (se deschide în tab nou — zero lag în dashboard) și adaugă automat task general în <strong>Management</strong>.</p>
+      <p class="muted small" style="margin-bottom:10px;">Alege template-ul documentului. Se creează instant un <strong>Google Doc colaborativ</strong> în Drive (tab nou, zero lag) și un task general în <strong>Management</strong>.</p>
+      <label class="field"><span>Template</span>
+        <select id="dsSetupTpl">
+          <option value="icn" ${docState.activeTpl === 'icn' ? 'selected' : ''}>Materiale de Lucru (ICN)</option>
+          <option value="report" ${docState.activeTpl === 'report' ? 'selected' : ''}>Activity Report (BN)</option>
+        </select>
+      </label>
       <div class="form-grid-2">
         <label class="field"><span>Ediție</span><input type="text" id="dsSetupEd" value="${esc(docState.icn.edition)}" required /></label>
-        <label class="field"><span>Locație</span><input type="text" id="dsSetupLoc" value="${esc(docState.icn.location)}" required /></label>
+        <label class="field"><span id="dsSetupLocLbl">Locație</span><input type="text" id="dsSetupLoc" value="${esc(docState.icn.location)}" required /></label>
       </div>
       <label class="field"><span>Deadline pentru BN</span><input type="date" id="dsSetupDue" value="${new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10)}" required /></label>
       <div class="panel-actions" style="justify-content:flex-end;gap:8px;margin-top:12px;">
@@ -429,13 +422,37 @@
         <button class="btn-primary btn-sm" type="submit">Creează Google Docs ↗</button>
       </div>
     `;
+    const tplSel = form.querySelector('#dsSetupTpl');
+    const edInp = form.querySelector('#dsSetupEd');
+    const locLbl = form.querySelector('#dsSetupLocLbl');
+    const locInp = form.querySelector('#dsSetupLoc');
+    tplSel.addEventListener('change', () => {
+      if (tplSel.value === 'report') {
+        edInp.value = docState.report.edition || '58';
+        locLbl.textContent = 'Mandat';
+        locInp.value = docState.report.term || '2026-2027';
+      } else {
+        edInp.value = docState.icn.edition || 'LVIII';
+        locLbl.textContent = 'Locație';
+        locInp.value = docState.icn.location || 'BUZIAȘ';
+      }
+    });
     form.querySelector('[data-cancel-setup]').addEventListener('click', () => { modal.classList.add('is-hidden'); openStudio(); });
     form.onsubmit = async e => {
       e.preventDefault();
-      docState.icn.edition = form.querySelector('#dsSetupEd').value.trim();
-      docState.icn.location = form.querySelector('#dsSetupLoc').value.trim();
+      const tpl = tplSel.value;
+      docState.activeTpl = tpl;
+      if (tpl === 'report') {
+        docState.report.edition = edInp.value.trim();
+        docState.report.term = locInp.value.trim();
+      } else {
+        docState.icn.edition = edInp.value.trim();
+        docState.icn.location = locInp.value.trim();
+      }
       const deadline = form.querySelector('#dsSetupDue').value;
-      const title = `Materiale ICN ${docState.icn.edition} — ${docState.icn.location}`;
+      const title = tpl === 'report'
+        ? `Activity Report ICN ${docState.report.edition} (${docState.report.term})`
+        : `Materiale ICN ${docState.icn.edition} — ${docState.icn.location}`;
       save();
 
       if (window.ELSA_API?.accessToken) {
