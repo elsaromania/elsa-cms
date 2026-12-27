@@ -119,50 +119,11 @@
     }
   };
 
-  const TEMPLATES = [
-    {
-      id: 'campaign',
-      name: 'Lansare Campanie Națională',
-      desc: '6 taskuri de la concept până la raportul final (T-14 → T+0).',
-      tasks: [
-        { offset: -14, title: 'Stabilire concept & calendar comunicare', area: 'PR', priority: 'high', milestone: true },
-        { offset: -10, title: 'Realizare grafică & materiale vizuale', area: 'MKT', priority: 'high' },
-        { offset: -7, title: 'Redacție pagină campanie în CMS', area: 'MKT', priority: 'medium' },
-        { offset: -4, title: 'Brief grupuri locale & toolkit', area: 'SG', priority: 'medium' },
-        { offset: -1, title: 'Review final & verificare linkuri', area: 'BEE', priority: 'urgent' },
-        { offset: 0, title: 'Publicare & lansare oficială', area: 'PR', priority: 'urgent', milestone: true }
-      ]
-    },
-    {
-      id: 'conference',
-      name: 'Organizare Conferință / Eveniment',
-      desc: '7 taskuri esențiale (T-21 → T+1).',
-      tasks: [
-        { offset: -21, title: 'Confirmare sală & speakeri', area: 'S&C', priority: 'urgent', milestone: true },
-        { offset: -16, title: 'Aprobare buget estimativ', area: 'FM', priority: 'high' },
-        { offset: -14, title: 'Deschidere formular înscrieri', area: 'S&C', priority: 'high', milestone: true },
-        { offset: -10, title: 'Contact parteneri & sponsori', area: 'FR', priority: 'high' },
-        { offset: -5, title: 'Confirmare listă finală participanți', area: 'HR', priority: 'medium' },
-        { offset: 0, title: 'Desfășurare eveniment', area: 'S&C', priority: 'urgent', milestone: true },
-        { offset: 1, title: 'Articol recap & feedback form', area: 'PR', priority: 'medium' }
-      ]
-    },
-    {
-      id: 'recruitment',
-      name: 'Recrutare Asistenți / Membri',
-      desc: '5 taskuri pentru recrutare internă (T-10 → T+0).',
-      tasks: [
-        { offset: -10, title: 'Stabilire posturi & fișe de rol', area: 'HR', priority: 'high' },
-        { offset: -7, title: 'Lansare campanie recrutare & formular', area: 'MKT', priority: 'high', milestone: true },
-        { offset: -3, title: 'Programare interviuri candidați', area: 'HR', priority: 'medium' },
-        { offset: -1, title: 'Deliberare finală Birou Național', area: 'BEE', priority: 'high' },
-        { offset: 0, title: 'Onboarding & acces ELSA Studio', area: 'SG', priority: 'medium', milestone: true }
-      ]
-    }
-  ];
+  const TEMPLATES = [];
 
   const CHECK_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>';
   const CHEV_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>';
+  const GRIP_SVG = '<svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="5.5" cy="3.5" r="1.3"/><circle cx="10.5" cy="3.5" r="1.3"/><circle cx="5.5" cy="8" r="1.3"/><circle cx="10.5" cy="8" r="1.3"/><circle cx="5.5" cy="12.5" r="1.3"/><circle cx="10.5" cy="12.5" r="1.3"/></svg>';
 
   function esc(v) {
     return window.ELSA_API ? window.ELSA_API.escapeHtml(v) : String(v || '');
@@ -279,15 +240,21 @@
   }
 
   let pmState = loadLocal();
+  if (!Array.isArray(pmState.templates)) pmState.templates = [];
   let viewMode = 'list'; // list | board | calendar | timeline
+  let calMode = 'month'; // month | week
   let listGroupMode = 'smart'; // smart | status
+  let tlShowPast = false;
   const openGroups = new Set(); // tracks explicitly toggled groups
+  const tlOpenGroups = new Set();
+  let tlGroupInit = false;
   let groupStateInitialized = false;
-  let scopeMode = 'all'; // all | area | mine
+  let scopeMode = 'area'; // area | mine | all (default: Aria mea)
   let searchQ = '';
   let areaFilter = '';
   let calCursor = new Date();
   let dragTaskId = null;
+  let dragListTaskId = null;
   let tlColWidth = (() => {
     const saved = Number(localStorage.getItem(PM_TL_WIDTH_KEY) || 260);
     return Number.isFinite(saved) && saved >= 160 && saved <= 560 ? saved : 260;
@@ -433,9 +400,9 @@
         </div>
 
         <div class="pm-scope-group" id="pmScopeSwitch">
-          <button class="route-pill ${scopeMode === 'all' ? 'is-active' : ''}" data-pm-scope="all" type="button">Toate BN</button>
           <button class="route-pill ${scopeMode === 'area' ? 'is-active' : ''}" data-pm-scope="area" type="button">Aria mea (${esc(myArea)})</button>
           <button class="route-pill ${scopeMode === 'mine' ? 'is-active' : ''}" data-pm-scope="mine" type="button">Taskurile mele</button>
+          <button class="route-pill ${scopeMode === 'all' ? 'is-active' : ''}" data-pm-scope="all" type="button">Toate BN</button>
         </div>
 
         <div class="pm-filters-right">
@@ -494,7 +461,8 @@
     const isDone = t.status === 'done';
     const overdue = t.dueDate && t.dueDate < todayIso() && !isDone;
     return `
-      <div class="pm-list-row ${isDone ? 'is-done' : ''}" data-pm-open="${esc(t.id)}">
+      <div class="pm-list-row ${isDone ? 'is-done' : ''}" draggable="true" data-pm-open="${esc(t.id)}" data-pm-list-row="${esc(t.id)}">
+        <span class="pm-row-grip" title="Trage pentru a reordona">${GRIP_SVG}</span>
         <button class="pm-check-btn ${isDone ? 'is-done' : ''}" data-pm-toggle-done="${esc(t.id)}" type="button" title="${isDone ? 'Redeschide task' : 'Marchează finalizat'}" aria-label="Bifează finalizat">${CHECK_SVG}</button>
         <span class="pm-prio-dot" style="background:${p.color}" title="Prioritate: ${p.label}"></span>
         <div class="pm-list-title">
@@ -508,6 +476,13 @@
       </div>`;
   }
 
+  function taskSortCmp(a, b) {
+    const oa = typeof a.order === 'number' ? a.order : 999999;
+    const ob = typeof b.order === 'number' ? b.order : 999999;
+    if (oa !== ob) return oa - ob;
+    return (a.dueDate || '9999').localeCompare(b.dueDate || '9999');
+  }
+
   function buildGroups(tasks) {
     if (listGroupMode === 'status') {
       return STATUSES.map(st => ({
@@ -515,7 +490,7 @@
         label: st.label,
         iconHtml: `<span class="pm-status-dot" style="background:${st.color}"></span>`,
         statusKey: st.key,
-        items: tasks.filter(t => t.status === st.key).sort((a, b) => (a.dueDate || '9999').localeCompare(b.dueDate || '9999'))
+        items: tasks.filter(t => t.status === st.key).sort(taskSortCmp)
       }));
     }
     const buckets = new Map();
@@ -529,7 +504,7 @@
         key: 'sg-' + g.key,
         label: g.label,
         iconHtml: `<span class="pm-group-icon" style="background:${g.color}22">${g.icon}</span>`,
-        items: buckets.get(g.key).sort((a, b) => (a.dueDate || '9999').localeCompare(b.dueDate || '9999'))
+        items: buckets.get(g.key).sort(taskSortCmp)
       }))
       .filter(g => g.items.length > 0);
   }
@@ -562,14 +537,14 @@
           <button class="btn-secondary btn-sm" id="pmCollapseAllBtn" type="button">Restrânge</button>
         </div>
       </div>
-      <div id="pmGroupsContainer">
+      <div class="pm-list-groups-wrap" id="pmGroupsContainer">
         ${groups.map(g => {
           const isOpen = openGroups.has(g.key) || !!searchQ;
           const doneCount = g.items.filter(t => t.status === 'done').length;
           const pct = g.items.length ? Math.round((doneCount / g.items.length) * 100) : 0;
           const nextTask = g.items.find(t => t.status !== 'done' && t.dueDate && t.dueDate >= today) || g.items.find(t => t.dueDate);
           return `
-            <div class="panel-card pm-list-group ${isOpen ? 'is-open' : 'is-collapsed'}" data-pm-grp="${esc(g.key)}">
+            <div class="pm-list-group ${isOpen ? 'is-open' : 'is-collapsed'}" data-pm-grp="${esc(g.key)}">
               <div class="pm-list-head" data-pm-grp-toggle="${esc(g.key)}">
                 <span class="pm-group-chev">${CHEV_SVG}</span>
                 ${g.iconHtml}
@@ -657,9 +632,57 @@
 
     body.querySelectorAll('[data-pm-toggle-done]').forEach(btn => btn.addEventListener('click', e => toggleTaskDone(btn.dataset.pmToggleDone, e)));
     body.querySelectorAll('[data-pm-open]').forEach(el => el.addEventListener('click', e => {
-      if (e.target.closest('[data-pm-toggle-done], .pm-doc-chip')) return;
+      if (e.target.closest('[data-pm-toggle-done], .pm-doc-chip, .pm-row-grip')) return;
       openTaskModal(el.dataset.pmOpen);
     }));
+    // Drag & Drop reordering within list rows
+    body.querySelectorAll('.pm-list-row').forEach(row => {
+      row.addEventListener('dragstart', e => {
+        dragListTaskId = row.dataset.pmListRow;
+        row.classList.add('is-dragging');
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', dragListTaskId);
+      });
+      row.addEventListener('dragend', () => {
+        dragListTaskId = null;
+        body.querySelectorAll('.pm-list-row').forEach(r => r.classList.remove('is-dragging', 'is-drag-over'));
+      });
+      row.addEventListener('dragover', e => {
+        if (!dragListTaskId || dragListTaskId === row.dataset.pmListRow) return;
+        e.preventDefault();
+        body.querySelectorAll('.pm-list-row').forEach(r => r.classList.remove('is-drag-over'));
+        row.classList.add('is-drag-over');
+      });
+      row.addEventListener('drop', e => {
+        if (!dragListTaskId || dragListTaskId === row.dataset.pmListRow) return;
+        e.preventDefault();
+        const srcId = dragListTaskId;
+        const dstId = row.dataset.pmListRow;
+        const srcTask = pmState.tasks.find(x => x.id === srcId);
+        const dstTask = pmState.tasks.find(x => x.id === dstId);
+        if (!srcTask || !dstTask) return;
+        // Re-index all tasks currently rendered in this group for clean deterministic order
+        const grpEl = row.closest('.pm-list-group');
+        const orderedIds = Array.from(grpEl.querySelectorAll('.pm-list-row')).map(r => r.dataset.pmListRow);
+        const fromIdx = orderedIds.indexOf(srcId);
+        const toIdx = orderedIds.indexOf(dstId);
+        if (fromIdx >= 0 && toIdx >= 0) {
+          orderedIds.splice(fromIdx, 1);
+          orderedIds.splice(toIdx, 0, srcId);
+          orderedIds.forEach((id, idx) => {
+            const item = pmState.tasks.find(x => x.id === id);
+            if (item) item.order = idx;
+          });
+          if (listGroupMode === 'status') srcTask.status = dstTask.status;
+        } else {
+          if (listGroupMode === 'status') srcTask.status = dstTask.status;
+          srcTask.order = (typeof dstTask.order === 'number' ? dstTask.order : 0) - 0.5;
+        }
+        srcTask.updatedAt = new Date().toISOString();
+        saveLocal();
+        renderBodyOnly();
+      });
+    });
     body.querySelectorAll('[data-pm-quick-add]').forEach(btn => btn.addEventListener('click', e => {
       e.stopPropagation();
       openTaskModal(null, { status: btn.dataset.pmQuickAdd });
@@ -734,9 +757,86 @@
   }
 
   function renderCalendar(body, tasks) {
+    const names = ['Ianuarie', 'Februarie', 'Martie', 'Aprilie', 'Mai', 'Iunie', 'Iulie', 'August', 'Septembrie', 'Octombrie', 'Noiembrie', 'Decembrie'];
+    const dows = ['LUN', 'MAR', 'MIE', 'JOI', 'VIN', 'SÂM', 'DUM'];
+
+    if (calMode === 'week') {
+      const ref = new Date(calCursor);
+      const dayOfWeek = (ref.getDay() + 6) % 7; // Mon=0..Sun=6
+      ref.setDate(ref.getDate() - dayOfWeek);
+      const weekDates = Array.from({ length: 7 }, (_, i) => {
+        const d = new Date(ref);
+        d.setDate(ref.getDate() + i);
+        return {
+          iso: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`,
+          day: d.getDate(),
+          dow: dows[i],
+          monthLabel: names[d.getMonth()].slice(0, 3)
+        };
+      });
+      const rangeLabel = `${weekDates[0].day} ${weekDates[0].monthLabel} – ${weekDates[6].day} ${weekDates[6].monthLabel} ${ref.getFullYear()}`;
+      body.innerHTML = `
+        <div class="pm-cal-head">
+          <div class="pm-cal-head-left">
+            <div class="pm-cal-nav">
+              <button class="btn-secondary btn-sm" id="pmCalPrev" type="button" aria-label="Săptămâna anterioară">←</button>
+              <button class="btn-secondary btn-sm" id="pmCalToday" type="button">Astăzi</button>
+              <button class="btn-secondary btn-sm" id="pmCalNext" type="button" aria-label="Săptămâna următoare">→</button>
+            </div>
+            <strong class="pm-cal-month-label">${rangeLabel}</strong>
+          </div>
+          <div class="segmented">
+            <button class="seg-btn" data-pm-calmode="month" type="button">Lună</button>
+            <button class="seg-btn is-active" data-pm-calmode="week" type="button">Săptămână</button>
+          </div>
+        </div>
+        <div class="pm-cal-week-grid">
+          ${weekDates.map(wd => {
+            const isToday = wd.iso === todayIso();
+            const dayTasks = tasks.filter(t => t.dueDate === wd.iso);
+            return `
+              <div class="pm-week-col ${isToday ? 'is-today' : ''}">
+                <div class="pm-week-head">
+                  <div><small>${wd.dow}</small><strong>${wd.day}</strong></div>
+                  <button class="cal-add-btn" style="opacity:1" data-pm-cal-add="${wd.iso}" type="button" title="Task nou pe ${wd.iso}">+</button>
+                </div>
+                <div class="pm-week-body">
+                  ${dayTasks.map(t => {
+                    const p = priorityObj(t.priority);
+                    const isDone = t.status === 'done';
+                    const tint = t.milestone ? '#f59e0b' : p.color;
+                    return `
+                      <div class="pm-week-card ${isDone ? 'is-done' : ''}" style="border-left-color:${tint}" data-pm-open="${esc(t.id)}">
+                        <div style="display:flex;align-items:flex-start;gap:6px;">
+                          <button class="pm-check-btn ${isDone ? 'is-done' : ''}" data-pm-toggle-done="${esc(t.id)}" type="button">${CHECK_SVG}</button>
+                          <strong>${t.milestone ? '◆ ' : ''}${esc(t.title)}</strong>
+                        </div>
+                        <div class="pm-card-meta">
+                          <span class="badge-soft">${esc(t.area || 'BN')}</span>
+                          ${renderDocChips(t)}
+                        </div>
+                      </div>`;
+                  }).join('')}
+                </div>
+              </div>`;
+          }).join('')}
+        </div>`;
+
+      body.querySelector('#pmCalPrev').addEventListener('click', () => { calCursor.setDate(calCursor.getDate() - 7); renderBodyOnly(); });
+      body.querySelector('#pmCalToday').addEventListener('click', () => { calCursor = new Date(); renderBodyOnly(); });
+      body.querySelector('#pmCalNext').addEventListener('click', () => { calCursor.setDate(calCursor.getDate() + 7); renderBodyOnly(); });
+      body.querySelectorAll('[data-pm-calmode]').forEach(b => b.addEventListener('click', () => { calMode = b.dataset.pmCalmode; renderBodyOnly(); }));
+      body.querySelectorAll('[data-pm-toggle-done]').forEach(b => b.addEventListener('click', e => toggleTaskDone(b.dataset.pmToggleDone, e)));
+      body.querySelectorAll('[data-pm-cal-add]').forEach(b => b.addEventListener('click', () => openTaskModal(null, { startDate: b.dataset.pmCalAdd, dueDate: b.dataset.pmCalAdd })));
+      body.querySelectorAll('[data-pm-open]').forEach(b => b.addEventListener('click', e => {
+        if (e.target.closest('[data-pm-toggle-done], .pm-doc-chip')) return;
+        openTaskModal(b.dataset.pmOpen);
+      }));
+      return;
+    }
+
     const y = calCursor.getFullYear();
     const m = calCursor.getMonth();
-    const names = ['Ianuarie', 'Februarie', 'Martie', 'Aprilie', 'Mai', 'Iunie', 'Iulie', 'August', 'Septembrie', 'Octombrie', 'Noiembrie', 'Decembrie'];
     const first = new Date(y, m, 1);
     const startPad = (first.getDay() + 6) % 7;
     const daysInMonth = new Date(y, m + 1, 0).getDate();
@@ -746,15 +846,21 @@
 
     body.innerHTML = `
       <div class="pm-cal-head">
-        <div class="pm-cal-nav">
-          <button class="btn-secondary btn-sm" id="pmCalPrev" type="button" aria-label="Luna anterioară">←</button>
-          <button class="btn-secondary btn-sm" id="pmCalToday" type="button">Astăzi</button>
-          <button class="btn-secondary btn-sm" id="pmCalNext" type="button" aria-label="Luna următoare">→</button>
+        <div class="pm-cal-head-left">
+          <div class="pm-cal-nav">
+            <button class="btn-secondary btn-sm" id="pmCalPrev" type="button" aria-label="Luna anterioară">←</button>
+            <button class="btn-secondary btn-sm" id="pmCalToday" type="button">Astăzi</button>
+            <button class="btn-secondary btn-sm" id="pmCalNext" type="button" aria-label="Luna următoare">→</button>
+          </div>
+          <strong class="pm-cal-month-label">${names[m]} ${y}</strong>
         </div>
-        <strong class="pm-cal-month-label">${names[m]} ${y}</strong>
+        <div class="segmented">
+          <button class="seg-btn is-active" data-pm-calmode="month" type="button">Lună</button>
+          <button class="seg-btn" data-pm-calmode="week" type="button">Săptămână</button>
+        </div>
       </div>
       <div class="pm-cal-grid">
-        ${['LUN', 'MAR', 'MIE', 'JOI', 'VIN', 'SÂM', 'DUM'].map(d => `<div class="pm-cal-dow">${d}</div>`).join('')}
+        ${dows.map(d => `<div class="pm-cal-dow">${d}</div>`).join('')}
         ${cells.map(iso => {
           if (!iso) return '<div class="pm-cal-cell is-empty"></div>';
           const dayNum = Number(iso.slice(8));
@@ -786,17 +892,41 @@
     body.querySelector('#pmCalPrev').addEventListener('click', () => { calCursor.setMonth(calCursor.getMonth() - 1); renderBodyOnly(); });
     body.querySelector('#pmCalToday').addEventListener('click', () => { calCursor = new Date(); renderBodyOnly(); });
     body.querySelector('#pmCalNext').addEventListener('click', () => { calCursor.setMonth(calCursor.getMonth() + 1); renderBodyOnly(); });
+    body.querySelectorAll('[data-pm-calmode]').forEach(b => b.addEventListener('click', () => { calMode = b.dataset.pmCalmode; renderBodyOnly(); }));
     body.querySelectorAll('[data-pm-cal-add]').forEach(b => b.addEventListener('click', () => openTaskModal(null, { startDate: b.dataset.pmCalAdd, dueDate: b.dataset.pmCalAdd })));
     body.querySelectorAll('[data-pm-open]').forEach(b => b.addEventListener('click', () => openTaskModal(b.dataset.pmOpen)));
   }
 
   function renderTimeline(body, tasks) {
-    const start = addDays(todayIso(), -5);
+    const start = addDays(todayIso(), -3);
     const totalDays = 28;
     const days = Array.from({ length: totalDays }, (_, i) => addDays(start, i));
-    const dated = tasks.filter(t => t.dueDate || t.startDate).sort((a, b) => (a.startDate || a.dueDate).localeCompare(b.startDate || b.dueDate));
+    const endWin = days[totalDays - 1];
+    const todayIdx = days.indexOf(todayIso());
+    const todayLeftPct = todayIdx >= 0 ? ((todayIdx + 0.5) / totalDays) * 100 : -1;
+
+    const allDated = tasks.filter(t => t.dueDate || t.startDate);
+    const pastCount = allDated.filter(t => (t.dueDate || t.startDate) < start).length;
+    const visible = (tlShowPast ? allDated : allDated.filter(t => (t.dueDate || t.startDate) >= start))
+      .sort((a, b) => (a.startDate || a.dueDate).localeCompare(b.startDate || b.dueDate));
+
+    const buckets = new Map();
+    SMART_GROUPS.forEach(g => buckets.set(g.key, []));
+    visible.forEach(t => buckets.get(classifyTaskGroup(t.title).key).push(t));
+    const tlGroups = SMART_GROUPS.map(g => ({ ...g, items: buckets.get(g.key) })).filter(g => g.items.length > 0);
+
+    if (!tlGroupInit) {
+      tlGroups.forEach(g => { if (g.items.length <= 4) tlOpenGroups.add(g.key); });
+      tlGroupInit = true;
+    }
 
     body.innerHTML = `
+      <div class="pm-tl-toolbar">
+        <span class="muted small">Fereastră: <strong>${esc(start)}</strong> → <strong>${esc(endWin)}</strong> (${visible.length} taskuri active)</span>
+        <div class="panel-actions" style="gap:6px;">
+          ${pastCount ? `<button class="route-pill ${tlShowPast ? 'is-active' : ''}" id="pmTlTogglePast" type="button">${tlShowPast ? 'Ascunde' : 'Arată'} trecute (${pastCount})</button>` : ''}
+        </div>
+      </div>
       <div class="panel-card pm-timeline-wrap" id="pmTlWrap" style="--pm-tl-col-w:${tlColWidth}px">
         <div class="pm-tl-grid">
           <div class="pm-tl-head-row">
@@ -808,28 +938,49 @@
               ${days.map(d => `<div class="pm-tl-day ${d === todayIso() ? 'is-today' : ''}">${d.slice(8)}</div>`).join('')}
             </div>
           </div>
-          ${dated.map(t => {
-            const s = t.startDate || t.dueDate;
-            const e = t.dueDate || t.startDate;
-            const sIdx = Math.max(0, days.indexOf(s) >= 0 ? days.indexOf(s) : (s < start ? 0 : totalDays - 1));
-            const eIdx = Math.min(totalDays - 1, days.indexOf(e) >= 0 ? days.indexOf(e) : (e > days[totalDays - 1] ? totalDays - 1 : 0));
-            const leftPct = (sIdx / totalDays) * 100;
-            const widthPct = Math.max(3.5, ((Math.max(eIdx, sIdx) - sIdx + 1) / totalDays) * 100);
-            const p = priorityObj(t.priority);
+          ${tlGroups.map(g => {
+            const isOpen = tlOpenGroups.has(g.key);
             return `
-              <div class="pm-tl-row" data-pm-open="${esc(t.id)}">
-                <div class="pm-tl-name-col" title="${esc(t.title)}">
-                  <span class="badge-soft">${esc(t.area || 'BN')}</span>
-                  <strong>${esc(t.title)}</strong>
-                  <div class="pm-tl-resizer" data-tl-resize-handle></div>
-                </div>
-                <div class="pm-tl-track">
-                  <div class="pm-tl-bar ${t.milestone ? 'is-milestone' : ''}" style="left:${leftPct}%;width:${widthPct}%;background:${p.color};" title="${esc(t.title)} · ${esc(s)} → ${esc(e)}"></div>
-                </div>
-              </div>`;
-          }).join('') || '<p class="muted small" style="padding:16px;">Adaugă date de start/deadline taskurilor pentru a le vedea pe Timeline.</p>'}
+              <div class="pm-tl-group-head" data-pm-tl-grp="${g.key}">
+                <span class="pm-group-chev" style="transform:${isOpen ? 'rotate(90deg)' : 'none'}">${CHEV_SVG}</span>
+                <span>${g.icon}</span>
+                <strong>${esc(g.label)}</strong>
+                <span class="badge-soft">${g.items.length}</span>
+              </div>
+              ${isOpen ? g.items.map(t => {
+                const s = t.startDate || t.dueDate;
+                const e = t.dueDate || t.startDate;
+                const sIdx = Math.max(0, days.indexOf(s) >= 0 ? days.indexOf(s) : (s < start ? 0 : totalDays - 1));
+                const eIdx = Math.min(totalDays - 1, days.indexOf(e) >= 0 ? days.indexOf(e) : (e > endWin ? totalDays - 1 : 0));
+                const leftPct = (sIdx / totalDays) * 100;
+                const widthPct = Math.max(3.6, ((Math.max(eIdx, sIdx) - sIdx + 1) / totalDays) * 100);
+                const p = priorityObj(t.priority);
+                const tint = t.milestone ? '#f59e0b' : p.color;
+                return `
+                  <div class="pm-tl-row" data-pm-open="${esc(t.id)}">
+                    <div class="pm-tl-name-col" title="${esc(t.title)}">
+                      <span class="badge-soft">${esc(t.area || 'BN')}</span>
+                      <strong>${esc(t.title)}</strong>
+                      <div class="pm-tl-resizer" data-tl-resize-handle></div>
+                    </div>
+                    <div class="pm-tl-track">
+                      ${todayLeftPct >= 0 ? `<div class="pm-tl-today-line" style="left:${todayLeftPct}%"></div>` : ''}
+                      <div class="pm-tl-bar ${t.milestone ? 'is-milestone' : ''}" style="left:${leftPct}%;width:${widthPct}%;background:${tint};" title="${esc(t.title)} · ${esc(s)} → ${esc(e)}">
+                        ${widthPct >= 10 ? `<span class="pm-tl-bar-date">${esc(e.slice(5))}</span>` : ''}
+                      </div>
+                    </div>
+                  </div>`;
+              }).join('') : ''}`;
+          }).join('') || '<p class="muted small" style="padding:18px;text-align:center;">Niciun task activ în următoarele 4 săptămâni.</p>'}
         </div>
       </div>`;
+
+    body.querySelector('#pmTlTogglePast')?.addEventListener('click', () => { tlShowPast = !tlShowPast; renderBodyOnly(); });
+    body.querySelectorAll('[data-pm-tl-grp]').forEach(h => h.addEventListener('click', () => {
+      const k = h.dataset.pmTlGrp;
+      if (tlOpenGroups.has(k)) tlOpenGroups.delete(k); else tlOpenGroups.add(k);
+      renderBodyOnly();
+    }));
 
     const wrap = body.querySelector('#pmTlWrap');
     body.querySelectorAll('.pm-tl-resizer').forEach(handle => {
@@ -1119,58 +1270,158 @@
 
   function openTemplateModal() {
     const modal = document.getElementById('formModal');
-    modal.querySelector('.modal-dialog')?.classList.remove('pm-task-dialog');
+    const dialog = modal.querySelector('.modal-dialog');
+    dialog?.classList.add('pm-task-dialog');
     const form = document.getElementById('formModalBody');
-    document.getElementById('formModalTitle').textContent = 'Template-uri de proiect';
-    form.innerHTML = `
-      <p class="muted small" style="margin-bottom:10px;">Generează automat un set complet de taskuri relative la data evenimentului.</p>
-      <label class="field"><span>Data de referință (T+0)</span><input type="date" id="pmTplDate" value="${addDays(todayIso(), 14)}" /></label>
-      <div class="pm-tpl-list">
-        ${TEMPLATES.map(tpl => `
-          <div class="pm-tpl-card">
-            <div>
-              <strong>${esc(tpl.name)}</strong>
-              <p class="muted small">${esc(tpl.desc)}</p>
+    document.getElementById('formModalTitle').textContent = 'Template-uri personalizate';
+    if (!Array.isArray(pmState.templates)) pmState.templates = [];
+
+    let editingTpl = null;
+
+    function drawTemplates() {
+      if (editingTpl) {
+        form.innerHTML = `
+          <div class="pm-tpl-editor">
+            <label class="field"><span>Nume template</span><input type="text" id="pmTplName" value="${esc(editingTpl.name)}" placeholder="Ex: Campanie Recruiting 2027" required /></label>
+            <label class="field"><span>Descriere scurtă (opțional)</span><input type="text" id="pmTplDesc" value="${esc(editingTpl.desc || '')}" placeholder="Ex: Pașii standard ai ariei" /></label>
+            <div class="card-head" style="margin-top:4px;">
+              <strong class="small">Pași / taskuri (${editingTpl.tasks.length})</strong>
+              <span class="muted small">Zi relativă față de T+0 (ex: -7 sau +2)</span>
             </div>
-            <button class="btn-primary btn-sm" data-pm-apply-tpl="${tpl.id}" type="button">Generează</button>
+            <div id="pmTplStepsList">
+              ${editingTpl.tasks.map((st, idx) => `
+                <div class="pm-tpl-step-row">
+                  <input type="text" data-tpl-title="${idx}" value="${esc(st.title)}" placeholder="Titlu task..." />
+                  <input type="number" data-tpl-offset="${idx}" value="${Number(st.offset) || 0}" title="Zile față de T+0" />
+                  <select data-tpl-area="${idx}">${AREAS.map(a => `<option value="${a}" ${st.area === a ? 'selected' : ''}>${a}</option>`).join('')}</select>
+                  <select data-tpl-prio="${idx}">${PRIORITIES.map(p => `<option value="${p.key}" ${st.priority === p.key ? 'selected' : ''}>${p.label}</option>`).join('')}</select>
+                  <button class="btn-danger btn-sm" data-tpl-rm="${idx}" type="button">×</button>
+                </div>
+              `).join('')}
+            </div>
+            <button class="btn-secondary btn-sm" id="pmTplAddStep" type="button">+ Adaugă pas</button>
           </div>
-        `).join('')}
-      </div>
-      <div class="panel-actions" style="justify-content:flex-end;margin-top:12px;">
-        <button class="btn-secondary btn-sm" type="button" data-cancel-form>Închide</button>
-      </div>
-    `;
-    form.querySelector('[data-cancel-form]').addEventListener('click', closeFormModalClean);
-    form.querySelectorAll('[data-pm-apply-tpl]').forEach(btn => btn.addEventListener('click', () => {
-      const tpl = TEMPLATES.find(x => x.id === btn.dataset.pmApplyTpl);
-      const refDate = form.querySelector('#pmTplDate').value || addDays(todayIso(), 14);
-      if (!tpl) return;
-      tpl.tasks.forEach((tt, idx) => {
-        const due = addDays(refDate, tt.offset);
-        pmState.tasks.unshift({
-          id: `t-${Date.now()}-${idx}`,
-          title: tt.title,
-          desc: `Generat din template: ${tpl.name}`,
-          status: 'todo',
-          priority: tt.priority || 'medium',
-          area: tt.area || 'BN',
-          assignee: '',
-          startDate: addDays(due, -2),
-          dueDate: due,
-          milestone: !!tt.milestone,
-          subtasks: [],
-          attachments: [],
-          comments: [],
-          googleEventId: '',
-          updatedAt: new Date().toISOString(),
-          createdAt: new Date().toISOString()
+          <div class="panel-actions" style="justify-content:space-between;margin-top:12px;">
+            <button class="btn-secondary btn-sm" id="pmTplBack" type="button">← Înapoi</button>
+            <button class="btn-primary btn-sm" id="pmTplSave" type="button">Salvează template</button>
+          </div>
+        `;
+
+        const syncTpl = () => {
+          editingTpl.name = form.querySelector('#pmTplName').value;
+          editingTpl.desc = form.querySelector('#pmTplDesc').value;
+          editingTpl.tasks.forEach((st, idx) => {
+            st.title = form.querySelector(`[data-tpl-title="${idx}"]`)?.value || '';
+            st.offset = Number(form.querySelector(`[data-tpl-offset="${idx}"]`)?.value || 0);
+            st.area = form.querySelector(`[data-tpl-area="${idx}"]`)?.value || getUserAreaCode();
+            st.priority = form.querySelector(`[data-tpl-prio="${idx}"]`)?.value || 'medium';
+          });
+        };
+
+        form.querySelector('#pmTplAddStep').addEventListener('click', () => {
+          syncTpl();
+          editingTpl.tasks.push({ title: '', offset: 0, area: getUserAreaCode(), priority: 'medium' });
+          drawTemplates();
         });
+        form.querySelectorAll('[data-tpl-rm]').forEach(b => b.addEventListener('click', () => {
+          syncTpl();
+          editingTpl.tasks.splice(Number(b.dataset.tplRm), 1);
+          drawTemplates();
+        }));
+        form.querySelector('#pmTplBack').addEventListener('click', () => { editingTpl = null; drawTemplates(); });
+        form.querySelector('#pmTplSave').addEventListener('click', () => {
+          syncTpl();
+          const name = (editingTpl.name || '').trim();
+          const cleanTasks = editingTpl.tasks.filter(x => (x.title || '').trim());
+          if (!name || !cleanTasks.length) return toast('Adaugă un nume și cel puțin un task.', 'warn');
+          const saved = { id: editingTpl.id || ('tpl-' + Date.now()), name, desc: (editingTpl.desc || '').trim(), tasks: cleanTasks };
+          const exIdx = pmState.templates.findIndex(x => x.id === saved.id);
+          if (exIdx >= 0) pmState.templates[exIdx] = saved;
+          else pmState.templates.unshift(saved);
+          saveLocal();
+          editingTpl = null;
+          drawTemplates();
+          toast('Template salvat!', 'success');
+        });
+        return;
+      }
+
+      form.innerHTML = `
+        <p class="muted small" style="margin-bottom:10px;">Creează-ți propriile seturi de taskuri și generează-le automat față de data de referință (T+0).</p>
+        <div class="form-grid-2" style="align-items:end;margin-bottom:10px;">
+          <label class="field"><span>Data de referință (T+0)</span><input type="date" id="pmTplDate" value="${addDays(todayIso(), 14)}" /></label>
+          <button class="btn-primary btn-sm" id="pmTplCreateBtn" type="button">+ Creează template nou</button>
+        </div>
+        <div class="pm-tpl-list">
+          ${pmState.templates.map(tpl => `
+            <div class="pm-tpl-card">
+              <div style="min-width:0;">
+                <strong>${esc(tpl.name)}</strong>
+                <p class="muted small">${esc(tpl.desc || `${tpl.tasks.length} taskuri configurate`)}</p>
+              </div>
+              <div class="panel-actions" style="gap:6px;flex-shrink:0;">
+                <button class="btn-secondary btn-sm" data-pm-edit-tpl="${esc(tpl.id)}" type="button">Editează</button>
+                <button class="btn-danger btn-sm" data-pm-del-tpl="${esc(tpl.id)}" type="button">×</button>
+                <button class="btn-primary btn-sm" data-pm-apply-tpl="${esc(tpl.id)}" type="button">Generează</button>
+              </div>
+            </div>
+          `).join('') || '<div class="muted small" style="padding:18px;text-align:center;border:1px dashed var(--border-strong);border-radius:8px;">Nu ai încă niciun template personalizat. Apasă „+ Creează template nou”.</div>'}
+        </div>
+        <div class="panel-actions" style="justify-content:flex-end;margin-top:12px;">
+          <button class="btn-secondary btn-sm" type="button" data-cancel-form>Închide</button>
+        </div>
+      `;
+
+      form.querySelector('[data-cancel-form]').addEventListener('click', closeFormModalClean);
+      form.querySelector('#pmTplCreateBtn').addEventListener('click', () => {
+        editingTpl = { id: '', name: '', desc: '', tasks: [{ title: '', offset: -7, area: getUserAreaCode(), priority: 'medium' }] };
+        drawTemplates();
       });
-      saveLocal();
-      closeFormModalClean();
-      render();
-      toast(`Adăugate ${tpl.tasks.length} taskuri din „${tpl.name}”!`, 'success');
-    }));
+      form.querySelectorAll('[data-pm-edit-tpl]').forEach(btn => btn.addEventListener('click', () => {
+        const found = pmState.templates.find(x => x.id === btn.dataset.pmEditTpl);
+        if (found) { editingTpl = JSON.parse(JSON.stringify(found)); drawTemplates(); }
+      }));
+      form.querySelectorAll('[data-pm-del-tpl]').forEach(btn => btn.addEventListener('click', () => {
+        const id = btn.dataset.pmDelTpl;
+        pmState.templates = pmState.templates.filter(x => x.id !== id);
+        saveLocal();
+        drawTemplates();
+        toast('Template șters.', 'success');
+      }));
+      form.querySelectorAll('[data-pm-apply-tpl]').forEach(btn => btn.addEventListener('click', () => {
+        const tpl = pmState.templates.find(x => x.id === btn.dataset.pmApplyTpl);
+        const refDate = form.querySelector('#pmTplDate').value || addDays(todayIso(), 14);
+        if (!tpl) return;
+        tpl.tasks.forEach((tt, idx) => {
+          const due = addDays(refDate, Number(tt.offset) || 0);
+          pmState.tasks.unshift({
+            id: `t-${Date.now()}-${idx}`,
+            title: tt.title,
+            desc: `Generat din template: ${tpl.name}`,
+            status: 'todo',
+            priority: tt.priority || 'medium',
+            area: tt.area || getUserAreaCode(),
+            assignee: '',
+            startDate: addDays(due, -2),
+            dueDate: due,
+            milestone: !!tt.milestone,
+            subtasks: [],
+            links: [],
+            attachments: [],
+            comments: [],
+            googleEventId: '',
+            updatedAt: new Date().toISOString(),
+            createdAt: new Date().toISOString()
+          });
+        });
+        saveLocal();
+        closeFormModalClean();
+        render();
+        toast(`Adăugate ${tpl.tasks.length} taskuri din „${tpl.name}”!`, 'success');
+      }));
+    }
+
+    drawTemplates();
     form.onsubmit = e => { e.preventDefault(); closeFormModalClean(); };
     modal.classList.remove('is-hidden');
   }
