@@ -4388,6 +4388,47 @@ ${areaSections}
     };
   }
 
+  function appendFeedbackNote({ kind = 'feature', message = '', fromLabel = 'BN' } = {}) {
+    const cleanMsg = String(message || '').trim();
+    if (!cleanMsg) return null;
+    const isBug = kind === 'bug';
+    const docId = isBug ? 'cdoc-mkt-bug-reports' : 'cdoc-mkt-requested-features';
+    const docTitle = isBug ? 'Bug Reports' : 'Requested Features';
+    const list = ensureCustomDocs();
+    let doc = list.find(d => d.id === docId);
+    if (!doc) {
+      doc = {
+        id: docId,
+        title: docTitle,
+        template: 'note',
+        ownerArea: 'MKT',
+        ownerEmail: 'marketing@ro.elsa.org',
+        visibility: 'private',
+        sharedAreas: [],
+        bodyHtml: '',
+        googleDocUrl: '',
+        updatedAt: Date.now(),
+        updatedBy: fromLabel
+      };
+      list.unshift(doc);
+    }
+    const stamp = formatShortStamp();
+    const borderCol = isBug ? '#ef4444' : '#0d99ff';
+    const msgHtml = esc(cleanMsg).replace(/\r?\n/g, '<br/>');
+    const entryHtml = `<div style="border-left:3px solid ${borderCol};padding:8px 12px;margin:10px 0;background:#f8fafc;border-radius:4px;">
+<p style="margin:0 0 4px;"><strong>${esc(fromLabel)}</strong> · <span style="color:#64748b;font-size:12px;">${esc(stamp)}</span></p>
+<p style="margin:0;">${msgHtml}</p>
+</div>`;
+    doc.bodyHtml = entryHtml + (doc.bodyHtml || '');
+    doc.updatedAt = Date.now();
+    doc.updatedBy = fromLabel;
+    save(true);
+    if (document.getElementById('view-docs')?.classList.contains('is-active') && !document.getElementById('docsHubShell')?.classList.contains('is-hidden')) {
+      renderDocsHub();
+    }
+    return doc;
+  }
+
   function openOrCreate() {
     openDocsHub();
   }
@@ -4401,6 +4442,7 @@ ${areaSections}
     getLastDocForRole,
     getActiveDocCountForArea,
     getRecentCustomDocsForArea,
+    appendFeedbackNote,
     openAreaPage,
     getHubSummary,
     renderAll,
