@@ -259,6 +259,16 @@
     if (canvas) refreshAreaPillCounts(canvas);
   }
 
+  function activeDocTitle() {
+    return docState.activeTpl === 'report'
+      ? `Activity Report ICN ${docState.report.edition} (${docState.report.term})`
+      : `Materiale ICN ${docState.icn.edition} — ${docState.icn.location}`;
+  }
+
+  function activeDocProofKey() {
+    return `doc-proof:${docState.activeTpl}:${docState.activeTpl === 'report' ? docState.report.edition : docState.icn.edition}`;
+  }
+
   function markReviewKeysStale(keys) {
     if (!keys?.length || isDocReviewer() || docState.activeTpl !== 'icn') return;
     if (!docState.icn.pageReviews) docState.icn.pageReviews = {};
@@ -280,7 +290,10 @@
         changed = true;
       }
     });
-    if (changed) updateReviewUiInline();
+    if (changed) {
+      updateReviewUiInline();
+      window.ELSA_PM?.setTaskDoneByDedupeKey?.(activeDocProofKey(), false);
+    }
   }
 
   function markFieldKeyStale(fieldKey) {
@@ -2039,6 +2052,7 @@ ${areaSections}
         docState.icn.fieldTs[`pageReviews:${key}`] = now;
         save(true);
         updateReviewUiInline();
+        window.ELSA_PM?.setTaskDoneByDedupeKey?.(activeDocProofKey(), false);
         toast('Verificarea paginii a fost anulată.', 'info');
       } else {
         docState.icn.pageReviews[key] = {
@@ -2054,7 +2068,9 @@ ${areaSections}
         save(true);
         updateReviewUiInline();
         const prog = getApprovedPageProgress();
-        if (prog.done === prog.total && prog.total > 0) {
+        const allOk = prog.done === prog.total && prog.total > 0;
+        window.ELSA_PM?.setTaskDoneByDedupeKey?.(activeDocProofKey(), allOk);
+        if (allOk) {
           toast(`Toate paginile sunt verificate (${prog.done}/${prog.total}) — gata de export!`, 'success');
         } else {
           toast(`Pagină verificată (${prog.done}/${prog.total}).`, 'success');
@@ -3042,7 +3058,7 @@ ${areaSections}
       renderAll();
       document.getElementById('dsPagesScroll')?.scrollTo({ top: 0, behavior: 'auto' });
     }));
-    canvas.querySelector('#dsStripNewDoc')?.addEventListener('click', openNewDocSetup);
+    canvas.querySelector('#dsStripNewDoc')?.addEventListener('click', createLiveGoogleDocNow);
     canvas.querySelector('#dsStripPrintBtn')?.addEventListener('click', openFullPrintPdf);
     bindReviewToggle(canvas);
 
@@ -3245,6 +3261,29 @@ ${areaSections}
     }
   }
 
+  async function createLiveGoogleDocNow() {
+    if (!window.ELSA_API?.accessToken) {
+      return toast('Conectează-te cu Google pentru a genera copia în Google Docs.', 'warn');
+    }
+    const title = activeDocTitle();
+    try {
+      toast('Se creează copia în Google Docs...', 'info');
+      const cfg = window.ELSA_API.loadConfig();
+      const html = docState.activeTpl === 'report'
+        ? `<!DOCTYPE html><html><head><meta charset="utf-8"></head><body style="font-family: Times New Roman;"><h1 align="center"><font face="Times New Roman" color="#092F87">${esc(title)}</font></h1></body></html>`
+        : buildCleanGoogleDocsHtml(title, '');
+      const gdoc = await window.ELSA_API.createGoogleDocFromHtml(cfg, title, html);
+      docState.liveDocs.unshift({ id: gdoc.id, title: gdoc.name, url: gdoc.url, deadline: '' });
+      save(true);
+      window.ELSA_API.saveGeneratedDocsToDrive(cfg, docState.liveDocs).catch(() => {});
+      renderCanvas();
+      window.open(gdoc.url, '_blank', 'noopener');
+      toast('Google Doc creat în tab nou!', 'success');
+    } catch (err) {
+      toast(`Google Doc: ${err.message || 'Eroare la creare.'}`, 'warn');
+    }
+  }
+
   function openNewDocSetup() {
     const modal = document.getElementById('formModal');
     modal.querySelector('.modal-dialog')?.classList.remove('pm-task-dialog');
@@ -3298,11 +3337,29 @@ ${areaSections}
       const title = tpl === 'report'
         ? `Activity Report ICN ${docState.report.edition} (${docState.report.term})`
         : `Materiale ICN ${docState.icn.edition} — ${docState.icn.location}`;
+      const edTag = tpl === 'report' ? docState.report.edition : docState.icn.edition;
       save(true);
-      window.ELSA_PM?.addTask?.({ title: `[Document] ${title}`, area: 'BN', priority: 'high', dueDate: deadline });
+      // Automatically create BOTH tasks in Management right now (NOT tied to Google Docs!)
+      window.ELSA_PM?.addTask?.({
+        title: `[Document] ${title}`,
+        area: 'BN',
+        priority: 'high',
+        dueDate: deadline,
+        dedupeKey: `doc-main:${tpl}:${edTag}`,
+        desc: 'Completează secțiunile și orarele din Document Studio (Materiale de lucru) până la deadline.'
+      });
+      window.ELSA_PM?.addTask?.({
+        title: `[Proofreading] ${title}`,
+        area: 'MKT / PR / BEE',
+        sharedAreas: ['MKT', 'PR', 'BEE'],
+        priority: 'high',
+        dueDate: deadline,
+        dedupeKey: `doc-proof:${tpl}:${edTag}`,
+        desc: 'Verifică textul și bifează fiecare pagină în Document Studio. Fiind un singur task comun, bifarea de către o persoană îl finalizează pentru MKT, PR și BEE.'
+      });
       modal.classList.add('is-hidden');
       openStudio();
-      toast('Document creat — poți începe editarea sau apăsa Google Docs ↗ din bara de sus.', 'success');
+      toast('Document creat + taskurile BN și Proofreading (MKT / PR / BEE) au fost adăugate în Management.', 'success');
     };
     modal.classList.remove('is-hidden');
   }
