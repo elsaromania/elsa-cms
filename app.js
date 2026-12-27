@@ -3873,6 +3873,7 @@
   });
   window.elsaToast = toast;
   window.getElsaActiveUser = () => getActiveUser();
+  window.getElsaBrands = () => (Array.isArray(state.brands) ? state.brands : []);
 
   let customOnbDone = null;
   window.runCustomCoachTutorial = (steps, onDone) => {
