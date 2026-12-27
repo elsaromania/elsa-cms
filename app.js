@@ -3130,6 +3130,8 @@
   // ---------------- INTERACTIVE ANCHORED COACHMARK TUTORIAL ----------------
   const ONB_STORAGE_PREFIX = 'elsa_onb_done_';
 
+  const isMobileView = () => window.innerWidth <= 820;
+
   function buildTutorialSteps() {
     const u = getActiveUser();
     const p = getActiveProfile();
@@ -3174,9 +3176,13 @@
         badge: roleName,
         group: 'browser',
         title: `Bun venit în ELSA Studio,\n${roleName}!`,
-        body: 'Acesta este Dashboard-ul de administrare al site-ului ELSA România. Bulina verde de lângă numele tău confirmă statusul sesiunii.',
-        tip: 'Poți relua acest ghid oricând apăsând pe numele tău → „Reia tutorialul”.',
-        selector: '#openAccountBtn',
+        body: isMobileView()
+          ? 'Acesta este Dashboard-ul de administrare ELSA România, adaptat pentru mobil. Preview-ul live al site-ului este ascuns automat ca să ai spațiu — îl deschizi oricând din butonul „Deschide site-ul live ↗”.'
+          : 'Acesta este Dashboard-ul de administrare al site-ului ELSA România. Bulina verde de lângă numele tău confirmă statusul sesiunii.',
+        tip: isMobileView()
+          ? 'Apasă pe „?” din dreapta-jos pentru ghidul rapid al ecranului curent.'
+          : 'Poți relua acest ghid oricând apăsând pe numele tău → „Reia tutorialul”.',
+        selector: isMobileView() ? '#mobileLiveSiteBtn' : '#openAccountBtn',
         beforeShow: () => {
           document.getElementById('adminModal')?.classList.add('is-hidden');
           goBrowser();
@@ -3574,12 +3580,24 @@
     const rectCard = card.getBoundingClientRect();
     const cardH = rectCard.height || 230;
 
-    if (!targetEl || vw < 680) {
-      card.style.left = `${Math.max(12, (vw - cardW) / 2)}px`;
-      card.style.top = `${Math.max(12, (vh - cardH) / 2)}px`;
+    if (!targetEl || vw <= 680) {
+      if (vw <= 680) {
+        card.style.left = '12px';
+        card.style.right = '12px';
+        card.style.top = 'auto';
+        card.style.bottom = '14px';
+        card.style.width = 'auto';
+      } else {
+        card.style.right = '';
+        card.style.bottom = '';
+        card.style.left = `${Math.max(12, (vw - cardW) / 2)}px`;
+        card.style.top = `${Math.max(12, (vh - cardH) / 2)}px`;
+      }
       arrow.style.display = 'none';
       return;
     }
+    card.style.right = '';
+    card.style.bottom = '';
 
     const r = targetEl.getBoundingClientRect();
     const gap = 14;
@@ -3681,7 +3699,7 @@
         const target = step.selector ? document.querySelector(step.selector) : null;
         const visibleTarget = target && !target.classList.contains('is-hidden') && target.getBoundingClientRect().width > 0 ? target : null;
         if (visibleTarget) {
-          visibleTarget.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+          visibleTarget.scrollIntoView({ behavior: 'smooth', block: isMobileView() ? 'start' : 'nearest', inline: 'nearest' });
           visibleTarget.classList.add('onb-highlight');
         }
         positionCoachCard(visibleTarget, step.preferSide || '');
