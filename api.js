@@ -982,7 +982,7 @@ ${linksHtml}
     } else {
       await writeJsonToDrive('mandate-meta.json', rootId, {
         tutorialEpoch: state.tutorialEpoch || 1,
-        currentMandate: state.currentMandate || '26/27'
+        currentMandate: state.currentMandate || '2026-2027'
       });
     }
     if (Array.isArray(remoteUsers) && remoteUsers.length) {
