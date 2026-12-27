@@ -209,8 +209,10 @@
     return (0.299 * r + 0.587 * g + 0.114 * b) < 145 ? '#ffffff' : '#0f172a';
   }
 
-  // Selection state for Program General Merge/Unmerge
+  // Selection & drag state for Program General Merge/Unmerge (zero-rebuild live drag!)
   let selState = { dayIdx: -1, startRow: -1, endRow: -1 };
+  let sgDrag = { active: false, anchorDay: -1, anchorLo: -1, anchorHi: -1 };
+  let sgAbort = null;
 
   function buildDayCellMap(dayIdx) {
     const blocks = docState.icn.scheduleBlocks[dayIdx] || [];
@@ -230,30 +232,53 @@
     return { dayIdx: selState.dayIdx, lo, hi, span: hi - lo + 1 };
   }
 
+  function findExactBlock(dayIdx, lo, hi) {
+    const blocks = docState.icn.scheduleBlocks[dayIdx] || [];
+    return blocks.find(b => b.start === lo && b.start + b.span - 1 === hi) || null;
+  }
+
+  function ensureSingleBlock(dayIdx, row, defaultCat = 'free') {
+    const blocks = docState.icn.scheduleBlocks[dayIdx] || (docState.icn.scheduleBlocks[dayIdx] = []);
+    let blk = blocks.find(b => b.start === row);
+    if (!blk) {
+      blk = { id: `b-${row}-${Date.now().toString(36)}`, start: row, span: 1, label: '', cat: defaultCat };
+      blocks.push(blk);
+      blocks.sort((a, b) => a.start - b.start);
+    }
+    return blk;
+  }
+
+  function describeSelection(rng) {
+    if (!rng) return { label: 'Click sau trage pe celule', canMerge: false, canUnmerge: false, text: '', cat: 'free', exact: null };
+    const exact = findExactBlock(rng.dayIdx, rng.lo, rng.hi);
+    const dayShort = (docState.icn.days[rng.dayIdx] || '').split(',')[0];
+    if (exact) {
+      const startH = TIME_SLOTS[exact.start].slice(0, 5);
+      const endH = TIME_SLOTS[Math.min(31, exact.start + exact.span - 1)].slice(-5);
+      return {
+        label: `${dayShort} · ${startH}–${endH}`,
+        canMerge: false,
+        canUnmerge: exact.span > 1,
+        text: exact.label || '',
+        cat: exact.cat || 'free',
+        exact
+      };
+    }
+    return {
+      label: `${dayShort} · ${rng.span} sloturi selectate`,
+      canMerge: rng.span > 1,
+      canUnmerge: false,
+      text: '',
+      cat: 'free',
+      exact: null
+    };
+  }
+
   function renderGeneralScheduleHtml() {
     const cs = docState.icn.colorScheme || DEFAULT_COLOR_SCHEME;
     const maps = [0, 1, 2, 3].map(buildDayCellMap);
     const rng = getSelectedRange();
-
-    let selLabel = 'Click pe o celulă (sau Shift+Click pentru interval)';
-    let canMerge = false;
-    let canUnmerge = false;
-    let activeText = '';
-    let activeCat = 'free';
-
-    if (rng) {
-      const blocks = docState.icn.scheduleBlocks[rng.dayIdx] || [];
-      const exactBlk = blocks.find(b => b.start === rng.lo && b.start + b.span - 1 === rng.hi);
-      if (exactBlk) {
-        activeText = exactBlk.label;
-        activeCat = exactBlk.cat || 'free';
-        canUnmerge = exactBlk.span > 1;
-        selLabel = `${docState.icn.days[rng.dayIdx].split(',')[0]} · ${TIME_SLOTS[exactBlk.start].slice(0, 5)}–${TIME_SLOTS[Math.min(31, exactBlk.start + exactBlk.span - 1)].slice(-5)}`;
-      } else {
-        canMerge = rng.span > 1;
-        selLabel = `${docState.icn.days[rng.dayIdx].split(',')[0]} · ${rng.span} sloturi selectate`;
-      }
-    }
+    const info = describeSelection(rng);
 
     const rowsHtml = TIME_SLOTS.map((slot, r) => {
       const cells = [0, 1, 2, 3].map(d => {
@@ -263,54 +288,175 @@
         const cat = b ? (b.cat || 'free') : 'free';
         const bg = cs[cat] || '#FFFFFF';
         const isSel = rng && rng.dayIdx === d && r <= rng.hi && (r + span - 1) >= rng.lo;
-        return `<td rowspan="${span}" class="ds-sg-cell ${isSel ? 'is-sel' : ''}" data-sg-d="${d}" data-sg-r="${r}" data-sg-span="${span}" data-sg-cat="${cat}" style="background:${bg};color:${contrastText(bg)};">${esc(b?.label || '')}</td>`;
+        return `<td rowspan="${span}" class="ds-sg-cell ${isSel ? 'is-sel' : ''}" data-sg-d="${d}" data-sg-r="${r}" data-sg-span="${span}" data-sg-cat="${cat}" style="background:${bg};color:${contrastText(bg)};"><span class="ds-sg-txt" contenteditable="false" spellcheck="false">${esc(b?.label || '')}</span></td>`;
       }).join('');
       return `<tr><th class="ds-sg-time">${slot}</th>${cells}</tr>`;
     }).join('');
 
     return `
-      <div class="ds-sg-toolbar">
-        <div class="ds-sg-sel-info"><strong>${esc(selLabel)}</strong></div>
-        <div class="ds-sg-actions">
-          <input type="text" id="dsSgTextInp" placeholder="Text celulă..." value="${esc(activeText)}" ${rng ? '' : 'disabled'} />
-          <select id="dsSgPresetSel" ${rng ? '' : 'disabled'}>
-            <option value="">Preset...</option>
-            ${PRESET_ACTIVITIES.map(p => `<option value="${esc(p.label)}|${p.cat}">${esc(p.label)}</option>`).join('')}
-          </select>
-          <select id="dsSgCatSel" ${rng ? '' : 'disabled'}>
-            ${CAT_META.map(c => `<option value="${c.key}" ${activeCat === c.key ? 'selected' : ''}>${c.label}</option>`).join('')}
-          </select>
-          <button class="btn-primary btn-sm" id="dsSgMergeBtn" type="button" ${canMerge ? '' : 'disabled'}>Merge</button>
-          <button class="btn-secondary btn-sm" id="dsSgUnmergeBtn" type="button" ${canUnmerge ? '' : 'disabled'}>Unmerge</button>
+      <div class="ds-sg-layout">
+        <div class="ds-sg-paper-col">
+          ${a4Wrap(`
+            <h2 class="ds-a4-h-center" style="margin-bottom:10px;">PROGRAM GENERAL</h2>
+            <table class="ds-sched-grid">
+              <thead>
+                <tr>
+                  <th class="ds-sg-time">Ora</th>
+                  ${docState.icn.days.map((day, di) => `<th><input class="ds-sg-day-inp" data-sg-day-lbl="${di}" value="${esc(day)}" /></th>`).join('')}
+                </tr>
+              </thead>
+              <tbody>${rowsHtml}</tbody>
+            </table>
+          `, 'ds-a4-schedule')}
         </div>
-      </div>
-      <div class="ds-sg-palette-bar">
-        <span class="muted small">Culori unitare (toate orarele):</span>
-        ${CAT_META.map(c => `
-          <label class="ds-color-chip" title="${c.label}">
-            <input type="color" data-ds-color="${c.key}" value="${cs[c.key] || '#FFFFFF'}" />
-            <span>${c.label}</span>
-          </label>`).join('')}
-      </div>
-      ${a4Wrap(`
-        <h2 class="ds-a4-h-center" style="margin-bottom:10px;">PROGRAM GENERAL</h2>
-        <table class="ds-sched-grid">
-          <thead>
-            <tr>
-              <th class="ds-sg-time">Ora</th>
-              ${docState.icn.days.map((day, di) => `<th><input class="ds-sg-day-inp" data-sg-day-lbl="${di}" value="${esc(day)}" /></th>`).join('')}
-            </tr>
-          </thead>
-          <tbody>${rowsHtml}</tbody>
-        </table>
-      `, 'ds-a4-schedule')}`;
+
+        <aside class="ds-sg-inspector" aria-label="Editare Program General">
+          <div class="ds-sg-card">
+            <div class="group-label" style="margin:0;">Selecție activă</div>
+            <div class="ds-sg-sel-info"><strong id="dsSgSelLabel">${esc(info.label)}</strong></div>
+            <label class="field">
+              <span>Text celulă (live)</span>
+              <input type="text" id="dsSgTextInp" placeholder="Scrie direct numele..." value="${esc(info.text)}" ${rng ? '' : 'disabled'} />
+            </label>
+            <label class="field">
+              <span>Preset rapid</span>
+              <select id="dsSgPresetSel" ${rng ? '' : 'disabled'}>
+                <option value="">Alege activitate...</option>
+                ${PRESET_ACTIVITIES.map(p => `<option value="${esc(p.label)}|${p.cat}">${esc(p.label)}</option>`).join('')}
+              </select>
+            </label>
+            <label class="field">
+              <span>Categorie / culoare</span>
+              <select id="dsSgCatSel" ${rng ? '' : 'disabled'}>
+                ${CAT_META.map(c => `<option value="${c.key}" ${info.cat === c.key ? 'selected' : ''}>${c.label}</option>`).join('')}
+              </select>
+            </label>
+            <div class="ds-sg-merge-row">
+              <button class="btn-primary btn-sm" id="dsSgMergeBtn" type="button" ${info.canMerge ? '' : 'disabled'}>Merge</button>
+              <button class="btn-secondary btn-sm" id="dsSgUnmergeBtn" type="button" ${info.canUnmerge ? '' : 'disabled'}>Unmerge</button>
+            </div>
+            <p class="muted small ds-sg-hint">Trage cu mouse-ul în jos pe celule pentru selecție multiplă. Click pe textul selectat (sau dublu-click) pentru editare directă pe tabel.</p>
+          </div>
+
+          <div class="ds-sg-card">
+            <div class="group-label" style="margin:0;">Culori unitare (toate orarele)</div>
+            <div class="ds-sg-palette-grid">
+              ${CAT_META.map(c => `
+                <label class="ds-color-chip" title="${c.label}">
+                  <input type="color" data-ds-color="${c.key}" value="${cs[c.key] || '#FFFFFF'}" />
+                  <span>${c.label}</span>
+                </label>`).join('')}
+            </div>
+          </div>
+        </aside>
+      </div>`;
+  }
+
+  function syncSelectionVisuals(canvas) {
+    const rng = getSelectedRange();
+    canvas.querySelectorAll('.ds-sg-cell').forEach(td => {
+      const d = Number(td.dataset.sgD);
+      const r = Number(td.dataset.sgR);
+      const span = Number(td.dataset.sgSpan || 1);
+      const isSel = !!(rng && rng.dayIdx === d && r <= rng.hi && (r + span - 1) >= rng.lo);
+      td.classList.toggle('is-sel', isSel);
+    });
+    const lblEl = canvas.querySelector('#dsSgSelLabel');
+    const mergeBtn = canvas.querySelector('#dsSgMergeBtn');
+    const unmergeBtn = canvas.querySelector('#dsSgUnmergeBtn');
+    const info = describeSelection(rng);
+    if (lblEl) lblEl.textContent = info.label;
+    if (mergeBtn) mergeBtn.disabled = !info.canMerge;
+    if (unmergeBtn) unmergeBtn.disabled = !info.canUnmerge;
+  }
+
+  function syncInspectorFromSelection(canvas) {
+    const rng = getSelectedRange();
+    const info = describeSelection(rng);
+    const lblEl = canvas.querySelector('#dsSgSelLabel');
+    const txtInp = canvas.querySelector('#dsSgTextInp');
+    const presetSel = canvas.querySelector('#dsSgPresetSel');
+    const catSel = canvas.querySelector('#dsSgCatSel');
+    const mergeBtn = canvas.querySelector('#dsSgMergeBtn');
+    const unmergeBtn = canvas.querySelector('#dsSgUnmergeBtn');
+    if (lblEl) lblEl.textContent = info.label;
+    if (txtInp) {
+      txtInp.disabled = !rng;
+      if (document.activeElement !== txtInp) txtInp.value = info.text;
+    }
+    if (presetSel) { presetSel.disabled = !rng; presetSel.value = ''; }
+    if (catSel) { catSel.disabled = !rng; catSel.value = info.cat; }
+    if (mergeBtn) mergeBtn.disabled = !info.canMerge;
+    if (unmergeBtn) unmergeBtn.disabled = !info.canUnmerge;
   }
 
   function bindGeneralSchedule(canvas) {
+    if (sgAbort) sgAbort.abort();
+    sgAbort = new AbortController();
+    const { signal } = sgAbort;
+
+    const txtInp = canvas.querySelector('#dsSgTextInp');
+    const catSel = canvas.querySelector('#dsSgCatSel');
+
+    const startInlineEdit = td => {
+      const spanEl = td.querySelector('.ds-sg-txt');
+      if (!spanEl || spanEl.contentEditable === 'true') return;
+      const d = Number(td.dataset.sgD);
+      const r = Number(td.dataset.sgR);
+      const span = Number(td.dataset.sgSpan || 1);
+      selState = { dayIdx: d, startRow: r, endRow: r + span - 1 };
+      syncSelectionVisuals(canvas);
+      syncInspectorFromSelection(canvas);
+
+      const blk = ensureSingleBlock(d, r, td.dataset.sgCat || 'free');
+      const prev = spanEl.textContent || '';
+      spanEl.contentEditable = 'true';
+      td.classList.add('is-editing');
+      spanEl.focus();
+
+      // Place caret at end of text
+      try {
+        const range = document.createRange();
+        range.selectNodeContents(spanEl);
+        range.collapse(false);
+        const sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(range);
+      } catch (_) {}
+
+      const onInput = () => {
+        const val = spanEl.textContent || '';
+        blk.label = val;
+        if (txtInp) txtInp.value = val;
+        save();
+      };
+      const finish = (restore = false) => {
+        spanEl.removeEventListener('input', onInput);
+        spanEl.removeEventListener('keydown', onKey);
+        spanEl.removeEventListener('blur', onBlur);
+        spanEl.contentEditable = 'false';
+        td.classList.remove('is-editing');
+        const finalVal = (restore ? prev : (spanEl.textContent || '')).trim();
+        spanEl.textContent = finalVal;
+        blk.label = finalVal;
+        if (txtInp) txtInp.value = finalVal;
+        save(true);
+      };
+      const onKey = e => {
+        if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); spanEl.blur(); }
+        else if (e.key === 'Escape') { e.preventDefault(); finish(true); }
+      };
+      const onBlur = () => finish(false);
+      spanEl.addEventListener('input', onInput);
+      spanEl.addEventListener('keydown', onKey);
+      spanEl.addEventListener('blur', onBlur);
+    };
+
     canvas.querySelectorAll('[data-sg-day-lbl]').forEach(inp => {
       inp.addEventListener('change', () => {
         docState.icn.days[Number(inp.dataset.sgDayLbl)] = inp.value.trim() || docState.icn.days[Number(inp.dataset.sgDayLbl)];
         save(true);
+        syncInspectorFromSelection(canvas);
       });
     });
 
@@ -330,20 +476,64 @@
     });
 
     canvas.querySelectorAll('.ds-sg-cell').forEach(td => {
-      td.addEventListener('click', e => {
+      td.addEventListener('pointerdown', e => {
+        if (e.button !== 0) return;
+        const activeEdit = td.querySelector('.ds-sg-txt');
+        if (activeEdit && activeEdit.contentEditable === 'true') return;
+
         const d = Number(td.dataset.sgD);
         const r = Number(td.dataset.sgR);
         const span = Number(td.dataset.sgSpan || 1);
+        const alreadyExact = selState.dayIdx === d && selState.startRow === r && selState.endRow === r + span - 1;
+
+        // Direct click on text inside an already-selected cell enters inline edit mode!
+        if (!e.shiftKey && alreadyExact && e.target.closest('.ds-sg-txt')) {
+          e.preventDefault();
+          startInlineEdit(td);
+          return;
+        }
+
+        e.preventDefault();
         if (e.shiftKey && selState.dayIdx === d) {
           selState.endRow = r + span - 1;
-        } else {
-          selState.dayIdx = d;
-          selState.startRow = r;
-          selState.endRow = r + span - 1;
+          syncSelectionVisuals(canvas);
+          syncInspectorFromSelection(canvas);
+          return;
         }
-        renderCanvas();
+
+        sgDrag = { active: true, anchorDay: d, anchorLo: r, anchorHi: r + span - 1 };
+        selState = { dayIdx: d, startRow: r, endRow: r + span - 1 };
+        syncSelectionVisuals(canvas);
+        syncInspectorFromSelection(canvas);
+      });
+
+      td.addEventListener('dblclick', e => {
+        e.preventDefault();
+        sgDrag.active = false;
+        startInlineEdit(td);
       });
     });
+
+    window.addEventListener('pointermove', e => {
+      if (!sgDrag.active) return;
+      const hit = document.elementFromPoint(e.clientX, e.clientY)?.closest?.('.ds-sg-cell');
+      if (!hit || Number(hit.dataset.sgD) !== sgDrag.anchorDay) return;
+      const r = Number(hit.dataset.sgR);
+      const span = Number(hit.dataset.sgSpan || 1);
+      const newLo = Math.min(sgDrag.anchorLo, r);
+      const newHi = Math.max(sgDrag.anchorHi, r + span - 1);
+      if (newLo !== selState.startRow || newHi !== selState.endRow) {
+        selState.startRow = newLo;
+        selState.endRow = newHi;
+        syncSelectionVisuals(canvas);
+      }
+    }, { signal });
+
+    window.addEventListener('pointerup', () => {
+      if (!sgDrag.active) return;
+      sgDrag.active = false;
+      syncInspectorFromSelection(canvas);
+    }, { signal });
 
     const applyToSelection = (label, cat) => {
       const rng = getSelectedRange();
@@ -352,20 +542,60 @@
       list.push({ id: `b-${rng.lo}-${Date.now().toString(36)}`, start: rng.lo, span: rng.span, label, cat });
       list.sort((a, b) => a.start - b.start);
       docState.icn.scheduleBlocks[rng.dayIdx] = list;
-      save();
+      save(true);
       renderCanvas();
     };
 
-    const txtInp = canvas.querySelector('#dsSgTextInp');
-    const catSel = canvas.querySelector('#dsSgCatSel');
-    txtInp?.addEventListener('change', () => applyToSelection(txtInp.value.trim(), catSel?.value || 'free'));
+    // LIVE two-way update: typing a custom name updates the table cell on every keystroke!
+    txtInp?.addEventListener('input', () => {
+      const rng = getSelectedRange();
+      if (!rng) return;
+      const val = txtInp.value;
+      const exact = findExactBlock(rng.dayIdx, rng.lo, rng.hi);
+      if (exact) {
+        exact.label = val;
+        const txtEl = canvas.querySelector(`.ds-sg-cell[data-sg-d="${rng.dayIdx}"][data-sg-r="${exact.start}"] .ds-sg-txt`);
+        if (txtEl) txtEl.textContent = val;
+        save();
+      } else if (rng.span === 1) {
+        const blk = ensureSingleBlock(rng.dayIdx, rng.lo, catSel?.value || 'free');
+        blk.label = val;
+        const td = canvas.querySelector(`.ds-sg-cell[data-sg-d="${rng.dayIdx}"][data-sg-r="${rng.lo}"]`);
+        const txtEl = td?.querySelector('.ds-sg-txt');
+        if (txtEl) txtEl.textContent = val;
+        save();
+      }
+    });
     txtInp?.addEventListener('keydown', e => {
       if (e.key === 'Enter') {
         e.preventDefault();
-        applyToSelection(txtInp.value.trim(), catSel?.value || 'free');
+        const rng = getSelectedRange();
+        if (rng && !findExactBlock(rng.dayIdx, rng.lo, rng.hi)) {
+          applyToSelection(txtInp.value.trim(), catSel?.value || 'free');
+        } else {
+          txtInp.blur();
+          save(true);
+        }
       }
     });
-    catSel?.addEventListener('change', () => applyToSelection(txtInp?.value.trim() || '', catSel.value));
+    catSel?.addEventListener('change', () => {
+      const rng = getSelectedRange();
+      if (!rng) return;
+      const exact = findExactBlock(rng.dayIdx, rng.lo, rng.hi);
+      if (exact) {
+        exact.cat = catSel.value;
+        const td = canvas.querySelector(`.ds-sg-cell[data-sg-d="${rng.dayIdx}"][data-sg-r="${exact.start}"]`);
+        if (td) {
+          const bg = (docState.icn.colorScheme || DEFAULT_COLOR_SCHEME)[catSel.value] || '#FFFFFF';
+          td.dataset.sgCat = catSel.value;
+          td.style.background = bg;
+          td.style.color = contrastText(bg);
+        }
+        save(true);
+      } else {
+        applyToSelection(txtInp?.value.trim() || '', catSel.value);
+      }
+    });
     canvas.querySelector('#dsSgPresetSel')?.addEventListener('change', e => {
       if (!e.target.value) return;
       const [label, cat] = e.target.value.split('|');
@@ -375,14 +605,13 @@
       const rng = getSelectedRange();
       if (!rng || rng.span < 2) return;
       const existing = (docState.icn.scheduleBlocks[rng.dayIdx] || []).find(b => b.start === rng.lo);
-      applyToSelection(existing?.label || txtInp?.value.trim() || 'Activitate', existing?.cat || catSel?.value || 'free');
-      save(true);
+      applyToSelection(txtInp?.value.trim() || existing?.label || 'Activitate', catSel?.value || existing?.cat || 'free');
       toast('Celule unite (Merge)!', 'success');
     });
     canvas.querySelector('#dsSgUnmergeBtn')?.addEventListener('click', () => {
       const rng = getSelectedRange();
       if (!rng) return;
-      const targetBlk = (docState.icn.scheduleBlocks[rng.dayIdx] || []).find(b => b.start === rng.lo && b.start + b.span - 1 === rng.hi);
+      const targetBlk = findExactBlock(rng.dayIdx, rng.lo, rng.hi);
       const list = (docState.icn.scheduleBlocks[rng.dayIdx] || []).filter(b => b !== targetBlk);
       for (let r = rng.lo; r <= rng.hi; r++) {
         const keep = r === rng.lo && targetBlk;
@@ -656,7 +885,7 @@
         : a4Wrap(`<p class="ds-a4-p" style="text-align:center;color:#64748b;margin-top:40px;">Niciun atelier încă pentru <strong>${esc(areaObj.label)}</strong>.</p>`);
     }
 
-    canvas.innerHTML = `${topBar}<div class="ds-pages-stack">${bodyHtml}</div>`;
+    canvas.innerHTML = `${topBar}<div class="ds-pages-stack ${pg === 'general-schedule' && docState.activeTpl === 'icn' ? 'is-wide' : ''}">${bodyHtml}</div>`;
 
     canvas.querySelectorAll('[data-ds-scope]').forEach(btn => btn.addEventListener('click', () => {
       const scope = btn.dataset.dsScope;
