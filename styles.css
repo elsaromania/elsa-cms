@@ -3695,11 +3695,57 @@ html[data-theme-mode="light"] .code, html[data-theme-mode="light"] code {
 .ds-joint-chip:hover { color: var(--text-primary); border-color: var(--elsa-blue); }
 .ds-joint-chip.is-on { background: var(--elsa-blue); color: #ffffff; border-color: var(--elsa-blue); }
 .ds-joint-chip.is-busy {
-  opacity: 0.5;
+  opacity: 0.72;
   border-style: dashed;
-  border-color: #ef4444;
-  text-decoration: line-through;
-  cursor: not-allowed;
+  border-color: #f59e0b;
+  cursor: pointer;
+}
+.ds-joint-chip.is-busy:hover { border-color: #fbbf24; background: rgba(245, 158, 11, 0.16); color: var(--text-primary); }
+.ds-joint-chip.is-pending {
+  border-color: #f59e0b;
+  background: rgba(245, 158, 11, 0.22);
+  color: var(--text-primary);
+}
+.ds-pill-req-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
+  margin-left: 3px;
+  border-radius: 999px;
+  background: #f59e0b;
+  color: #111827;
+  font-size: 9.5px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.ds-jr-card { border-color: rgba(245, 158, 11, 0.52); background: rgba(245, 158, 11, 0.08); }
+.ds-jr-item {
+  background: var(--bg-input);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  border-radius: 8px;
+  padding: 8px 9px;
+  transition: border-color 0.12s, transform 0.12s;
+  cursor: default;
+}
+.ds-jr-item:hover { border-color: #f59e0b; transform: translateY(-1px); }
+.ds-jr-meta { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 11px; }
+.ds-jr-time { color: var(--text-secondary); font-variant-numeric: tabular-nums; font-size: 10.5px; }
+.ds-jr-title { font-size: 12px; font-weight: 700; color: var(--text-primary); margin-top: 3px; }
+.ds-jr-areas { font-size: 11px; color: var(--text-secondary); margin-top: 2px; }
+.ds-jr-replace-note { font-size: 10.5px; color: var(--text-primary); background: rgba(239, 68, 68, 0.14); border-radius: 5px; padding: 3px 6px; margin-top: 4px; }
+.ds-as-cell.is-jr-hover {
+  box-shadow: inset 0 0 0 3px #f59e0b !important;
+  background-image: linear-gradient(rgba(245, 158, 11, 0.30), rgba(245, 158, 11, 0.30)) !important;
+  position: relative;
+  z-index: 4;
+}
+.ds-sg-time.is-jr-time-hover {
+  background: #fef3c7 !important;
+  color: #92400e !important;
+  font-weight: 800 !important;
 }
 
 /* Covers 12-slot uploader (Faza 2) */
