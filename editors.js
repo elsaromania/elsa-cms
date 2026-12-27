@@ -467,27 +467,42 @@
           <button class="btn-primary" id="btnAddTerm" type="button">+ Adaugă mandat</button>
         </div>
       </div>
-      <div class="fb-accordion-list">
+      <div class="fb-accordion-list" id="fbTermsList">
         ${state.formerBoards.map((b, bi) => {
           const isOpen = fbExpandedTerms.has(bi);
           const count = (b.members || []).length;
           return `
-          <div class="panel-card fb-term-card ${isOpen ? 'is-open' : 'is-collapsed'}">
+          <div class="panel-card fb-term-card ${isOpen ? 'is-open' : 'is-collapsed'}" draggable="true" data-fb-term-idx="${bi}">
             <div class="fb-term-head" data-toggle-fb="${bi}" role="button" tabindex="0" aria-expanded="${isOpen}">
               <div class="fb-term-title">
+                <span class="hf-grip-handle" title="Trage mandatul pentru a reordona" aria-label="Reordonează mandatul ${esc(b.year)}">${GRIP_SVG}</span>
                 <svg class="fb-chev" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="9 18 15 12 9 6"/></svg>
                 <h3>Mandat ${esc(b.year)}</h3>
                 <span class="badge-soft">${count} ${count === 1 ? 'membru' : 'membri'}</span>
               </div>
-              <button class="btn-secondary btn-sm" data-add-fm="${bi}" type="button">+ Adaugă membru</button>
+              <div class="panel-actions" style="gap:6px;">
+                <button class="btn-secondary btn-sm" data-edit-term="${bi}" type="button">Editează</button>
+                <button class="btn-secondary btn-sm" data-add-fm="${bi}" type="button">+ Adaugă membru</button>
+              </div>
             </div>
             <div class="fb-term-body">
               <table class="list-table">
-                <thead><tr><th>Funcție</th><th>Nume</th><th>LinkedIn</th><th></th></tr></thead>
-                <tbody>
+                <thead><tr><th style="width:36px;"></th><th>Funcție</th><th>Nume</th><th>LinkedIn</th><th style="text-align:right;">Acțiuni</th></tr></thead>
+                <tbody data-fb-members-body="${bi}">
                   ${(b.members || []).map((m, mi) => `
-                    <tr><td>${esc(m.role)}</td><td><strong>${esc(m.name)}</strong></td><td class="muted small">${m.linkedin ? esc(m.linkedin) : '—'}</td><td><button class="btn-danger btn-sm" data-del-fm="${bi}:${mi}" type="button">Șterge</button></td></tr>
-                  `).join('') || '<tr><td colspan="4" class="muted">Niciun membru adăugat.</td></tr>'}
+                    <tr class="fb-member-row" draggable="true" data-fb-m-bi="${bi}" data-fb-m-mi="${mi}">
+                      <td><span class="hf-grip-handle is-sub" title="Trage pentru a reordona">${GRIP_SVG}</span></td>
+                      <td>${esc(m.role)}</td>
+                      <td><strong>${esc(m.name)}</strong></td>
+                      <td class="muted small">${m.linkedin ? esc(m.linkedin) : '—'}</td>
+                      <td style="text-align:right;">
+                        <div class="panel-actions" style="justify-content:flex-end;gap:6px;">
+                          <button class="btn-secondary btn-sm" data-edit-fm="${bi}:${mi}" type="button">Editează</button>
+                          <button class="btn-danger btn-sm" data-del-fm="${bi}:${mi}" type="button">Șterge</button>
+                        </div>
+                      </td>
+                    </tr>
+                  `).join('') || '<tr><td colspan="5" class="muted">Niciun membru adăugat.</td></tr>'}
                 </tbody>
               </table>
             </div>
@@ -499,7 +514,7 @@
 
     container.querySelectorAll('[data-toggle-fb]').forEach(head => {
       const toggle = e => {
-        if (e.target.closest('[data-add-fm]')) return;
+        if (e.target.closest('[data-add-fm], [data-edit-term], .hf-grip-handle')) return;
         const bi = Number(head.dataset.toggleFb);
         if (fbExpandedTerms.has(bi)) fbExpandedTerms.delete(bi);
         else fbExpandedTerms.add(bi);
@@ -508,6 +523,80 @@
       head.addEventListener('click', toggle);
       head.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(e); } });
     });
+
+    // Drag & Drop reordonare mandate
+    let dragTermIdx = null;
+    container.querySelectorAll('.fb-term-card[data-fb-term-idx]').forEach(card => {
+      card.addEventListener('dragstart', e => {
+        if (e.target.closest('.fb-member-row')) return;
+        dragTermIdx = Number(card.dataset.fbTermIdx);
+        card.classList.add('is-dragging');
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', `term:${dragTermIdx}`);
+      });
+      card.addEventListener('dragend', () => {
+        dragTermIdx = null;
+        container.querySelectorAll('.fb-term-card').forEach(c => c.classList.remove('is-dragging', 'is-drag-over'));
+      });
+      card.addEventListener('dragover', e => {
+        if (dragTermIdx === null) return;
+        e.preventDefault();
+        card.classList.add('is-drag-over');
+      });
+      card.addEventListener('dragleave', () => card.classList.remove('is-drag-over'));
+      card.addEventListener('drop', e => {
+        if (dragTermIdx === null) return;
+        e.preventDefault();
+        card.classList.remove('is-drag-over');
+        const toIdx = Number(card.dataset.fbTermIdx);
+        if (toIdx === dragTermIdx) return;
+        const [moved] = state.formerBoards.splice(dragTermIdx, 1);
+        state.formerBoards.splice(toIdx, 0, moved);
+        fbExpandedTerms.clear();
+        fbExpandedTerms.add(toIdx);
+        ctx.persist();
+        renderFormerBoard(container, ctx);
+        ctx.toast('Ordinea mandatelor a fost actualizată!', 'success');
+      });
+    });
+
+    // Drag & Drop reordonare membri în cadrul aceluiași mandat
+    let dragMem = null;
+    container.querySelectorAll('.fb-member-row').forEach(row => {
+      row.addEventListener('dragstart', e => {
+        e.stopPropagation();
+        dragMem = { bi: Number(row.dataset.fbMBi), mi: Number(row.dataset.fbMMi) };
+        row.classList.add('is-dragging');
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', `mem:${dragMem.bi}:${dragMem.mi}`);
+      });
+      row.addEventListener('dragend', () => {
+        dragMem = null;
+        container.querySelectorAll('.fb-member-row').forEach(r => r.classList.remove('is-dragging', 'is-drag-over'));
+      });
+      row.addEventListener('dragover', e => {
+        if (!dragMem || Number(row.dataset.fbMBi) !== dragMem.bi) return;
+        e.preventDefault();
+        e.stopPropagation();
+        row.classList.add('is-drag-over');
+      });
+      row.addEventListener('dragleave', () => row.classList.remove('is-drag-over'));
+      row.addEventListener('drop', e => {
+        if (!dragMem || Number(row.dataset.fbMBi) !== dragMem.bi) return;
+        e.preventDefault();
+        e.stopPropagation();
+        row.classList.remove('is-drag-over');
+        const toMi = Number(row.dataset.fbMMi);
+        if (toMi === dragMem.mi) return;
+        const list = state.formerBoards[dragMem.bi].members;
+        const [moved] = list.splice(dragMem.mi, 1);
+        list.splice(toMi, 0, moved);
+        ctx.persist();
+        renderFormerBoard(container, ctx);
+        ctx.toast('Ordinea membrilor a fost actualizată!', 'success');
+      });
+    });
+
     container.querySelector('#fbExpandAllBtn').addEventListener('click', () => {
       state.formerBoards.forEach((_, i) => fbExpandedTerms.add(i));
       renderFormerBoard(container, ctx);
@@ -527,6 +616,19 @@
         renderFormerBoard(container, ctx);
       });
     });
+    container.querySelectorAll('[data-edit-term]').forEach(b => b.addEventListener('click', e => {
+      e.stopPropagation();
+      const bi = Number(b.dataset.editTerm);
+      ctx.openFormModal('Editează mandat', [
+        { name: 'year', label: 'Perioadă mandat', value: state.formerBoards[bi].year, required: true }
+      ], vals => {
+        state.formerBoards[bi].year = vals.year.trim();
+        ctx.addBackup(`Redenumit mandat ${vals.year.trim()}`);
+        ctx.persist();
+        renderFormerBoard(container, ctx);
+        ctx.toast('Mandatul a fost actualizat!', 'success');
+      });
+    }));
     container.querySelectorAll('[data-add-fm]').forEach(b => b.addEventListener('click', e => {
       e.stopPropagation();
       const bi = Number(b.dataset.addFm);
@@ -540,6 +642,24 @@
         ctx.addBackup(`Former Board ${state.formerBoards[bi].year}`);
         ctx.persist();
         renderFormerBoard(container, ctx);
+      });
+    }));
+    container.querySelectorAll('[data-edit-fm]').forEach(b => b.addEventListener('click', () => {
+      const [bi, mi] = b.dataset.editFm.split(':').map(Number);
+      const m = state.formerBoards[bi].members[mi];
+      if (!m) return;
+      ctx.openFormModal(`Editează membru (${state.formerBoards[bi].year})`, [
+        { name: 'role', label: 'Funcție', value: m.role || '', required: true },
+        { name: 'name', label: 'Nume complet', value: m.name || '', required: true },
+        { name: 'linkedin', label: 'LinkedIn (opțional)', value: m.linkedin || '', type: 'url' }
+      ], vals => {
+        m.role = vals.role.trim();
+        m.name = vals.name.trim();
+        m.linkedin = (vals.linkedin || '').trim();
+        ctx.addBackup(`Editat membru ${m.name}`);
+        ctx.persist();
+        renderFormerBoard(container, ctx);
+        ctx.toast('Datele membrului au fost salvate!', 'success');
       });
     }));
     container.querySelectorAll('[data-del-fm]').forEach(b => b.addEventListener('click', () => {
