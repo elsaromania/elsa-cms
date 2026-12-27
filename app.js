@@ -668,6 +668,7 @@
     document.getElementById('livePreviewIframe')?.classList.remove('is-hidden');
     document.getElementById('pageBuilderCanvas')?.classList.add('is-hidden');
     document.getElementById('easyArticleCanvas')?.classList.add('is-hidden');
+    document.getElementById('docStudioCanvas')?.classList.add('is-hidden');
   }
 
   // ---------------- EASY MODE: VISUAL ARTICLE EDITOR ON ELSA TEMPLATE ----------------
@@ -1380,6 +1381,7 @@
 
   document.getElementById('scNewArticle').addEventListener('click', openEasyArticleMode);
   document.getElementById('scNewPage').addEventListener('click', openPageBuilderPreview);
+  document.getElementById('scNewDocument')?.addEventListener('click', () => window.ELSA_DOCS?.open());
   document.getElementById('scOpenReview').addEventListener('click', () => switchTab('review'));
   document.getElementById('scConnectGoogle').addEventListener('click', () => openAdminModal('api'));
 
@@ -3889,6 +3891,7 @@
   window.elsaToast = toast;
   window.getElsaActiveUser = () => getActiveUser();
   window.getElsaBrands = () => (Array.isArray(state.brands) ? state.brands : []);
+  window.exitElsaDocStudio = () => exitBrowserContextualMode();
 
   let customOnbDone = null;
   window.runCustomCoachTutorial = (steps, onDone) => {
