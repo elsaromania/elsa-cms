@@ -2124,8 +2124,6 @@
       const isAllDocs = allowedDocs === '*';
       const scopedDocs = state.documents.filter(d => isAllDocs || (Array.isArray(allowedDocs) && allowedDocs.includes(d.area)));
 
-      const recentLogs = state.backups.slice(0, 4);
-
       container.innerHTML = `
         <div class="cms-header-row" style="margin-bottom:14px;">
           <div>
@@ -2141,9 +2139,8 @@
           <div class="stat-tile"><span>${isAllDocs ? 'Documente Naționale' : `Documente ${esc(area.docCode)}`}</span><strong>${scopedDocs.length}</strong></div>
         </div>
 
-        <div class="${p.canWriteArticles ? 'dash-split' : ''}" style="${p.canWriteArticles ? '' : 'margin-bottom:18px;'}">
-          ${p.canWriteArticles ? `
-          <div class="panel-card">
+        ${p.canWriteArticles ? `
+          <div class="panel-card" style="margin-bottom:18px;">
             <div class="card-head">
               <h3>Continuă lucrul</h3>
               <button class="btn-secondary btn-sm" id="dashAllArtBtn" type="button">Toate articolele</button>
@@ -2177,25 +2174,6 @@
             </div>
           </div>` : ''}
 
-          <div class="panel-card">
-            <div class="card-head">
-              <h3>Activitate &amp; Checkpoints</h3>
-              ${p.isAdmin ? '<button class="btn-secondary btn-sm" id="dashOpenBackupsBtn" type="button">Istoric</button>' : ''}
-            </div>
-            <div class="activity-list">
-              ${recentLogs.map(b => `
-                <div class="activity-row">
-                  <div>
-                    <strong style="font-size:12.5px;">${esc(b.target)}</strong>
-                    <div class="muted small">${esc(b.at)} · ${esc(b.by)}</div>
-                  </div>
-                  <span class="badge-soft">Checkpoint</span>
-                </div>
-              `).join('') || '<p class="muted small">Nicio modificare recentă.</p>'}
-            </div>
-          </div>
-        </div>
-
         <h2 style="font-size:14.5px;margin-bottom:12px;">Module disponibile pentru contul tău</h2>
         <div class="cms-cards-grid">
           ${[
@@ -2222,7 +2200,6 @@
         switchTab('write');
       });
       container.querySelector('#dashAllArtBtn')?.addEventListener('click', () => jumpToCollection('articles'));
-      container.querySelector('#dashOpenBackupsBtn')?.addEventListener('click', () => openAdminModal('backups'));
       container.querySelectorAll('[data-dash-edit]').forEach(b => b.addEventListener('click', () => {
         editingArticleId = b.dataset.dashEdit;
         switchTab('write');
