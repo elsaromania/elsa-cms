@@ -3096,77 +3096,136 @@ ${areaSections}
   const DS_ONB_PREFIX = 'elsa_docs_onb_done_';
 
   function cleanupTutorialDemos() {
-    document.querySelectorAll('.ds-demo-cursor, .ds-demo-sel-box, .ds-jr-card.is-demo').forEach(el => el.remove());
+    document.querySelectorAll('.ds-demo-cursor, .ds-demo-sel-box, .ds-demo-stage, .ds-jr-card.is-demo').forEach(el => el.remove());
     document.querySelectorAll('.is-jr-hover').forEach(el => el.classList.remove('is-jr-hover'));
     document.querySelectorAll('.is-jr-time-hover').forEach(el => el.classList.remove('is-jr-time-hover'));
   }
 
+  // Zoomed-in elevated spotlight mockup card demonstrating BOTH Merge AND Unmerge with a looping cursor!
   function playScheduleDragDemo(isAreaMode) {
     cleanupTutorialDemos();
-    const grid = document.querySelector('#docStudioCanvas .ds-sched-grid');
-    const mergeBtn = document.querySelector(isAreaMode ? '#dsAsMergeBtn' : '#dsSgMergeBtn');
-    if (!grid) return;
+    const cardEl = document.getElementById('coachCard');
+    const cRect = cardEl ? cardEl.getBoundingClientRect() : { left: window.innerWidth - 410, top: 180 };
+    const spaceLeft = cRect.left;
+    let stageW = Math.min(440, Math.max(300, window.innerWidth - 48));
 
-    // Pick 3 visible cells vertically in Vineri (column 2) or Joi (column 1)
-    const rows = Array.from(grid.querySelectorAll('tbody tr'));
-    const startRow = isAreaMode ? rows[8] : rows[4];
-    const targetColIdx = isAreaMode ? 2 : 2;
-    const cellA = startRow?.children?.[Math.min(targetColIdx, (startRow.children.length - 1))] || grid.querySelector('tbody td');
-    if (!cellA) return;
-    const cRect = cellA.getBoundingClientRect();
-    const gRect = grid.getBoundingClientRect();
-    const startX = cRect.left + cRect.width / 2;
-    const startY = Math.max(gRect.top + 42, cRect.top + 10);
-    const dragH = Math.min(86, Math.max(46, cRect.height * 0.6 || 70));
-    const endY = Math.min(gRect.bottom - 18, startY + dragH);
-
-    const mRect = mergeBtn ? mergeBtn.getBoundingClientRect() : null;
-    const mX = mRect ? mRect.left + mRect.width / 2 : startX + 120;
-    const mY = mRect ? mRect.top + mRect.height / 2 : startY;
-
-    const selBox = document.createElement('div');
-    selBox.className = 'ds-demo-sel-box';
-    selBox.style.left = `${Math.round(cRect.left + 2)}px`;
-    selBox.style.top = `${Math.round(startY - 8)}px`;
-    selBox.style.width = `${Math.max(40, Math.round(cRect.width - 4))}px`;
-    selBox.style.height = '0px';
-    document.body.appendChild(selBox);
-
-    const cur = document.createElement('div');
-    cur.className = 'ds-demo-cursor';
-    cur.innerHTML = `<svg viewBox="0 0 24 24" width="24" height="24" fill="#ffffff" stroke="#092F87" stroke-width="1.8"><path d="M5 3l14 9-6.5 1.5L9 20z"/></svg><span id="dsDemoCurLbl">Ține click &amp; trage</span>`;
-    document.body.appendChild(cur);
-
-    const lbl = cur.querySelector('#dsDemoCurLbl');
-    if (cur.animate && selBox.animate) {
-      cur.animate([
-        { transform: `translate3d(${startX}px, ${startY}px, 0) scale(1)`, offset: 0 },
-        { transform: `translate3d(${startX}px, ${startY}px, 0) scale(0.84)`, offset: 0.14 },
-        { transform: `translate3d(${startX}px, ${endY}px, 0) scale(0.84)`, offset: 0.48 },
-        { transform: `translate3d(${startX}px, ${endY}px, 0) scale(1)`, offset: 0.56 },
-        { transform: `translate3d(${mX}px, ${mY}px, 0) scale(1)`, offset: 0.78 },
-        { transform: `translate3d(${mX}px, ${mY}px, 0) scale(0.84)`, offset: 0.85 },
-        { transform: `translate3d(${mX}px, ${mY}px, 0) scale(1)`, offset: 0.96 },
-        { transform: `translate3d(${startX}px, ${startY}px, 0) scale(1)`, offset: 1 }
-      ], { duration: 3800, iterations: Infinity, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
-
-      selBox.animate([
-        { height: '0px', opacity: 0, offset: 0 },
-        { height: '20px', opacity: 1, offset: 0.14 },
-        { height: `${Math.max(40, Math.round(endY - startY + 14))}px`, opacity: 1, offset: 0.48 },
-        { height: `${Math.max(40, Math.round(endY - startY + 14))}px`, opacity: 1, offset: 0.84 },
-        { height: `${Math.max(40, Math.round(endY - startY + 14))}px`, opacity: 0, offset: 0.96 },
-        { height: '0px', opacity: 0, offset: 1 }
-      ], { duration: 3800, iterations: Infinity, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
-
-      const tick = () => {
-        if (!cur.isConnected) return;
-        const p = ((performance.now()) % 3800) / 3800;
-        if (lbl) lbl.textContent = p > 0.54 && p < 0.95 ? 'Apasă Merge' : 'Ține click & trage';
-        requestAnimationFrame(tick);
-      };
-      requestAnimationFrame(tick);
+    const stage = document.createElement('div');
+    stage.className = 'ds-demo-stage';
+    // Position cleanly centered in the dark space left of #coachCard (adaptive width so laptop viewports never collide)
+    if (window.innerWidth > 920 && spaceLeft > 320) {
+      stageW = Math.min(440, Math.max(296, Math.round(spaceLeft - 36)));
+      stage.style.width = `${stageW}px`;
+      stage.style.left = `${Math.round(Math.max(16, (spaceLeft - stageW) / 2))}px`;
+      stage.style.top = `${Math.round(Math.max(68, (window.innerHeight - 260) / 2))}px`;
+    } else {
+      stage.style.width = `${stageW}px`;
+      stage.style.left = `${Math.round(Math.max(12, (window.innerWidth - stageW) / 2))}px`;
+      stage.style.top = `${window.innerWidth <= 680 ? 28 : Math.round(Math.max(16, Math.min(72, cRect.top - 250)))}px`;
     }
+
+    stage.innerHTML = `
+      <div class="ds-demo-stage-head">
+        <span>${isAreaMode ? 'Orar arie · Cum funcționează' : 'Program General · Cum funcționează'}</span>
+        <span class="ds-demo-pill">DEMO LIVE</span>
+      </div>
+      <div class="ds-demo-stage-body">
+        <div class="ds-demo-mini-table">
+          <div class="ds-demo-time-col">
+            <div>10:00-10:30</div>
+            <div>10:30-11:00</div>
+            <div>11:00-11:30</div>
+          </div>
+          <div class="ds-demo-cells-col">
+            <div class="ds-demo-row-cell" data-dr="0">+</div>
+            <div class="ds-demo-row-cell" data-dr="1">+</div>
+            <div class="ds-demo-row-cell" data-dr="2">+</div>
+            <div class="ds-demo-merged-cell" id="dsDemoMergedCell">${isAreaMode ? 'Atelier (10:00–11:30)' : 'Ateliere (10:00–11:30)'}</div>
+            <div class="ds-demo-drag-overlay" id="dsDemoDragOv"></div>
+          </div>
+        </div>
+        <div class="ds-demo-btns-col">
+          <button type="button" class="btn-primary btn-sm" id="dsDemoMergeBtn">Merge</button>
+          <button type="button" class="btn-secondary btn-sm" id="dsDemoUnmergeBtn">Unmerge</button>
+          <div class="ds-demo-step-cap" id="dsDemoStepCap">1. Ține click &amp; trage</div>
+        </div>
+      </div>
+      <div class="ds-demo-ptr" id="dsDemoPtr">
+        <svg viewBox="0 0 24 24" width="24" height="24" fill="#ffffff" stroke="#092F87" stroke-width="1.8"><path d="M5 3l14 9-6.5 1.5L9 20z"/></svg>
+      </div>`;
+    document.body.appendChild(stage);
+
+    const ptr = stage.querySelector('#dsDemoPtr');
+    const ov = stage.querySelector('#dsDemoDragOv');
+    const merged = stage.querySelector('#dsDemoMergedCell');
+    const mBtn = stage.querySelector('#dsDemoMergeBtn');
+    const uBtn = stage.querySelector('#dsDemoUnmergeBtn');
+    const cap = stage.querySelector('#dsDemoStepCap');
+    const cellsCol = stage.querySelector('.ds-demo-cells-col');
+    if (!ptr || !cellsCol) return;
+
+    const sRect = stage.getBoundingClientRect();
+    const cellRect = cellsCol.getBoundingClientRect();
+    const mr = mBtn.getBoundingClientRect();
+    const ur = uBtn.getBoundingClientRect();
+
+    const cx = Math.round(cellRect.left - sRect.left + cellRect.width / 2);
+    const cyTop = Math.round(cellRect.top - sRect.top + 20);
+    const cyBot = Math.round(cellRect.top - sRect.top + cellRect.height - 20);
+    const mx = Math.round(mr.left - sRect.left + mr.width / 2);
+    const my = Math.round(mr.top - sRect.top + mr.height / 2);
+    const ux = Math.round(ur.left - sRect.left + ur.width / 2);
+    const uy = Math.round(ur.top - sRect.top + ur.height / 2);
+
+    const DUR = 5400;
+    const startTs = performance.now();
+    const frame = now => {
+      if (!stage.isConnected) return;
+      const p = ((now - startTs) % DUR) / DUR;
+      const lerp = (a, b, t) => a + (b - a) * (1 - Math.pow(1 - Math.max(0, Math.min(1, t)), 3));
+
+      let px = cx, py = cyTop, press = 1;
+      let ovH = 0, ovOp = 0, mergedOn = false, mPress = false, uPress = false;
+      let caption = '1. Ține click & trage';
+
+      if (p < 0.14) {
+        px = cx; py = cyTop;
+        press = p > 0.08 ? 0.84 : 1;
+      } else if (p < 0.34) {
+        const t = (p - 0.14) / 0.20;
+        px = cx; py = lerp(cyTop, cyBot, t); press = 0.84;
+        ovH = Math.round(lerp(38, 126, t)); ovOp = 1;
+      } else if (p < 0.48) {
+        const t = (p - 0.34) / 0.14;
+        px = lerp(cx, mx, t); py = lerp(cyBot, my, t);
+        ovH = 126; ovOp = 1; caption = '2. Apasă Merge';
+      } else if (p < 0.56) {
+        px = mx; py = my; press = 0.82; mPress = true;
+        ovH = 126; ovOp = 0; mergedOn = true; caption = '✓ Celule unite!';
+      } else if (p < 0.68) {
+        px = mx; py = my; mergedOn = true; caption = '✓ Celule unite!';
+      } else if (p < 0.80) {
+        const t = (p - 0.68) / 0.12;
+        px = lerp(mx, ux, t); py = lerp(my, uy, t);
+        mergedOn = true; caption = '3. Apasă Unmerge';
+      } else if (p < 0.88) {
+        px = ux; py = uy; press = 0.82; uPress = true;
+        mergedOn = false; caption = '✓ Împărțit la 30 min!';
+      } else {
+        const t = (p - 0.88) / 0.12;
+        px = lerp(ux, cx, t); py = lerp(uy, cyTop, t);
+        mergedOn = false; caption = '✓ Împărțit la 30 min!';
+      }
+
+      ptr.style.transform = `translate3d(${Math.round(px - 5)}px, ${Math.round(py - 3)}px, 0) scale(${press})`;
+      ov.style.height = `${ovH}px`;
+      ov.style.opacity = String(ovOp);
+      merged.classList.toggle('is-on', mergedOn);
+      mBtn.classList.toggle('is-tap', mPress);
+      uBtn.classList.toggle('is-tap', uPress);
+      if (cap.textContent !== caption) cap.textContent = caption;
+      requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
   }
 
   function injectDemoJointRequestCard() {
@@ -3269,8 +3328,9 @@ ${areaSections}
       {
         badge: 'Program General · 1/4',
         title: 'Selectare & Merge / Unmerge',
-        body: 'Ține click apăsat și trage vertical peste ore (sau Shift+Click), apoi apasă „Merge” pentru a uni sau „Unmerge” pentru a despărți.',
+        body: 'Urmărește demonstrația mărită: tragi vertical peste ore → apeși „Merge” ca să le unești, sau „Unmerge” ca să le împarți înapoi la 30 min.',
         selector: '.ds-sg-merge-row',
+        preferSide: 'left',
         beforeShow: () => jump('GENERAL', 'general-schedule'),
         afterShow: () => playScheduleDragDemo(false)
       },
@@ -3319,9 +3379,10 @@ ${areaSections}
       },
       {
         badge: 'Orar arie · 14/20',
-        title: '1. Orar arie — același gest',
-        body: 'Blocurile generale sunt protejate automat.\n\nPe sloturile portocalii de „Ateliere”: „Unmerge” → tragi → „Merge” (ca în animație). Dublu-click pe slot liber creează un atelier; dublu-click pe atelier îl redenumește.',
+        title: '1. Orar arie — Merge & Unmerge',
+        body: 'Blocurile generale sunt protejate. Pe sloturile portocalii de „Ateliere”, folosești același gest din demonstrație. Dublu-click pe slot liber creează un atelier; dublu-click pe atelier îl redenumește.',
         selector: '.ds-sg-merge-row',
+        preferSide: 'left',
         beforeShow: () => jump(ensureDemoAreaWs(), 'area-schedule'),
         afterShow: () => playScheduleDragDemo(true)
       },
