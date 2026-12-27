@@ -610,12 +610,14 @@
 
   function renderBrowserPreview() {
     const frame = document.getElementById('livePreviewIframe');
+    if (!frame || document.body.classList.contains('is-locked') || window.innerWidth <= 820) return;
+    if (frame.classList.contains('is-hidden')) return;
     // Nu reîncărcăm iframe-ul la simpla revenire pe tabul Browser dacă are deja un site încărcat
-    if (frame && frame.getAttribute('src') && !pageBuilderActive && !easyArticleDraft) {
+    if (frame.getAttribute('src') && !pageBuilderActive && !easyArticleDraft) {
       return;
     }
     const input = document.getElementById('previewUrlInput');
-    loadLiveSiteUrl(input.value || config.blogUrl);
+    loadLiveSiteUrl(input.value || frame.dataset.src || config.blogUrl);
   }
 
   let easyArticleDraft = null;
@@ -668,11 +670,15 @@
     }
     document.getElementById('browserSidebarDefault')?.classList.remove('is-hidden');
     document.getElementById('browserSidebarContextual')?.classList.add('is-hidden');
-    document.getElementById('livePreviewIframe')?.classList.remove('is-hidden');
+    const liveFrame = document.getElementById('livePreviewIframe');
+    liveFrame?.classList.remove('is-hidden');
     document.getElementById('pageBuilderCanvas')?.classList.add('is-hidden');
     document.getElementById('easyArticleCanvas')?.classList.add('is-hidden');
     document.getElementById('docStudioCanvas')?.classList.add('is-hidden');
     try { localStorage.setItem('elsa_home_mode_v1', 'site'); } catch (_) {}
+    if (liveFrame && !liveFrame.getAttribute('src') && window.innerWidth > 820) {
+      loadLiveSiteUrl(document.getElementById('previewUrlInput')?.value || liveFrame.dataset.src || config.blogUrl);
+    }
   }
 
   // ---------------- EASY MODE: VISUAL ARTICLE EDITOR ON ELSA TEMPLATE ----------------
@@ -3906,7 +3912,7 @@
     switchTab('browser');
   };
 
-  // Auto-open active collaborative Document Studio as default Home view (if one exists)
+  // Auto-open active collaborative Document Studio as default Home view (0ms, no blank flash)
   setTimeout(() => {
     try {
       const mode = localStorage.getItem('elsa_home_mode_v1');
@@ -3916,7 +3922,7 @@
         }
       }
     } catch (_) {}
-  }, 120);
+  }, 0);
 
   let customOnbDone = null;
   window.runCustomCoachTutorial = (steps, onDone) => {
@@ -4217,7 +4223,9 @@
       document.body.classList.remove('is-locked');
       scheduleSessionExpiry(session);
       refreshCounters();
-      renderBrowserPreview();
+      try {
+        if (localStorage.getItem('elsa_home_mode_v1') === 'site') renderBrowserPreview();
+      } catch (_) {}
 
       // În fundal: sincronizăm Blogger + Drive (sau reîmprospătăm silențios tokenul Google dacă a trecut >1h)
       if (!api.accessToken) {
@@ -4263,8 +4271,10 @@
   });
 
   refreshCounters();
-  renderBrowserPreview();
   if (!document.body.classList.contains('is-locked')) {
+    try {
+      if (localStorage.getItem('elsa_home_mode_v1') === 'site') renderBrowserPreview();
+    } catch (_) {}
     setTimeout(() => startOnboarding(false), 450);
   }
 })();
