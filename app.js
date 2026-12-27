@@ -3775,9 +3775,15 @@
   document.getElementById('onbPrevBtn')?.addEventListener('click', () => {
     if (onbIdx > 0) { onbIdx--; renderOnboardingStep(); }
   });
+  window.getElsaActiveUser = () => getActiveUser();
+
   document.getElementById('onbNextBtn')?.addEventListener('click', () => {
     if (onbIdx < onbSteps.length - 1) { onbIdx++; renderOnboardingStep(); }
-    else closeOnboarding(true);
+    else {
+      const celebrate = !onbIsContextual;
+      closeOnboarding(true);
+      if (celebrate) window.ELSAJam?.celebrateTutorialComplete?.();
+    }
   });
   document.getElementById('onbSkipBtn')?.addEventListener('click', () => closeOnboarding(true));
   document.getElementById('floatingHelpBtn')?.addEventListener('click', () => {
