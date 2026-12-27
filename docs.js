@@ -27,30 +27,30 @@
   }
 
   function defaultInfoIcnHtml(edition = 'LVIII') {
-    return `<h2 class="ds-sec-title">Ce reprezintă Întrunirea Consiliului Național ELSA România?</h2>
-<p class="ds-a4-p">Întrunirea Consiliului Național (ICN) reprezintă adunarea reprezentanților și membrilor Grupurilor Locale ELSA România și a Biroului Național, ce are loc de două ori pe an, în fiecare semestru al anului universitar. Acest eveniment are ca scop instruirea participanților conform ariei de activitate pe care o coordonează sau în care activează, pentru a contribui la perfecționarea, respectiv la asigurarea unui minim de cunoștințe generale referitoare fiecărei funcții sau arie. Instruirea oferită îmbracă forma atelierelor coordonate de către reprezentantul fiecărei funcții din cadrul Biroului Național, pentru omologii lor de la nivel local. Totodată, ICN oferă cadrul ideal pentru dialogul dintre reprezentanții și membrii Grupurilor Locale și Biroul Național, prin intermediul plenarelor. Astfel, în cadrul Plenarei de Deschidere și al Plenarei de Închidere, Consiliul Național poate lua decizii ce urmează a fi puse în aplicare de către ELSA România.</p>
-<h2 class="ds-sec-title" style="margin-top:16px;">Informații despre Atelierele ICN ${esc(edition)}</h2>
-<p class="ds-a4-p"><strong>Ce este Atelierul de Lucru?</strong> Atelierul de Lucru este cadrul general de transmitere și dezbatere a detaliilor specifice unei arii de activitate. Discuțiile din Atelierul de Lucru sunt menite să permită schimbul de cunoștințe și experiență, cu rolul fixării informațiilor esențiale necesare în desfășurarea activității aferente mandatului.</p>
-<p class="ds-a4-p"><strong>Cine poate participa la un Atelier de Lucru?</strong> La un Atelier de Lucru poate participa orice membru ELSA România, indiferent de funcția ocupată în cadrul Grupului Local, precum și un reprezentant al Biroului Național. De asemenea, la Atelierul de Lucru pot participa invitați din afara ELSA România. Este recomandat ca la Atelierul de Lucru să participe reprezentantul Biroului Național și omologii săi de la nivel local care activează pe aria respectivă, cât și membrii Echipei Naționale în funcție de aria de activitate specifică. În cazul în care un membru al Biroului Local nu poate participa, este încurajat să aibă un delegat.</p>
-<p class="ds-a4-p"><strong>Cine conduce Atelierul de Lucru?</strong> Atelierul de lucru este condus de către un moderator ales în acest sens dintre participanți. De regulă, moderatorul ales este membrul de Birou Național participant la atelier.</p>
-<p class="ds-a4-p"><strong>Cine sunt secretarii Atelierelor de Lucru?</strong> Procesele-verbale scrise din cadrul Atelierelor de Lucru sunt întocmite de secretarii Atelierelor de Lucru, aleși în acest sens dintre participanți. Secretarii Atelierelor vor ține legătura cu Secretarul General ELSA România în vederea redactării proceselor-verbale de la eveniment.</p>
-<p class="ds-a4-p"><strong>Ce este procesul-verbal?</strong> Procesul-verbal reprezintă actul intern întocmit de Secretarul General sau secretarul de ședință în vederea consemnării tuturor discuțiilor din ședința respectivă, menționându-se numele fiecărui participant la discuție.</p>`;
+    return `<h2 class="ds-sec-title" style="margin-bottom:18px;">Ce reprezintă Întrunirea Consiliului Național ELSA România?</h2>
+<p class="ds-a4-p" style="margin-bottom:26px;">Întrunirea Consiliului Național (ICN) reprezintă adunarea reprezentanților și membrilor Grupurilor Locale ELSA România și a Biroului Național, ce are loc de două ori pe an, în fiecare semestru al anului universitar. Acest eveniment are ca scop instruirea participanților conform ariei de activitate pe care o coordonează sau în care activează, pentru a contribui la perfecționarea, respectiv la asigurarea unui minim de cunoștințe generale referitoare fiecărei funcții sau arie. Instruirea oferită îmbracă forma atelierelor coordonate de către reprezentantul fiecărei funcții din cadrul Biroului Național, pentru omologii lor de la nivel local. Totodată, ICN oferă cadrul ideal pentru dialogul dintre reprezentanții și membrii Grupurilor Locale și Biroul Național, prin intermediul plenarelor. Astfel, în cadrul Plenarei de Deschidere și al Plenarei de Închidere, Consiliul Național poate lua decizii ce urmează a fi puse în aplicare de către ELSA România.</p>
+<h2 class="ds-sec-title" style="margin-top:8px;margin-bottom:18px;">Informații despre Atelierele ICN ${esc(edition)}</h2>
+<p class="ds-a4-p" style="margin-bottom:18px;"><strong>Ce este Atelierul de Lucru?</strong> Atelierul de Lucru este cadrul general de transmitere și dezbatere a detaliilor specifice unei arii de activitate. Discuțiile din Atelierul de Lucru sunt menite să permită schimbul de cunoștințe și experiență, cu rolul fixării informațiilor esențiale necesare în desfășurarea activității aferente mandatului.</p>
+<p class="ds-a4-p" style="margin-bottom:18px;"><strong>Cine poate participa la un Atelier de Lucru?</strong> La un Atelier de Lucru poate participa orice membru ELSA România, indiferent de funcția ocupată în cadrul Grupului Local, precum și un reprezentant al Biroului Național. De asemenea, la Atelierul de Lucru pot participa invitați din afara ELSA România. Este recomandat ca la Atelierul de Lucru să participe reprezentantul Biroului Național și omologii săi de la nivel local care activează pe aria respectivă, cât și membrii Echipei Naționale în funcție de aria de activitate specifică. În cazul în care un membru al Biroului Local nu poate participa, este încurajat să aibă un delegat.</p>
+<p class="ds-a4-p" style="margin-bottom:18px;"><strong>Cine conduce Atelierul de Lucru?</strong> Atelierul de lucru este condus de către un moderator ales în acest sens dintre participanți. De regulă, moderatorul ales este membrul de Birou Național participant la atelier.</p>
+<p class="ds-a4-p" style="margin-bottom:18px;"><strong>Cine sunt secretarii Atelierelor de Lucru?</strong> Procesele-verbale scrise din cadrul Atelierelor de Lucru sunt întocmite de secretarii Atelierelor de Lucru, aleși în acest sens dintre participanți. Secretarii Atelierelor vor ține legătura cu Secretarul General ELSA România în vederea redactării proceselor-verbale de la eveniment.</p>
+<p class="ds-a4-p" style="margin-bottom:18px;"><strong>Ce este procesul-verbal?</strong> Procesul-verbal reprezintă actul intern întocmit de Secretarul General sau secretarul de ședință în vederea consemnării tuturor discuțiilor din ședința respectivă, menționându-se numele fiecărui participant la discuție.</p>`;
   }
 
   function defaultInfoSpiritHtml() {
-    return `<p class="ds-a4-p"><strong>Cine este ELSA Spirit?</strong> ELSA Spirit este ales dintre participanții din cadrul unui atelier, acesta având un dublu rol, anume să mențină nivelul ridicat de entuziasm și energie și să îi „sancționeze” pe acei participanți care perturbă buna desfășurare a atelierelor sau nu respectă regulile stabilite anterior. Aceste lucruri sunt făcute prin activități specifice, care pot fi propuse de către Vicepreședintele Resurse Umane ELSA România, alături de membrul specific din Echipa Națională.</p>
-<p class="ds-a4-p"><strong>Ce sunt Atelierele Officers?</strong> În cadrul Atelierelor Officers, membrii ce au fost aleși Secretari de Atelier, respectiv ELSA Spirits, vor fi instruiți de către Secretarul General ELSA România, respectiv de către Vicepreședintele Resurse Umane ELSA România. Scopul acestei instruiri este de a stabili o serie de reguli pe care persoanele alese le vor pune în aplicare în timpul Atelierelor de Lucru. Cele două Ateliere Officers sunt obligatorii pentru Secretarii de Atelier/ELSA Spirits.</p>
-<p class="ds-a4-p"><strong>Ce este Atelierul Newbies?</strong> Acest atelier este susținut de Președintele ELSA România și este dedicat tuturor membrilor care participă pentru prima dată la Întrunirea Consiliului Național, pentru a se familiariza cu programul, cu natura activităților, cu scopul evenimentului și cu structura ELSA România. Obiectivul Atelierului Newbies este acela de a facilita înțelegerea evenimentului național, având în vedere volumul mare de informații transmise.</p>
-<h2 class="ds-sec-title" style="margin-top:16px;">Reguli de semnalare prin folosirea degetelor (finger rules)</h2>
-<p class="ds-a4-p"><strong>De ce?</strong> Pentru a lucra mai eficient în timpul atelierelor și pentru a lua cuvântul într-un mod ordonat.</p>
-<ul class="ds-a4-ul" style="margin-bottom:14px;">
-  <li><strong>Ridicarea degetului arătător și mijlociu:</strong> Idee nouă;</li>
-  <li><strong>Ridicarea degetului arătător:</strong> Directă/Replică;</li>
-  <li><strong>Ridicarea a trei degete:</strong> Neimportant/Redundant;</li>
-  <li><strong>Ridicarea degetului mic:</strong> Comentariu de natură tehnică;</li>
-  <li><strong>Ridicarea/Coborârea degetului mare:</strong> Sunt de acord cu ideea/Nu sunt de acord cu ideea.</li>
-</ul>
-<p class="ds-a4-p" style="margin-bottom:6px;"><strong>Prioritatea gesturilor se acordă în următoarea ordine:</strong></p>
+    return `<p class="ds-a4-p" style="margin-bottom:22px;"><strong>Cine este ELSA Spirit?</strong> ELSA Spirit este ales dintre participanții din cadrul unui atelier, acesta având un dublu rol, anume să mențină nivelul ridicat de entuziasm și energie și să îi „sancționeze” pe acei participanți care perturbă buna desfășurare a atelierelor sau nu respectă regulile stabilite anterior. Aceste lucruri sunt făcute prin activități specifice, care pot fi propuse de către Vicepreședintele Resurse Umane ELSA România, alături de membrul specific din Echipa Națională.</p>
+<p class="ds-a4-p" style="margin-bottom:22px;"><strong>Ce sunt Atelierele Officers?</strong> În cadrul Atelierelor Officers, membrii ce au fost aleși Secretari de Atelier, respectiv ELSA Spirits, vor fi instruiți de către Secretarul General ELSA România, respectiv de către Vicepreședintele Resurse Umane ELSA România. Scopul acestei instruiri este de a stabili o serie de reguli pe care persoanele alese le vor pune în aplicare în timpul Atelierelor de Lucru. Cele două Ateliere Officers sunt obligatorii pentru Secretarii de Atelier/ELSA Spirits.</p>
+<p class="ds-a4-p" style="margin-bottom:22px;"><strong>Ce este Atelierul Newbies?</strong> Acest atelier este susținut de Președintele ELSA România și este dedicat tuturor membrilor care participă pentru prima dată la Întrunirea Consiliului Național, pentru a se familiariza cu programul, cu natura activităților, cu scopul evenimentului și cu structura ELSA România. Obiectivul Atelierului Newbies este acela de a facilita înțelegerea evenimentului național, având în vedere volumul mare de informații transmise.</p>
+<h2 class="ds-sec-title" style="margin-top:46px;margin-bottom:24px;padding-left:28px;">Reguli de semnalare prin folosirea degetelor (finger rules)</h2>
+<p class="ds-a4-p" style="margin-bottom:18px;"><em><strong>De ce?</strong></em> Pentru a lucra mai eficient în timpul atelierelor și pentru a lua cuvântul într-un mod ordonat.</p>
+<div class="ds-finger-rules">
+  <p><em><strong>Ridicarea degetului arătător și mijlociu: Idee nouă;</strong></em></p>
+  <p><em><strong>Ridicarea degetului arătător: Directă/Replică;</strong></em></p>
+  <p><em><strong>Ridicarea a trei degete: Neimportant/ Redundant;</strong></em></p>
+  <p><em><strong>Ridicarea degetului mic: Comentariu de natură tehnică;</strong></em></p>
+  <p><em><strong>Ridicarea/Coborârea degetului mare: Sunt de acord cu ideea/Nu sunt de acord cu ideea.</strong></em></p>
+</div>
+<p class="ds-a4-p" style="margin-top:24px;margin-bottom:14px;">Prioritatea gesturilor se acordă în următoarea ordine:</p>
 <ol class="ds-a4-ol">
   <li>Ridicarea degetului mic;</li>
   <li>Ridicarea a trei degete;</li>
@@ -246,8 +246,12 @@
         if (!raw.icn.openingLetterHtml) raw.icn.openingLetterHtml = defaultOpeningLetterHtml();
         if (!raw.icn.openingSignName) raw.icn.openingSignName = `Biroul Național ${raw.icn.term || '2026/2027'}`;
         if (!raw.icn.openingSignRole) raw.icn.openingSignRole = `Biroul Național ELSA România ${raw.icn.term || '2026/2027'}`;
-        if (!raw.icn.infoIcnHtml) raw.icn.infoIcnHtml = defaultInfoIcnHtml(raw.icn.edition || 'LVIII');
-        if (!raw.icn.infoSpiritHtml) raw.icn.infoSpiritHtml = defaultInfoSpiritHtml();
+        if (!raw.icn.infoIcnHtml || !raw.icn.infoIcnHtml.includes('margin-bottom:26px')) {
+          raw.icn.infoIcnHtml = defaultInfoIcnHtml(raw.icn.edition || 'LVIII');
+        }
+        if (!raw.icn.infoSpiritHtml || raw.icn.infoSpiritHtml.includes('<li><strong>Ridicarea degetului')) {
+          raw.icn.infoSpiritHtml = defaultInfoSpiritHtml();
+        }
         if (!raw.icn.areaNames || !Object.keys(raw.icn.areaNames).length) {
           raw.icn.areaNames = defaultAreaNames();
         }
