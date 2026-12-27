@@ -98,6 +98,172 @@
   const GENERAL_KEYS = new Set(GENERAL_PAGES.map(p => p.key));
   const AREA_KEYS = new Set(AREA_PAGES.map(p => p.key));
 
+  const RO_WEEKDAYS = ['Luni', 'Marți', 'Miercuri', 'Joi', 'Vineri', 'Sâmbătă', 'Duminică'];
+  const RO_MONTHS = ['ianuarie', 'februarie', 'martie', 'aprilie', 'mai', 'iunie', 'iulie', 'august', 'septembrie', 'octombrie', 'noiembrie', 'decembrie'];
+
+  function parseDayLabel(str, fallbackIdx = 0) {
+    const defW = RO_WEEKDAYS[Math.min(6, 3 + fallbackIdx)] || 'Joi';
+    const defN = Math.min(31, 19 + fallbackIdx);
+    const defM = 'noiembrie';
+    const raw = String(str || '').trim();
+    const m = raw.match(/^([^,\d]+?)\s*,\s*(\d{1,2})\s+(.+)$/i);
+    if (!m) return { weekday: defW, num: defN, month: defM };
+    const wHit = RO_WEEKDAYS.find(w => w.toLowerCase() === m[1].trim().toLowerCase()) || defW;
+    const nVal = Math.max(1, Math.min(31, parseInt(m[2], 10) || defN));
+    const mHit = RO_MONTHS.find(mo => mo.toLowerCase() === m[3].trim().toLowerCase()) || defM;
+    return { weekday: wHit, num: nVal, month: mHit };
+  }
+
+  // Per-page review / approval workflow (strictly Marketing, PR & President)
+  const DOC_REVIEWER_EMAILS = new Set([
+    'marketing@ro.elsa.org',
+    'publicrelations@ro.elsa.org',
+    'president@ro.elsa.org'
+  ]);
+  const REVIEWER_SHORT_ROLE = {
+    'marketing@ro.elsa.org': 'MKT',
+    'publicrelations@ro.elsa.org': 'PR',
+    'president@ro.elsa.org': 'Președinte'
+  };
+
+  function isDocReviewer() {
+    const email = (window.getElsaActiveUser?.()?.email || '').toLowerCase();
+    return DOC_REVIEWER_EMAILS.has(email);
+  }
+
+  function getReviewKey(scope, page, tpl = docState.activeTpl) {
+    if (tpl === 'report') return 'report:main';
+    if (scope === 'GENERAL') return `general:${page}`;
+    return `area:${scope}:${page}`;
+  }
+
+  function currentReviewKey() {
+    return getReviewKey(docState.activeScope, docState.activeIcnPage);
+  }
+
+  function getPageReview(key) {
+    return docState.icn?.pageReviews?.[key] || null;
+  }
+
+  function isScopeFullyApproved(scope) {
+    const list = scope === 'GENERAL' ? GENERAL_PAGES : AREA_PAGES;
+    return list.length > 0 && list.every(pg => getPageReview(getReviewKey(scope, pg.key, 'icn'))?.status === 'approved');
+  }
+
+  function formatShortStamp(d = new Date()) {
+    const pad = n => String(n).padStart(2, '0');
+    return `${pad(d.getDate())}.${pad(d.getMonth() + 1)}, ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+
+  function buildReviewControlHtml(key = currentReviewKey()) {
+    const rev = getPageReview(key);
+    const canRev = isDocReviewer();
+    const isOk = rev?.status === 'approved';
+    const isStale = !isOk && rev?.modifiedAfterReview;
+    const byShort = esc(rev?.byRole || 'BN');
+    const byFull = esc(rev?.byName || rev?.byEmail || byShort);
+    const at = esc(rev?.at || '');
+
+    if (canRev) {
+      if (isOk) {
+        return `<button class="ds-rev-btn is-ok" id="dsToggleReviewBtn" type="button" title="Aprobat de ${byFull} (${at}) — click pentru a anula aprobarea"><span class="ds-rev-ic">✓</span> Verificat · ${byShort}</button>`;
+      }
+      if (isStale) {
+        return `<button class="ds-rev-btn is-stale" id="dsToggleReviewBtn" type="button" title="Pagină modificată după ultima verificare — click pentru re-aprobare"><span class="ds-rev-ic">↻</span> Re-verifică</button>`;
+      }
+      return `<button class="ds-rev-btn is-pending" id="dsToggleReviewBtn" type="button" title="Confirmă că pagina este verificată și gata de export"><span class="ds-rev-ic">○</span> Verifică</button>`;
+    }
+
+    if (isOk) {
+      return `<span class="ds-rev-badge is-ok" title="Verificat de ${byShort} (${byFull}) · ${at}"><span class="ds-rev-ic">✓</span> Aprobat export</span>`;
+    }
+    if (isStale) {
+      return `<span class="ds-rev-badge is-stale" title="Modificat după verificare — așteaptă confirmare de la MKT, PR sau Președinte"><span class="ds-rev-ic">↻</span> În așteptare</span>`;
+    }
+    return `<span class="ds-rev-badge is-pending" title="În așteptare aprobare de la Marketing, PR sau Președinte"><span class="ds-rev-ic">⏳</span> În așteptare</span>`;
+  }
+
+  function buildReviewSidebarNoteHtml(key = currentReviewKey()) {
+    const rev = getPageReview(key);
+    if (rev?.status === 'approved') {
+      return `<div class="ds-rev-note is-ok"><strong>✓ Pagină verificată</strong><span>Aprobată de ${esc(rev.byRole || 'BN')} · ${esc(rev.at || '')} — gata pentru export.</span></div>`;
+    }
+    if (rev?.modifiedAfterReview) {
+      return `<div class="ds-rev-note is-stale"><strong>↻ Modificat după verificare</strong><span>Așteaptă o nouă confirmare de la MKT, PR sau Președinte.</span></div>`;
+    }
+    return `<div class="ds-rev-note is-pending"><strong>⏳ În așteptare verificare</strong><span>Marketing, PR sau Președintele confirmă textul înainte de export.</span></div>`;
+  }
+
+  function pageRevBadgeChar(key) {
+    const rev = getPageReview(key);
+    if (rev?.status === 'approved') return `<span class="ds-pg-rev is-ok" title="Verificat de ${esc(rev.byRole || 'BN')} · ${esc(rev.at || '')}">✓</span>`;
+    if (rev?.modifiedAfterReview) return `<span class="ds-pg-rev is-stale" title="Modificat după verificare">↻</span>`;
+    return `<span class="ds-pg-rev is-pending" title="În așteptare aprobare"></span>`;
+  }
+
+  function updateReviewUiInline() {
+    const slot = document.getElementById('dsPageReviewSlot');
+    if (slot) {
+      slot.innerHTML = buildReviewControlHtml();
+      bindReviewToggle(document.getElementById('docStudioCanvas'));
+    }
+    const note = document.getElementById('dsSidebarReviewNote');
+    if (note) note.innerHTML = buildReviewSidebarNoteHtml();
+    document.querySelectorAll('#browserSidebarContextual [data-ds-page]').forEach(btn => {
+      const pgKey = btn.dataset.dsPage;
+      const old = btn.querySelector('.ds-pg-rev');
+      const html = pageRevBadgeChar(getReviewKey(docState.activeScope, pgKey));
+      if (old) old.outerHTML = html;
+    });
+    const canvas = document.getElementById('docStudioCanvas');
+    if (canvas) refreshAreaPillCounts(canvas);
+  }
+
+  function markReviewKeysStale(keys) {
+    if (!keys?.length || isDocReviewer() || docState.activeTpl !== 'icn') return;
+    if (!docState.icn.pageReviews) docState.icn.pageReviews = {};
+    const now = Date.now();
+    let changed = false;
+    keys.forEach(k => {
+      const prev = docState.icn.pageReviews[k];
+      if (prev && prev.status === 'approved') {
+        docState.icn.pageReviews[k] = {
+          status: 'pending',
+          modifiedAfterReview: true,
+          byName: '',
+          byRole: '',
+          byEmail: '',
+          at: formatShortStamp()
+        };
+        ensureSyncMeta();
+        docState.icn.fieldTs[`pageReviews:${k}`] = now;
+        changed = true;
+      }
+    });
+    if (changed) updateReviewUiInline();
+  }
+
+  function markFieldKeyStale(fieldKey) {
+    if (!fieldKey || fieldKey.startsWith('pageReviews:')) return;
+    if (fieldKey.startsWith('covers:')) return markReviewKeysStale(['general:covers']);
+    if (fieldKey === 'scheduleBlocks' || fieldKey === 'colorScheme' || fieldKey === 'days') return markReviewKeysStale(['general:general-schedule']);
+    if (fieldKey === 'openingLetterHtml' || fieldKey === 'openingSignName' || fieldKey === 'openingSignRole' || fieldKey === 'signatures:main') return markReviewKeysStale(['general:letter']);
+    if (fieldKey === 'infoIcnHtml') return markReviewKeysStale(['general:info-icn']);
+    if (fieldKey === 'infoSpiritHtml') return markReviewKeysStale(['general:info-spirit']);
+    if (fieldKey.startsWith('areaNames:')) {
+      const code = fieldKey.split(':')[1];
+      return markReviewKeysStale(['general:areas-list', ...(code ? [`area:${code}:area-letter`] : [])]);
+    }
+    if (fieldKey.startsWith('areaLettersHtml:') || fieldKey.startsWith('areaSignRoles:') || fieldKey.startsWith('signatures:')) {
+      const code = fieldKey.split(':')[1];
+      if (code) return markReviewKeysStale([`area:${code}:area-letter`]);
+    }
+    if (fieldKey.startsWith('areaSplits:')) {
+      const code = fieldKey.split(':')[1];
+      if (code) return markReviewKeysStale([`area:${code}:area-schedule`]);
+    }
+  }
+
   const DEFAULT_COLOR_SCHEME = {
     arrival: '#B3C8F9',
     meals: '#CCCCCC',
@@ -198,6 +364,7 @@
         areaLettersHtml: {},
         areaSignRoles: {},
         areaNames: defaultAreaNames(),
+        pageReviews: {},
         workshops: [
           {
             id: 'ws-1',
@@ -258,6 +425,7 @@
         if (!raw.icn.areaLettersHtml) raw.icn.areaLettersHtml = {};
         if (!raw.icn.areaSignRoles) raw.icn.areaSignRoles = {};
         if (!raw.icn.areaSplits) raw.icn.areaSplits = {};
+        if (!raw.icn.pageReviews || typeof raw.icn.pageReviews !== 'object') raw.icn.pageReviews = {};
         if (!Array.isArray(raw.icn.jointRequests)) raw.icn.jointRequests = [];
         if (!Array.isArray(raw.icn.workshops)) raw.icn.workshops = [];
         return raw;
@@ -284,10 +452,16 @@
   function touchField(key) {
     ensureSyncMeta();
     docState.icn.fieldTs[key] = Date.now();
+    markFieldKeyStale(key);
   }
 
   function touchWorkshop(w) {
-    if (w) w.updatedAt = Date.now();
+    if (!w) return;
+    w.updatedAt = Date.now();
+    const areas = [w.ownerArea, ...(w.jointAreas || [])].filter(Boolean);
+    const keys = [];
+    areas.forEach(code => { keys.push(`area:${code}:area-schedule`, `area:${code}:breakdown`); });
+    markReviewKeysStale(keys);
   }
 
   function buildSyncPayload() {
@@ -327,7 +501,7 @@
       }
     });
 
-    ['covers', 'signatures', 'areaLettersHtml', 'areaSignRoles', 'areaNames', 'areaSplits'].forEach(mapKey => {
+    ['covers', 'signatures', 'areaLettersHtml', 'areaSignRoles', 'areaNames', 'areaSplits', 'pageReviews'].forEach(mapKey => {
       if (!remote[mapKey] || typeof remote[mapKey] !== 'object') return;
       if (!docState.icn[mapKey]) docState.icn[mapKey] = {};
       Object.keys(remote[mapKey]).forEach(subKey => {
@@ -860,7 +1034,7 @@ ${areaSections}
               <thead>
                 <tr>
                   <th class="ds-sg-time">Ora</th>
-                  ${docState.icn.days.map((day, di) => `<th><input class="ds-sg-day-inp" data-sg-day-lbl="${di}" value="${esc(day)}" /></th>`).join('')}
+                  ${docState.icn.days.map((day, di) => `<th><button type="button" class="ds-sg-day-btn" data-sg-day-pick="${di}" title="Alege ziua săptămânii, data și luna">${esc(day)}</button></th>`).join('')}
                 </tr>
               </thead>
               <tbody>${rowsHtml}</tbody>
@@ -1012,19 +1186,59 @@ ${areaSections}
       spanEl.addEventListener('blur', onBlur);
     };
 
-    canvas.querySelectorAll('[data-sg-day-lbl]').forEach(inp => {
-      inp.addEventListener('change', () => {
-        const di = Number(inp.dataset.sgDayLbl);
-        const oldDay = docState.icn.days[di];
-        const newDay = inp.value.trim() || oldDay;
-        if (newDay !== oldDay) {
-          docState.icn.days[di] = newDay;
-          touchField('days');
-          // Migrate all workshops on oldDay so none silently vanish from Orar arie or Breakdown!
-          (docState.icn.workshops || []).forEach(ws => { if (ws.day === oldDay) { ws.day = newDay; touchWorkshop(ws); } });
-        }
-        save(true);
-        syncInspectorFromSelection(canvas);
+    canvas.querySelectorAll('[data-sg-day-pick]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const di = Number(btn.dataset.sgDayPick);
+        const curStr = docState.icn.days[di] || '';
+        const parsed = parseDayLabel(curStr, di);
+        const modal = document.getElementById('formModal');
+        const form = document.getElementById('formModalBody');
+        if (!modal || !form) return;
+        modal.querySelector('.modal-dialog')?.classList.remove('pm-task-dialog');
+        document.getElementById('formModalTitle').textContent = `Data zilei ${di + 1}`;
+        form.innerHTML = `
+          <div class="ds-day-picker-grid">
+            <label class="field"><span>Ziua săptămânii</span>
+              <select id="dsDpWeek">${RO_WEEKDAYS.map(w => `<option value="${w}" ${parsed.weekday === w ? 'selected' : ''}>${w}</option>`).join('')}</select>
+            </label>
+            <label class="field"><span>Zi (1–31)</span>
+              <select id="dsDpNum">${Array.from({ length: 31 }, (_, i) => i + 1).map(n => `<option value="${n}" ${parsed.num === n ? 'selected' : ''}>${n}</option>`).join('')}</select>
+            </label>
+            <label class="field"><span>Luna</span>
+              <select id="dsDpMonth">${RO_MONTHS.map(m => `<option value="${m}" ${parsed.month === m ? 'selected' : ''}>${m}</option>`).join('')}</select>
+            </label>
+          </div>
+          <div class="ds-day-preview">Afișat în orar: <strong id="dsDpPreview">${parsed.weekday}, ${parsed.num} ${parsed.month}</strong></div>
+          <div class="panel-actions" style="justify-content:flex-end;gap:8px;margin-top:12px;">
+            <button class="btn-secondary btn-sm" type="button" data-dp-cancel>Anulează</button>
+            <button class="btn-primary btn-sm" type="submit">Salvează data</button>
+          </div>`;
+        const wSel = form.querySelector('#dsDpWeek');
+        const nSel = form.querySelector('#dsDpNum');
+        const mSel = form.querySelector('#dsDpMonth');
+        const prevEl = form.querySelector('#dsDpPreview');
+        const syncPrev = () => { if (prevEl) prevEl.textContent = `${wSel.value}, ${nSel.value} ${mSel.value}`; };
+        wSel.addEventListener('change', syncPrev);
+        nSel.addEventListener('change', syncPrev);
+        mSel.addEventListener('change', syncPrev);
+        form.querySelector('[data-dp-cancel]')?.addEventListener('click', () => modal.classList.add('is-hidden'));
+        form.onsubmit = ev => {
+          ev.preventDefault();
+          const newDay = `${wSel.value}, ${nSel.value} ${mSel.value}`;
+          const dupIdx = docState.icn.days.findIndex((d, idx) => idx !== di && d === newDay);
+          if (dupIdx >= 0) {
+            return toast(`Ziua „${newDay}” este deja setată la coloana ${dupIdx + 1}.`, 'warn');
+          }
+          if (newDay !== curStr) {
+            docState.icn.days[di] = newDay;
+            (docState.icn.workshops || []).forEach(ws => { if (ws.day === curStr) { ws.day = newDay; ws.updatedAt = Date.now(); } });
+            touchField('days');
+            save(true);
+            renderCanvas();
+          }
+          modal.classList.add('is-hidden');
+        };
+        modal.classList.remove('is-hidden');
       });
     });
 
@@ -1373,8 +1587,9 @@ ${areaSections}
           <div class="tool-group">
             <div class="group-label">${isGeneral ? 'Pagini Generale (1–6)' : `${esc(areaObj.code)} — Pagini Arie (1–3)`}</div>
             <div class="ds-page-nav">
-              ${pagesList.map(pg => `<button class="side-item ${docState.activeIcnPage === pg.key ? 'is-active' : ''}" data-ds-page="${pg.key}" type="button"><span>${pg.label}</span></button>`).join('')}
+              ${pagesList.map(pg => `<button class="side-item ${docState.activeIcnPage === pg.key ? 'is-active' : ''}" data-ds-page="${pg.key}" type="button"><span>${pg.label}</span>${pageRevBadgeChar(getReviewKey(docState.activeScope, pg.key))}</button>`).join('')}
             </div>
+            <div id="dsSidebarReviewNote">${buildReviewSidebarNoteHtml()}</div>
           </div>
         ` : `
           <div class="tool-group">
@@ -1419,16 +1634,18 @@ ${areaSections}
     return `
       <div class="ds-area-strip">
         <div class="ds-area-pills">
-          <button class="route-pill ${isGen ? 'is-active' : ''}" data-ds-scope="GENERAL" type="button">General</button>
+          <button class="route-pill ${isGen ? 'is-active' : ''}" data-ds-scope="GENERAL" type="button">General${isScopeFullyApproved('GENERAL') ? ' <span class="ds-pill-ok-dot" title="Toate paginile generale sunt verificate">✓</span>' : ''}</button>
           <span class="ds-pill-divider" aria-hidden="true"></span>
           ${AREAS.map(a => {
             const cnt = getAreaWorkshops(a.code).length;
             const reqCnt = getPendingJointRequestsFor(a.code).length;
+            const okDot = isScopeFullyApproved(a.code) ? ' <span class="ds-pill-ok-dot" title="Toate paginile ariei sunt verificate">✓</span>' : '';
             const active = !isGen && docState.activeScope === a.code;
-            return `<button class="route-pill ${active ? 'is-active' : ''}" data-ds-scope="${a.code}" type="button">${a.code}${cnt ? ` <span class="ds-pill-cnt">${cnt}</span>` : ''}${reqCnt ? ` <span class="ds-pill-req-dot" title="${reqCnt} cereri Joint primite">${reqCnt}</span>` : ''}</button>`;
+            return `<button class="route-pill ${active ? 'is-active' : ''}" data-ds-scope="${a.code}" type="button">${a.code}${cnt ? ` <span class="ds-pill-cnt">${cnt}</span>` : ''}${reqCnt ? ` <span class="ds-pill-req-dot" title="${reqCnt} cereri Joint primite">${reqCnt}</span>` : ''}${okDot}</button>`;
           }).join('')}
         </div>
         <div class="ds-strip-actions">
+          <span id="dsPageReviewSlot">${buildReviewControlHtml()}</span>
           ${!isCovers ? `
             <div class="ds-zoom-ctrl" role="group" aria-label="Zoom pagină A4">
               <button class="ds-zoom-btn" id="dsZoomOutBtn" type="button" title="Zoom out">−</button>
@@ -1745,12 +1962,61 @@ ${areaSections}
   }
 
   function refreshAreaPillCounts(canvas) {
+    const genBtn = canvas.querySelector('[data-ds-scope="GENERAL"]');
+    if (genBtn) {
+      genBtn.innerHTML = `General${isScopeFullyApproved('GENERAL') ? ' <span class="ds-pill-ok-dot" title="Toate paginile generale sunt verificate">✓</span>' : ''}`;
+    }
     AREAS.forEach(a => {
       const btn = canvas.querySelector(`[data-ds-scope="${a.code}"]`);
       if (!btn) return;
       const cnt = getAreaWorkshops(a.code).length;
       const reqCnt = getPendingJointRequestsFor(a.code).length;
-      btn.innerHTML = `${a.code}${cnt ? ` <span class="ds-pill-cnt">${cnt}</span>` : ''}${reqCnt ? ` <span class="ds-pill-req-dot" title="${reqCnt} cereri Joint primite">${reqCnt}</span>` : ''}`;
+      const okDot = isScopeFullyApproved(a.code) ? ' <span class="ds-pill-ok-dot" title="Toate paginile ariei sunt verificate">✓</span>' : '';
+      btn.innerHTML = `${a.code}${cnt ? ` <span class="ds-pill-cnt">${cnt}</span>` : ''}${reqCnt ? ` <span class="ds-pill-req-dot" title="${reqCnt} cereri Joint primite">${reqCnt}</span>` : ''}${okDot}`;
+    });
+  }
+
+  function bindReviewToggle(canvas) {
+    const btn = canvas?.querySelector('#dsToggleReviewBtn');
+    if (!btn) return;
+    btn.addEventListener('click', () => {
+      if (!isDocReviewer()) return toast('Doar Marketing, PR și Președintele pot confirma verificarea paginilor.', 'warn');
+      if (!docState.icn.pageReviews) docState.icn.pageReviews = {};
+      const key = currentReviewKey();
+      const prev = docState.icn.pageReviews[key];
+      const user = window.getElsaActiveUser?.() || {};
+      const email = (user.email || '').toLowerCase();
+      const now = Date.now();
+      if (prev?.status === 'approved') {
+        docState.icn.pageReviews[key] = {
+          status: 'pending',
+          modifiedAfterReview: false,
+          byName: '',
+          byRole: '',
+          byEmail: '',
+          at: ''
+        };
+        ensureSyncMeta();
+        docState.icn.fieldTs[`pageReviews:${key}`] = now;
+        save(true);
+        updateReviewUiInline();
+        toast('Pagina a revenit la „În așteptare verificare”.', 'info');
+      } else {
+        const shortRole = REVIEWER_SHORT_ROLE[email] || user.role || 'Admin';
+        docState.icn.pageReviews[key] = {
+          status: 'approved',
+          modifiedAfterReview: false,
+          byName: user.name || shortRole,
+          byRole: shortRole,
+          byEmail: email,
+          at: formatShortStamp()
+        };
+        ensureSyncMeta();
+        docState.icn.fieldTs[`pageReviews:${key}`] = now;
+        save(true);
+        updateReviewUiInline();
+        toast(`Pagină marcată ca verificată (${shortRole}) — gata de export!`, 'success');
+      }
     });
   }
 
@@ -2731,6 +2997,7 @@ ${areaSections}
     }));
     canvas.querySelector('#dsStripNewDoc')?.addEventListener('click', openNewDocSetup);
     canvas.querySelector('#dsStripPrintBtn')?.addEventListener('click', openFullPrintPdf);
+    bindReviewToggle(canvas);
 
     // Zoom controls (Fit / 100% / − / + / Ctrl+Wheel)
     const setZoom = (mode, level) => {
@@ -2935,9 +3202,9 @@ ${areaSections}
     const modal = document.getElementById('formModal');
     modal.querySelector('.modal-dialog')?.classList.remove('pm-task-dialog');
     const form = document.getElementById('formModalBody');
-    document.getElementById('formModalTitle').textContent = 'Creează Document (Google Docs)';
+    document.getElementById('formModalTitle').textContent = 'Creează Document';
     form.innerHTML = `
-      <p class="muted small" style="margin-bottom:10px;">Alege template-ul documentului. Se creează instant un <strong>Google Doc colaborativ</strong> în Drive (tab nou, zero lag) și un task general în <strong>Management</strong>.</p>
+      <p class="muted small" style="margin-bottom:10px;">Alege template-ul documentului. Se deschide editorul colaborativ și se adaugă un task general în <strong>Management</strong>. Poți deschide oricând copia în Google Docs din bara de sus a editorului.</p>
       <label class="field"><span>Template</span>
         <select id="dsSetupTpl">
           <option value="icn" ${docState.activeTpl === 'icn' ? 'selected' : ''}>Materiale de Lucru (ICN)</option>
@@ -2950,8 +3217,7 @@ ${areaSections}
       </div>
       <label class="field"><span>Deadline pentru BN</span><input type="date" id="dsSetupDue" value="${new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10)}" required /></label>
       <div class="panel-actions" style="justify-content:flex-end;gap:8px;margin-top:12px;">
-        <button class="btn-secondary btn-sm" type="button" data-cancel-setup>Doar editorul</button>
-        <button class="btn-primary btn-sm" type="submit">Creează Google Docs ↗</button>
+        <button class="btn-primary btn-sm" type="submit">Creează</button>
       </div>
     `;
     const tplSel = form.querySelector('#dsSetupTpl');
@@ -2969,8 +3235,7 @@ ${areaSections}
         locInp.value = docState.icn.location || 'BUZIAȘ';
       }
     });
-    form.querySelector('[data-cancel-setup]').addEventListener('click', () => { modal.classList.add('is-hidden'); openStudio(); });
-    form.onsubmit = async e => {
+    form.onsubmit = e => {
       e.preventDefault();
       const tpl = tplSel.value;
       docState.hasActiveDoc = true;
@@ -2986,27 +3251,11 @@ ${areaSections}
       const title = tpl === 'report'
         ? `Activity Report ICN ${docState.report.edition} (${docState.report.term})`
         : `Materiale ICN ${docState.icn.edition} — ${docState.icn.location}`;
-      save();
-
-      if (window.ELSA_API?.accessToken) {
-        try {
-          const cfg = window.ELSA_API.loadConfig();
-          const html = tpl === 'report'
-            ? `<!DOCTYPE html><html><head><meta charset="utf-8"></head><body style="font-family: Times New Roman;"><h1 align="center"><font face="Times New Roman" color="#092F87">${esc(title)}</font></h1><p><font face="Times New Roman">Deadline BN: ${esc(deadline)}</font></p></body></html>`
-            : buildCleanGoogleDocsHtml(title, deadline);
-          const gdoc = await window.ELSA_API.createGoogleDocFromHtml(cfg, title, html);
-          docState.liveDocs.unshift({ id: gdoc.id, title: gdoc.name, url: gdoc.url, deadline });
-          save();
-          window.ELSA_API.saveGeneratedDocsToDrive(cfg, docState.liveDocs).catch(() => {});
-          window.ELSA_PM?.addTask?.({ title: `[Document] ${title}`, area: 'BN', priority: 'high', dueDate: deadline, links: [{ id: 'lnk-' + Date.now(), type: 'docs', label: 'Google Doc Live', url: gdoc.url }] });
-          window.open(gdoc.url, '_blank', 'noopener');
-          toast('Google Doc creat în tab nou (fără font Geo!) + task adăugat în Management!', 'success');
-        } catch (err) {
-          toast(`Google Doc: ${err.message}`, 'warn');
-        }
-      }
+      save(true);
+      window.ELSA_PM?.addTask?.({ title: `[Document] ${title}`, area: 'BN', priority: 'high', dueDate: deadline });
       modal.classList.add('is-hidden');
       openStudio();
+      toast('Document creat — poți începe editarea sau apăsa Google Docs ↗ din bara de sus.', 'success');
     };
     modal.classList.remove('is-hidden');
   }
@@ -3070,6 +3319,9 @@ ${areaSections}
         fresh.icn.fieldTs[`areaNames:${a.code}`] = now;
         fresh.icn.fieldTs[`areaSplits:${a.code}`] = now;
       });
+      fresh.icn.pageReviews = {};
+      GENERAL_PAGES.forEach(p => { fresh.icn.fieldTs[`pageReviews:general:${p.key}`] = now; });
+      AREAS.forEach(a => AREA_PAGES.forEach(p => { fresh.icn.fieldTs[`pageReviews:area:${a.code}:${p.key}`] = now; }));
       fresh.liveDocs = [];
       docState = fresh;
       activeWsId = '';
@@ -3125,8 +3377,7 @@ ${areaSections}
 
     stage.innerHTML = `
       <div class="ds-demo-stage-head">
-        <span>${isAreaMode ? 'Orar arie · Cum funcționează' : 'Program General · Cum funcționează'}</span>
-        <span class="ds-demo-pill">DEMO LIVE</span>
+        <span>Cum funcționează</span>
       </div>
       <div class="ds-demo-stage-body">
         <div class="ds-demo-mini-table">
@@ -3223,6 +3474,101 @@ ${areaSections}
       mBtn.classList.toggle('is-tap', mPress);
       uBtn.classList.toggle('is-tap', uPress);
       if (cap.textContent !== caption) cap.textContent = caption;
+      requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  }
+
+  // Zoomed-in spotlight mockup showing Joint chip sync + busy amber areas with looping cursor!
+  function playJointChipsDemo() {
+    cleanupTutorialDemos();
+    const cardEl = document.getElementById('coachCard');
+    const cRect = cardEl ? cardEl.getBoundingClientRect() : { left: window.innerWidth - 410, top: 180 };
+    const spaceLeft = cRect.left;
+    let stageW = Math.min(430, Math.max(300, window.innerWidth - 48));
+
+    const stage = document.createElement('div');
+    stage.className = 'ds-demo-stage';
+    if (window.innerWidth > 920 && spaceLeft > 320) {
+      stageW = Math.min(430, Math.max(296, Math.round(spaceLeft - 36)));
+      stage.style.width = `${stageW}px`;
+      stage.style.left = `${Math.round(Math.max(16, (spaceLeft - stageW) / 2))}px`;
+      stage.style.top = `${Math.round(Math.max(68, (window.innerHeight - 280) / 2))}px`;
+    } else {
+      stage.style.width = `${stageW}px`;
+      stage.style.left = `${Math.round(Math.max(12, (window.innerWidth - stageW) / 2))}px`;
+      stage.style.top = `${window.innerWidth <= 680 ? 24 : 68}px`;
+    }
+
+    const demoChips = ['IM', 'FM', 'AA', 'S&C', 'PD', 'MKT', 'RU', 'C', 'FR', 'PR'];
+    const preOn = new Set(['AA', 'S&C', 'PD']);
+    const busySet = new Set(['IM', 'C']);
+
+    stage.innerHTML = `
+      <div class="ds-demo-stage-head">
+        <span>Cum funcționează</span>
+        <span class="ds-demo-count" id="dsJointDemoCnt">4 / 5</span>
+      </div>
+      <div class="ds-joint-demo-chips">
+        ${demoChips.map(code => {
+          const cls = preOn.has(code) ? 'is-on' : (busySet.has(code) ? 'is-busy' : '');
+          return `<span class="ds-jd-chip ${cls}" data-jd-chip="${code}">${code}</span>`;
+        }).join('')}
+      </div>
+      <div class="ds-joint-demo-legend">
+        <span><i class="is-on"></i> Activă</span>
+        <span><i class="is-busy"></i> Ocupată (trimite cerere ⏳)</span>
+      </div>
+      <div class="ds-joint-demo-preview" id="dsJointDemoPrev">joint BEE × AA × S&amp;C × PD</div>
+      <div class="ds-demo-step-cap" id="dsJointDemoCap" style="margin-top:10px;">1. Click pe o arie liberă (ex: MKT)</div>
+      <div class="ds-demo-ptr" id="dsJointDemoPtr">
+        <svg viewBox="0 0 24 24" width="24" height="24" fill="#ffffff" stroke="#092F87" stroke-width="1.8"><path d="M5 3l14 9-6.5 1.5L9 20z"/></svg>
+      </div>`;
+    document.body.appendChild(stage);
+
+    const ptr = stage.querySelector('#dsJointDemoPtr');
+    const mkt = stage.querySelector('[data-jd-chip="MKT"]');
+    const cnt = stage.querySelector('#dsJointDemoCnt');
+    const prev = stage.querySelector('#dsJointDemoPrev');
+    const cap = stage.querySelector('#dsJointDemoCap');
+    if (!ptr || !mkt) return;
+
+    const sRect = stage.getBoundingClientRect();
+    const mRect = mkt.getBoundingClientRect();
+    const prRect = stage.querySelector('[data-jd-chip="PR"]').getBoundingClientRect();
+    const startX = Math.round(prRect.left - sRect.left + prRect.width / 2);
+    const startY = Math.round(prRect.top - sRect.top + prRect.height / 2 + 8);
+    const targetX = Math.round(mRect.left - sRect.left + mRect.width / 2);
+    const targetY = Math.round(mRect.top - sRect.top + mRect.height / 2);
+
+    const DUR = 4200;
+    const t0 = performance.now();
+    const frame = now => {
+      if (!stage.isConnected) return;
+      const p = ((now - t0) % DUR) / DUR;
+      const ease = t => 1 - Math.pow(1 - Math.max(0, Math.min(1, t)), 3);
+      let px = startX, py = startY, press = 1, active = false, label = '1. Click pe o arie liberă (ex: MKT)';
+      if (p < 0.30) {
+        const t = ease(p / 0.30);
+        px = startX + (targetX - startX) * t;
+        py = startY + (targetY - startY) * t;
+      } else if (p < 0.42) {
+        px = targetX; py = targetY; press = 0.82; active = true; label = '✓ Sincronizat în ambele orare!';
+      } else if (p < 0.82) {
+        px = targetX; py = targetY; active = true; label = '✓ Sincronizat în ambele orare!';
+      } else {
+        const t = ease((p - 0.82) / 0.18);
+        px = targetX + (startX - targetX) * t;
+        py = targetY + (startY - targetY) * t;
+        active = false;
+      }
+      ptr.style.transform = `translate3d(${Math.round(px - 5)}px, ${Math.round(py - 3)}px, 0) scale(${press})`;
+      mkt.classList.toggle('is-on', active);
+      mkt.classList.toggle('is-tap', p >= 0.30 && p < 0.42);
+      if (cnt.textContent !== (active ? '5 / 5' : '4 / 5')) cnt.textContent = active ? '5 / 5' : '4 / 5';
+      const txt = active ? 'joint BEE × AA × S&C × PD × MKT' : 'joint BEE × AA × S&C × PD';
+      if (prev.textContent !== txt) prev.textContent = txt;
+      if (cap.textContent !== label) cap.textContent = label;
       requestAnimationFrame(frame);
     };
     requestAnimationFrame(frame);
@@ -3343,8 +3689,8 @@ ${areaSections}
       },
       {
         badge: 'Program General · 3/4',
-        title: 'Redenumirea zilelor',
-        body: 'Apasă pe titlul oricărei zile din capul tabelului ca să îl schimbi. Toate atelierele din acea zi se mută automat odată cu noul nume.',
+        title: 'Data zilelor din program',
+        body: 'Apasă pe orice zi din capul tabelului ca să alegi din listă ziua săptămânii (Luni–Duminică), data (1–31) și luna (ianuarie–decembrie).',
         selector: '.ds-sched-grid thead',
         beforeShow: () => jump('GENERAL', 'general-schedule')
       },
@@ -3380,11 +3726,10 @@ ${areaSections}
       {
         badge: 'Orar arie · 14/20',
         title: '1. Orar arie — Merge & Unmerge',
-        body: 'Blocurile generale sunt protejate. Pe sloturile portocalii de „Ateliere”, folosești același gest din demonstrație. Dublu-click pe slot liber creează un atelier; dublu-click pe atelier îl redenumește.',
+        body: 'Blocurile generale sunt protejate. Pe sloturile portocalii de „Ateliere”, folosești același gest Merge / Unmerge ca la Program General. Dublu-click pe slot liber creează un atelier; dublu-click pe atelier îl redenumește.',
         selector: '.ds-sg-merge-row',
         preferSide: 'left',
-        beforeShow: () => jump(ensureDemoAreaWs(), 'area-schedule'),
-        afterShow: () => playScheduleDragDemo(true)
+        beforeShow: () => jump(ensureDemoAreaWs(), 'area-schedule')
       },
       {
         badge: 'Materiale · 15/20',
@@ -3405,7 +3750,9 @@ ${areaSections}
         title: 'Sincronizare Joint (arii libere, max 5)',
         body: 'Apasă chip-ul oricărei arii libere. Atelierul se sincronizează instant în orarul și breakdown-ul ambelor arii, cu participanții afișați sub titlu.',
         selector: '.ds-joint-box',
-        beforeShow: () => jump(ensureDemoAreaWs(), 'area-schedule')
+        preferSide: 'left',
+        beforeShow: () => jump(ensureDemoAreaWs(), 'area-schedule'),
+        afterShow: () => playJointChipsDemo()
       },
       {
         badge: 'Joint · 2/2',
