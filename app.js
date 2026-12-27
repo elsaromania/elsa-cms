@@ -3836,18 +3836,88 @@
       openAdminModal(tab);
     };
 
+    const goDocsHub = () => {
+      document.getElementById('adminModal')?.classList.add('is-hidden');
+      window.ELSA_DOCS?.openHub?.();
+    };
+    const memberName = getMemberGreetingName();
+    const areaInfo = getActiveAreaInfo();
+
     const steps = [
       {
-        badge: roleName,
+        badge: areaInfo.label,
         group: 'browser',
-        title: `Bun venit în ELSA Studio,\n${roleName}!`,
+        title: `Bun venit,\n${memberName}!`,
         body: isMobileView()
-          ? 'Acesta este Dashboard-ul de administrare ELSA România, adaptat pentru mobil. Preview-ul live al site-ului este ascuns automat ca să ai spațiu — îl deschizi oricând din butonul „Deschide site-ul live ↗”.'
-          : 'Acesta este Dashboard-ul de administrare al site-ului ELSA România. Bulina verde de lângă numele tău confirmă statusul sesiunii.',
-        tip: isMobileView()
-          ? 'Apasă pe „?” din dreapta-jos pentru ghidul rapid al ecranului curent.'
-          : 'Poți relua acest ghid oricând apăsând pe numele tău → „Reia tutorialul”.',
+          ? 'Acesta este spațiul intern al Biroului Național ELSA România, adaptat pentru mobil. Site-ul live se deschide oricând din butonul „Site live”.'
+          : 'Acesta este spațiul intern al Biroului Național ELSA România. Bulina verde de lângă numele tău confirmă statusul sesiunii Google.',
+        tip: 'Click oriunde în afara unei ferestre (sau ESC) o închide instant. Butonul „?” deschide ghidul pentru pagina curentă.',
         selector: isMobileView() ? '#mobileLiveSiteBtn' : '#openAccountBtn',
+        beforeShow: () => {
+          document.getElementById('adminModal')?.classList.add('is-hidden');
+          goBrowser();
+        }
+      },
+      {
+        badge: 'Navigare & Search',
+        group: 'browser',
+        title: 'Căutare rapidă & tab-uri personalizabile',
+        body: 'În stânga sus ai căutarea rapidă (Ctrl K) pentru orice pagină, articol, document sau comandă.\n\nȚine apăsat (~0,2 s) pe orice tab din bara de sus și trage-l ca să îi schimbi ordinea. Aranjamentul se salvează separat pe emailul tău.',
+        selector: '#openCmdPaletteBtn',
+        preferSide: 'right',
+        beforeShow: () => {
+          document.getElementById('adminModal')?.classList.add('is-hidden');
+          goBrowser();
+        }
+      },
+      {
+        badge: 'Sertar acțiuni',
+        group: 'browser',
+        title: 'Sertarul din stânga (pliabil)',
+        body: 'De aici pornești rapid articole, pagini sau documente. „Continuă doc.” deschide exact ultimul document la care a lucrat funcția ta, iar „Site live” afișează site-ul public doar când ai nevoie de el.',
+        tip: 'Apasă săgeata „‹” ca să restrângi bara doar la iconițe.',
+        selector: '#homeSidebar',
+        preferSide: 'right',
+        beforeShow: () => {
+          document.getElementById('adminModal')?.classList.add('is-hidden');
+          goBrowser();
+        }
+      },
+      {
+        badge: 'Home Hub',
+        group: 'browser',
+        title: 'Home-ul ariei tale',
+        body: 'Aici rămân doar elementele permanente ale funcției tale: taskuri deschise, documente active, următoarele 7 zile și articolele/documentele recente.\n\nLista „Taskurile ariei” din partea de jos se extinde și se restrânge cu un singur click.',
+        selector: '#homeHubCanvas',
+        preferSide: 'left',
+        beforeShow: () => {
+          document.getElementById('adminModal')?.classList.add('is-hidden');
+          goBrowser();
+        }
+      },
+      {
+        badge: 'Documente',
+        group: 'docs-hub',
+        title: 'Spațiul de documente (Profil & Partajare)',
+        body: 'Aici vezi toate documentele active și le poți filtra după „Toate”, „Profil [ARIE]” (private pe aria ta) sau „Partajate” (vizibile colegilor).\n\nNotele, rapoartele și cererile se sincronizează live prin Google Drive.',
+        selector: '.dhub-head',
+        beforeShow: goDocsHub
+      },
+      {
+        badge: 'Documente · Acțiuni',
+        group: 'docs-hub',
+        title: 'Creează & partajează documente',
+        body: 'Apasă „+ Document nou” pentru a porni Materiale de lucru ICN, un Activity Report sau o Notă liberă. Fiecare document custom are buton de „Partajare” ca să alegi dacă rămâne privat pe profilul ariei sau vizibil colegilor.',
+        tip: 'Materialele de lucru ICN au propriul lor tutorial detaliat (20 de pași) în interior — apasă „?” după ce le deschizi.',
+        selector: '#dhubNewBtn',
+        beforeShow: goDocsHub
+      },
+      {
+        badge: 'Management',
+        group: 'browser',
+        title: 'Taskuri & Calendar BN',
+        body: 'Tab-ul „Management” grupează taskurile filtrate automat pe aria ta („Aria mea”), sarcinile tale („Taskurile mele”) și imaginea completă („Toate BN”). La prima deschidere pornește automat ghidul dedicat.',
+        selector: '[data-tab="projects"]',
         beforeShow: () => {
           document.getElementById('adminModal')?.classList.add('is-hidden');
           goBrowser();
@@ -4103,13 +4173,13 @@
       });
     }
 
-    // Files & Media Library — doar pentru rolurile cu acces la scris articole
+    // Files & Media Library (mutat în CMS → Identitate) — doar pentru rolurile cu acces la scris articole
     if (p.canWriteArticles) {
       steps.push({
         badge: 'Files · Pas 1',
         group: 'files',
         title: 'Import articole din Google Docs',
-        body: 'Pentru a copia articole din Google Docs, lipește textul în caseta din stânga și apasă „Deschide ca Draft Articol” pentru formatare curată.',
+        body: 'Secțiunea Files & Media se află acum în CMS, deasupra lui „Branding & Proiecte”. Lipește textul din Google Docs în caseta din stânga și apasă „Deschide ca Draft Articol” pentru formatare curată.',
         selector: '#docsImportInput',
         beforeShow: goFiles
       });
@@ -4118,7 +4188,7 @@
         group: 'files',
         title: 'Încarcă și adaugă metadate pozei',
         body: 'Încarcă orice imagine (PNG/JPG) — este optimizată și salvată în Bibliotecă pentru utilizări viitoare.\nImediat după încărcare (sau apăsând „Editează” pe card) poți completa descrierea (alt) și legenda/creditul foto, care se completează automat când folosești poza în articole.',
-        selector: '#view-files .file-upload-label',
+        selector: '#cmsFilesPanel .file-upload-label',
         beforeShow: goFiles
       });
       steps.push({
@@ -4149,14 +4219,40 @@
       });
     }
 
-    // Admin Console: întâi arătăm unde se găsește pe site, apoi walkthrough pe fiecare tab + pași separați pentru Reset
+    // Inbox Feedback (strict Marketing) vs Butonul „!” (toți ceilalți)
+    if (emailLow === 'marketing@ro.elsa.org') {
+      steps.push({
+        badge: 'Inbox Feedback',
+        group: 'docs-hub',
+        title: 'Requested Features & Bug Reports',
+        body: 'Când colegii din celelalte arii apasă iconița „!” și trimit idei sau raportează buguri, mesajele ajung automat și live în două note private din „Documente → Profil MKT”: „Requested Features” și „Bug Reports”.',
+        selector: '[data-dhub-flt="private"]',
+        beforeShow: goDocsHub
+      });
+    } else {
+      steps.push({
+        badge: 'Feedback & Buguri',
+        group: 'feedback',
+        title: 'Cere funcționalități sau raportează buguri',
+        body: 'Ai o idee nouă sau ai găsit o eroare? Apasă iconița „!” din dreapta sus, alege „Cere o funcționalitate” sau „Raportează un bug” și scrie detaliile.\n\nMesajul tău ajunge automat și live la Marketing împreună cu numele funcției tale.',
+        selector: '#openFeedbackBtn',
+        preferSide: 'left',
+        beforeShow: () => {
+          document.getElementById('adminModal')?.classList.add('is-hidden');
+          goBrowser();
+        }
+      });
+    }
+
+    // Admin Console: acum situat în colțul stânga-jos al sertarului din stânga
     if (isFull) {
       steps.push({
         badge: 'Admin Console',
         group: 'admin',
-        title: 'Unde găsești Admin Console',
-        body: 'Apasă pe rotița din bara de sus pentru a deschide fereastra Admin Console. În pașii următori îți arătăm pe rând fiecare tab din interior.',
+        title: 'Unde găsești Setări & Admin',
+        body: 'Butonul de roată s-a mutat în colțul stânga-jos al sertarului din stânga. Apasă-l pentru a deschide fereastra Admin Console (pașii următori îți arată fiecare tab).',
         selector: '#openAdminBtn',
+        preferSide: 'right',
         beforeShow: () => {
           document.getElementById('adminModal')?.classList.add('is-hidden');
           goBrowser();
@@ -4494,8 +4590,36 @@
     if (doneCb) doneCb();
   });
   document.getElementById('floatingHelpBtn')?.addEventListener('click', () => {
-    if (activeTab === 'docs' && window.ELSA_DOCS?.startTutorial) {
-      window.ELSA_DOCS.startTutorial(true);
+    if (activeTab === 'docs') {
+      const icnOpen = !document.getElementById('docsEditorShell')?.classList.contains('is-hidden');
+      const customOpen = !document.getElementById('customDocEditorShell')?.classList.contains('is-hidden');
+      if (icnOpen && window.ELSA_DOCS?.startTutorial) {
+        window.ELSA_DOCS.startTutorial(true);
+        return;
+      }
+      if (customOpen) {
+        onbIsContextual = true;
+        onbSteps = [{
+          badge: 'Document custom',
+          title: 'Editare, partajare & export',
+          body: 'Editezi titlul și textul direct pe pagină (salvare automată și sincronizare live în Google Drive). Din bara de sus poți schimba vizibilitatea („Partajare”), exporta „Print / PDF” sau deschide o copie în „Google Docs”.',
+          selector: '.cdoc-topbar'
+        }];
+        onbIdx = 0;
+        renderOnboardingStep();
+        return;
+      }
+      // On Documente Hub (#docsHubShell): show Documente Hub steps, NEVER the 20-step Materiale ICN editor guide!
+      const allDocsSteps = buildTutorialSteps().filter(s => s.group === 'docs-hub');
+      onbIsContextual = true;
+      onbSteps = allDocsSteps.length ? allDocsSteps : [{
+        badge: 'Documente',
+        title: 'Spațiul de documente',
+        body: 'Filtrează documentele între „Toate”, „Profil [ARIE]” și „Partajate” sau apasă „+ Document nou” pentru a crea un document nou.',
+        selector: '.dhub-head'
+      }];
+      onbIdx = 0;
+      renderOnboardingStep();
       return;
     }
     if (activeTab === 'projects') {
