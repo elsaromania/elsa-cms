@@ -508,6 +508,7 @@
       p.canWriteArticles && { title: 'Deschide Files & WebP Media', group: 'Navigare', run: () => switchTab('files') },
       { title: 'Deschide Home (Site Live)', group: 'Navigare', run: () => switchTab('browser') },
       { title: 'Deschide Management (Taskuri BN)', group: 'Navigare', run: () => switchTab('projects') },
+      { title: 'Personalizează tema & culorile mele', group: 'Setări', run: () => window.ELSA_THEMES?.openModal() },
       { title: 'Setări & Conectare Google', group: 'Setări', run: () => openAdminModal('api') },
       { title: 'Backup-uri & Restaurare', group: 'Setări', run: () => openAdminModal('backups') },
       canAccessCollection('projects') && { title: 'Project Cards', group: 'Modul', run: () => jumpToCollection('projects') },
@@ -3083,6 +3084,10 @@
   }
 
   document.getElementById('openAdminBtn').addEventListener('click', () => openAdminModal('users'));
+  document.getElementById('openThemeFromAccountBtn')?.addEventListener('click', () => {
+    document.getElementById('accountModal')?.classList.add('is-hidden');
+    window.ELSA_THEMES?.openModal();
+  });
   document.querySelectorAll('[data-admin-tab]').forEach(b => b.addEventListener('click', () => openAdminModal(b.dataset.adminTab)));
   document.querySelectorAll('[data-close-modal]').forEach(b => b.addEventListener('click', () => document.getElementById(b.dataset.closeModal).classList.add('is-hidden')));
 
