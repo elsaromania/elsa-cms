@@ -444,6 +444,19 @@
   }
 
   // ===================== 5. FORMER BOARD HISTORY =====================
+  const FB_ROLE_OPTIONS = [
+    'President',
+    'Secretary General',
+    'Treasurer',
+    'VP Academic Activities',
+    'VP Seminars & Conferences',
+    'VP Professional Development',
+    'VP Marketing',
+    'VP Human Resources',
+    'Director for Competitions',
+    'Director for Fundraising',
+    'Director for Public Relations'
+  ];
   const fbExpandedTerms = new Set();
   let fbInitDone = false;
 
@@ -633,7 +646,7 @@
       e.stopPropagation();
       const bi = Number(b.dataset.addFm);
       ctx.openFormModal(`Membru mandat ${state.formerBoards[bi].year}`, [
-        { name: 'role', label: 'Funcție', required: true },
+        { name: 'role', label: 'Funcție', datalist: FB_ROLE_OPTIONS, placeholder: 'Alege din listă sau scrie...', required: true },
         { name: 'name', label: 'Nume complet', required: true },
         { name: 'linkedin', label: 'LinkedIn (opțional)', type: 'url' }
       ], vals => {
@@ -649,7 +662,7 @@
       const m = state.formerBoards[bi].members[mi];
       if (!m) return;
       ctx.openFormModal(`Editează membru (${state.formerBoards[bi].year})`, [
-        { name: 'role', label: 'Funcție', value: m.role || '', required: true },
+        { name: 'role', label: 'Funcție', value: m.role || '', datalist: FB_ROLE_OPTIONS, placeholder: 'Alege din listă sau scrie...', required: true },
         { name: 'name', label: 'Nume complet', value: m.name || '', required: true },
         { name: 'linkedin', label: 'LinkedIn (opțional)', value: m.linkedin || '', type: 'url' }
       ], vals => {
