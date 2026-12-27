@@ -1441,6 +1441,15 @@ kbd {
   max-width: 150px;
   object-fit: contain;
 }
+.partner-dnd-card {
+  transition: border-color 0.14s, opacity 0.14s, transform 0.14s;
+}
+.partner-dnd-card.is-dragging { opacity: 0.45; }
+.partner-dnd-card.is-drag-over {
+  border-color: var(--elsa-blue);
+  background: rgba(13, 153, 255, 0.12);
+}
+
 .partner-logo-stage {
   background: #ffffff;
   border-radius: var(--radius-sm);
