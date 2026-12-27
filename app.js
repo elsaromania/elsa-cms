@@ -3694,15 +3694,20 @@
         card.style.top = 'auto';
         card.style.bottom = '14px';
         card.style.width = 'auto';
+        card.classList.remove('is-first-welcome');
       } else {
         card.style.right = '';
         card.style.bottom = '';
         card.style.left = `${Math.max(12, (vw - cardW) / 2)}px`;
         card.style.top = `${Math.max(12, (vh - cardH) / 2)}px`;
+        card.classList.remove('is-first-welcome');
+        void card.offsetWidth;
+        card.classList.add('is-first-welcome');
       }
       arrow.style.display = 'none';
       return;
     }
+    card.classList.remove('is-first-welcome');
     card.style.right = '';
     card.style.bottom = '';
 
