@@ -1423,8 +1423,9 @@
             ${items.map(a => {
               const editable = canEditArticle(a);
               const kind = a.scheduledAt ? 'scheduled' : a.status;
+              const colorStyle = a.eventColor ? `style="border-left-color:${esc(a.eventColor)};background:${esc(a.eventColor)}26;"` : '';
               return `
-                <button class="cal-pill is-${kind}" data-cal-art="${a.id}" type="button" title="${esc(a.title)} (${esc(a.area)})${editable ? '' : ' · Doar citire'}">
+                <button class="cal-pill is-${kind}" ${colorStyle} data-cal-art="${a.id}" type="button" title="${esc(a.title)} (${esc(a.area)})${editable ? '' : ' · Doar citire'}">
                   <span class="cal-pill-area">${esc(a.area)}</span>
                   <span class="cal-pill-title">${esc(a.title)}</span>
                 </button>
@@ -1466,20 +1467,138 @@
       </div>
     `;
 
+    const CAL_COLORS = [
+      { hex: '#0d99ff', name: 'Albastru ELSA' },
+      { hex: '#14ae5c', name: 'Verde' },
+      { hex: '#ff7400', name: 'Portocaliu' },
+      { hex: '#9747ff', name: 'Violet' },
+      { hex: '#f24822', name: 'Roșu' },
+      { hex: '#64748b', name: 'Gri' }
+    ];
+
+    function openCalendarEventComposer(dateIso) {
+      const modal = document.getElementById('formModal');
+      const form = document.getElementById('formModalBody');
+      const allowedAreas = getAllowedArticleAreas();
+      const writerAreas = allowedAreas === '*'
+        ? window.ELSA_AREAS
+        : window.ELSA_AREAS.filter(a => Array.isArray(allowedAreas) && allowedAreas.includes(a.code));
+      const defaultArea = getActiveProfile().defaultArea || (writerAreas[0]?.code) || 'AA';
+      let pickedColor = CAL_COLORS[0].hex;
+      let composeMode = 'easy';
+
+      document.getElementById('formModalTitle').textContent = 'Programează articol (Calendar)';
+      form.innerHTML = `
+        <label class="field">
+          <span>Titlu articol</span>
+          <input type="text" id="calEvTitle" required placeholder="Ex: Ghid GDPR pentru proiectele studențești" />
+        </label>
+        <div class="form-grid-2">
+          <label class="field">
+            <span>Data &amp; ora publicării</span>
+            <input type="datetime-local" id="calEvDate" required value="${esc(dateIso)}T10:00" style="background:var(--bg-input);border:1px solid var(--border-strong);border-radius:6px;padding:7px 10px;" />
+          </label>
+          <label class="field">
+            <span>Arie de activitate</span>
+            <select id="calEvArea" ${(writerAreas.length === 1) ? 'disabled' : ''}>
+              ${(writerAreas.length ? writerAreas : window.ELSA_AREAS).map(a => `<option value="${a.code}" ${defaultArea === a.code ? 'selected' : ''}>${a.code} · ${a.name}</option>`).join('')}
+            </select>
+          </label>
+        </div>
+        <div class="field">
+          <span>Culoare eveniment</span>
+          <div class="cal-color-palette" id="calColorPalette">
+            ${CAL_COLORS.map((c, idx) => `<button type="button" class="cal-color-swatch ${idx === 0 ? 'is-selected' : ''}" data-cal-color="${c.hex}" title="${c.name}" aria-label="${c.name}" style="background:${c.hex};"></button>`).join('')}
+          </div>
+        </div>
+        <div class="field">
+          <span>Mod de redactare</span>
+          <div class="segmented" style="width:100%;">
+            <button type="button" class="seg-btn is-active" data-cal-mode="easy" style="flex:1;">Easy Compose (pe template)</button>
+            <button type="button" class="seg-btn" data-cal-mode="normal" style="flex:1;">Normal Compose</button>
+          </div>
+        </div>
+        <div class="panel-actions" style="justify-content:flex-end;margin-top:6px;">
+          <button class="btn-secondary btn-sm" type="button" data-cancel-form>Anulează</button>
+          <button class="btn-secondary btn-sm" type="button" id="calSaveQuickDraftBtn">Salvează rapid</button>
+          <button class="btn-primary btn-sm" type="submit">Continuă în Editor</button>
+        </div>
+      `;
+
+      form.querySelectorAll('[data-cal-color]').forEach(b => b.addEventListener('click', () => {
+        pickedColor = b.dataset.calColor;
+        form.querySelectorAll('[data-cal-color]').forEach(x => x.classList.toggle('is-selected', x === b));
+      }));
+      form.querySelectorAll('[data-cal-mode]').forEach(b => b.addEventListener('click', () => {
+        composeMode = b.dataset.calMode;
+        form.querySelectorAll('[data-cal-mode]').forEach(x => x.classList.toggle('is-active', x === b));
+      }));
+      form.querySelector('[data-cancel-form]').addEventListener('click', () => modal.classList.add('is-hidden'));
+
+      const readDraft = () => ({
+        id: 'art-' + Date.now(),
+        title: form.querySelector('#calEvTitle').value.trim() || 'Articol programat',
+        author: getActiveUser().name,
+        area: form.querySelector('#calEvArea').value || defaultArea,
+        project: '',
+        tags: [],
+        isHero: false,
+        isFeatured: false,
+        status: 'draft',
+        coverUrl: '',
+        body: '',
+        bodyHtml: '<p>Începe să scrii articolul aici...</p>',
+        scheduledAt: form.querySelector('#calEvDate').value || `${dateIso}T10:00`,
+        eventColor: pickedColor,
+        updatedAt: nowStamp(),
+        comments: []
+      });
+
+      form.querySelector('#calSaveQuickDraftBtn').addEventListener('click', () => {
+        const title = form.querySelector('#calEvTitle').value.trim();
+        if (!title) return toast('Introdu titlul articolului.', 'warn');
+        const created = readDraft();
+        state.articles.unshift(created);
+        persist();
+        modal.classList.add('is-hidden');
+        renderEditorialCalendar(container);
+        toast(`Articol „${created.title}” programat în calendar!`, 'success');
+      });
+
+      form.onsubmit = e => {
+        e.preventDefault();
+        const created = readDraft();
+        state.articles.unshift(created);
+        persist();
+        modal.classList.add('is-hidden');
+        if (composeMode === 'easy') {
+          switchTab('browser');
+          openEasyArticleMode();
+          if (easyArticleDraft) {
+            easyArticleDraft.id = created.id;
+            easyArticleDraft.title = created.title;
+            easyArticleDraft.area = created.area;
+            easyArticleDraft.scheduledAt = created.scheduledAt;
+            easyArticleDraft.eventColor = created.eventColor;
+            renderEasyArticleEditor(writerAreas);
+          }
+        } else {
+          editingArticleId = created.id;
+          prefillScheduleDate = created.scheduledAt;
+          switchTab('write');
+        }
+      };
+
+      modal.classList.remove('is-hidden');
+      setTimeout(() => form.querySelector('#calEvTitle')?.focus(), 20);
+    }
+
     container.querySelector('#calPrevBtn').addEventListener('click', () => { calendarCursor = new Date(year, month - 1, 1); renderEditorialCalendar(container); });
     container.querySelector('#calNextBtn').addEventListener('click', () => { calendarCursor = new Date(year, month + 1, 1); renderEditorialCalendar(container); });
     container.querySelector('#calTodayBtn').addEventListener('click', () => { calendarCursor = new Date(); renderEditorialCalendar(container); });
-    container.querySelector('#calQuickScheduleBtn')?.addEventListener('click', () => {
-      editingArticleId = 'NEW';
-      prefillScheduleDate = `${todayStr}T10:00`;
-      switchTab('write');
-    });
+    container.querySelector('#calQuickScheduleBtn')?.addEventListener('click', () => openCalendarEventComposer(todayStr));
     container.querySelectorAll('[data-cal-add]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        editingArticleId = 'NEW';
-        prefillScheduleDate = `${btn.dataset.calAdd}T10:00`;
-        switchTab('write');
-      });
+      btn.addEventListener('click', () => openCalendarEventComposer(btn.dataset.calAdd));
     });
     container.querySelectorAll('[data-cal-art]').forEach(btn => {
       btn.addEventListener('click', () => {
@@ -2916,63 +3035,81 @@
     document.getElementById('accountModal').classList.remove('is-hidden');
   });
 
-  // ---------------- ROLE-TAILORED SETUP TUTORIAL (ONBOARDING) ----------------
+  // ---------------- INTERACTIVE ANCHORED COACHMARK TUTORIAL ----------------
   const ONB_STORAGE_PREFIX = 'elsa_onb_done_';
 
   function buildTutorialSteps() {
     const u = getActiveUser();
     const p = getActiveProfile();
+    const roleName = u.name || u.role || 'ELSA';
+    const isFull = isFullAdminSession();
+    const emailLow = (u.email || '').toLowerCase();
+
+    const goBrowser = () => {
+      exitBrowserContextualMode();
+      switchTab('browser');
+    };
+    const goCmsCol = col => {
+      activeFolderFilter = null;
+      activeCollection = col;
+      document.querySelectorAll('[data-collection]').forEach(b => b.classList.toggle('is-active', b.dataset.collection === col));
+      switchTab('cms');
+    };
+    const goFiles = () => {
+      switchTab('files');
+      document.querySelectorAll('[data-files-mode]').forEach(b => b.classList.toggle('is-active', b.dataset.filesMode === 'easy'));
+      document.getElementById('filesEasyView')?.classList.remove('is-hidden');
+      document.getElementById('filesAdvancedView')?.classList.add('is-hidden');
+    };
+
     const steps = [
       {
-        badge: u.name || u.role,
-        title: `Bun venit în ELSA Studio, ${u.name || 'ELSA'}!`,
-        body: 'Acesta este panoul intern prin care administrezi site-ul ELSA România fără să atingi codul din Blogger. Trecem în câteva secunde prin instrumentele disponibile pentru rolul tău.',
-        tip: 'Poți relua acest ghid oricând din meniul contului (dreapta-sus).',
-        selector: '#openAccountBtn'
+        badge: roleName,
+        title: `Bun venit în ELSA Studio,\n${roleName}!`,
+        body: 'Acesta este Dashboard-ul de administrare al site-ului ELSA România. Bulina verde de lângă numele tău confirmă statusul sesiunii.',
+        tip: 'Poți relua acest ghid oricând apăsând pe numele tău → „Reia tutorialul”.',
+        selector: '#openAccountBtn',
+        beforeShow: goBrowser
       }
     ];
 
     if (p.canWriteArticles) {
       steps.push({
-        badge: 'Conținut',
-        title: 'Articole Blog & Easy Mode',
-        body: 'Din „Articol nou” scrii direct pe template-ul real al articolului. Pozele sunt convertite automat în WebP, iar aria ta este filtrată automat.',
-        tip: 'Poți vizualiza toate articolele din site, dar editezi strict articolele din aria ta.',
-        selector: '#scNewArticle'
+        badge: 'Articole',
+        title: 'Scrie articole în Easy Mode',
+        body: isFull || emailLow === 'publicrelations@ro.elsa.org'
+          ? 'Apasă Articol nou pentru a redacta direct pe template-ul site-ului. Încarcă imaginea principală a articolului, alege Project Card după caz și adaugă taguri.'
+          : 'Apasă Articol nou. Aria ta este selectată automat. Încarcă imaginea principală a articolului, alege Project Card după caz și adaugă taguri.',
+        selector: '#scNewArticle',
+        beforeShow: goBrowser
+      });
+
+      steps.push({
+        badge: 'Project Card & Taguri',
+        title: 'La ce folosesc Project Cards și tagurile',
+        body: 'Tagurile grupează articolele pe teme în Blog (și au autocomplete cu numărul de utilizări). Dacă alegi un Project Card, imaginea și butonul proiectului se atașează automat pe articol.',
+        tip: 'Pentru articole din Calendar, apasă + pe orice zi ca să alegi culoarea, ora și modul Easy sau Normal Compose.',
+        selector: '[data-tab="write"]',
+        beforeShow: goBrowser
       });
     }
 
-    if (p.tabs.includes('review')) {
+    if (isFull || emailLow === 'publicrelations@ro.elsa.org') {
       steps.push({
-        badge: 'Review',
-        title: 'Coada de Review & Aprobare',
-        body: p.canApproveReview
-          ? 'În tab-ul Review citești, comentezi și aprobi articolele colegilor înainte să ajungă live pe site.'
-          : 'În tab-ul Review poți citi și lăsa comentarii pe articole înainte de publicare.',
-        tip: 'Numărul portocaliu din tab arată câte articole așteaptă verificare.',
-        selector: '[data-tab="review"]'
+        badge: 'Pagini noi',
+        title: 'Page Builder (Pagină nouă)',
+        body: 'Construiești pagini de campanii sau proiecte cu blocuri modulare. Salvezi întâi ca Draft în Dashboard, verifici în Preview și apoi apeși Publică live.',
+        selector: '#scNewPage',
+        beforeShow: goBrowser
       });
-    }
-
-    if (canAccessCollection('documents')) {
-      const areas = getAllowedDocAreas();
+    } else if (canAccessCollection('pages')) {
       steps.push({
-        badge: 'Documente',
-        title: 'National Documents',
-        body: areas === '*'
-          ? 'Ai acces complet la documentele tuturor departamentelor — poți adăuga, edita și eticheta orice PDF din Google Drive.'
-          : `Ai acces dedicat pentru documentele din aria ${areas.join(', ')}. Modificările se sincronizează cu pagina live de documente.`,
-        tip: 'Poți adăuga sau modifica taguri și după publicarea documentului.',
-        selector: '[data-tab="cms"]'
-      });
-    }
-
-    if (canAccessCollection('partners')) {
-      steps.push({
-        badge: 'Parteneri',
-        title: 'Sigle Parteneri (Partnerships)',
-        body: 'Încarcă siglele partenerilor (WebP sau SVG păstrat vector), editează linkurile și reordonează-le cu săgețile ← → pentru banda Partnerships.',
-        selector: '[data-tab="cms"]'
+        badge: 'Pagini',
+        title: 'Paginile Ariei tale',
+        body: 'Aici vezi și editezi strict paginile și campaniile asociate Ariei tale.',
+        disclaimer: '(nu poți modifica paginile altor departamente)',
+        selector: '[data-collection="pages"]',
+        beforeShow: () => goCmsCol('pages')
       });
     }
 
@@ -2980,41 +3117,127 @@
       steps.push({
         badge: 'Structură',
         title: 'Header, Footer & Social Media',
-        body: 'Trage de iconița cu 6 puncte pentru reordonare drag & drop, adaugă submeniuri și activează oricare dintre cele 13 platforme Social Media.',
-        selector: '[data-tab="cms"]'
+        body: 'Gestionezi meniul, submeniurile și link-urile platformelor Social Media din subsol prin drag & drop (iconița cu 6 puncte).',
+        selector: '#hfNavDndList',
+        beforeShow: () => goCmsCol('header-footer')
+      });
+    }
+
+    if (canAccessCollection('partners')) {
+      steps.push({
+        badge: 'Parteneri',
+        title: 'Sigle Parteneri',
+        body: 'Încarcă siglele partenerilor, trage de cele 6 puncte pentru a schimba ordinea și apasă Publish pentru banda Partnerships.',
+        selector: '#partnersDndGrid',
+        beforeShow: () => goCmsCol('partners')
       });
     }
 
     if (canAccessCollection('board')) {
       steps.push({
         badge: 'Echipă',
-        title: 'National Board, Team & Legal',
-        body: 'Actualizează pozele și rolurile echipei, grupurile locale, pagina Contact & FAQ sau documentele GDPR cu cuprins automat.',
-        selector: '[data-tab="cms"]'
+        title: 'National Board & Team',
+        body: 'Actualizezi pozele, numele, emailurile și LinkedIn-ul echipei naționale. Imaginile încărcate sunt procesate automat pentru viteză optimă.',
+        selector: '[data-collection="board"]',
+        beforeShow: () => goCmsCol('board')
       });
     }
 
+    if (canAccessCollection('local-groups')) {
+      steps.push({
+        badge: 'Rețea',
+        title: 'Local Groups',
+        body: 'Administrezi lista Grupurilor Locale active și linkurile afișate pe harta interactivă a României.',
+        selector: '[data-collection="local-groups"]',
+        beforeShow: () => goCmsCol('local-groups')
+      });
+    }
+
+    if (canAccessCollection('legal')) {
+      steps.push({
+        badge: 'Legal & Contact',
+        title: 'Documente Legale, GDPR & Contact',
+        body: 'Editezi textul complet al politicilor Asociației și câmpurile formularului de Contact (întrebări frecvente și rutarea emailurilor).',
+        selector: '[data-collection="contact"]',
+        beforeShow: () => goCmsCol('contact')
+      });
+      steps.push({
+        badge: 'Formatare Legal',
+        title: 'Cum se formatează paginile Legal & GDPR',
+        body: 'Scrii textul continuu într-un singur editor. Orice rând început cu „## Titlu” devine automat o secțiune în Cuprinsul paginii (poți folosi butonul „H2 Secțiune”).',
+        selector: '#lpFullContent',
+        beforeShow: () => goCmsCol('legal')
+      });
+    }
+
+    // National Documents — Ghid pas cu pas
+    if (canAccessCollection('documents')) {
+      const areas = getAllowedDocAreas();
+      const scopeNote = areas === '*'
+        ? 'Ai acces complet la toate ariile (*).'
+        : `Vei vedea strict documentele din aria ${areas.join(', ')}.`;
+      steps.push({
+        badge: 'Documente · Pas 1',
+        title: 'Cum încarci un document nou',
+        body: '1. Încarcă PDF-ul în Google Drive și setează accesul „Oricine are linkul poate vizualiza”. 2. Copiază linkul. 3. Apasă „+ Adaugă document” și lipește linkul.',
+        selector: '#btnAddDoc',
+        beforeShow: () => goCmsCol('documents')
+      });
+      steps.push({
+        badge: 'Documente · Pas 2',
+        title: 'Organizare, Taguri & Editare',
+        body: `Poți edita titlul, categoria sau adăuga taguri (ex: GDPR, 2026) și după publicare. ${scopeNote}`,
+        selector: '#docsSearchIn',
+        beforeShow: () => goCmsCol('documents')
+      });
+      steps.push({
+        badge: 'Documente · Pas 3',
+        title: 'Actualizează document pe site',
+        body: 'După ce ai terminat de adăugat sau editat documente, apasă butonul „Publish” ca modificările să apară instant pe site.',
+        selector: '#pushDocsBloggerBtn',
+        beforeShow: () => goCmsCol('documents')
+      });
+    }
+
+    // Files & Media Library — 2 pași evidențiați
     steps.push({
-      badge: 'Media',
-      title: 'Files & WebP Automat',
-      body: 'În tab-ul Files încarci imagini și imporți text curat din Google Docs. Toate pozele sunt comprimate automat în format WebP pentru viteză maximă.',
-      selector: '[data-tab="files"]'
+      badge: 'Files · Media',
+      title: 'Files & Media Library',
+      body: 'Încarcă orice imagine (PNG/JPG) — sistemul o optimizează automat pentru site. Copiază linkul oricărei imagini cu un click pentru articole sau pagini.',
+      selector: '.file-upload-label',
+      beforeShow: goFiles
+    });
+    steps.push({
+      badge: 'Files · Docs',
+      title: 'Import articole din Google Docs',
+      body: 'Pentru a copia articole din Google Docs, lipește textul în caseta din stânga și apasă „Deschide ca Draft Articol” pentru formatare curată.',
+      selector: '#docsImportInput',
+      beforeShow: goFiles
     });
 
-    if (isFullAdminSession()) {
+    // Review & Publish (pas separat!)
+    if (p.tabs.includes('review')) {
       steps.push({
-        badge: 'Admin',
-        title: 'Admin Console & Reset Mandat',
-        body: 'Din rotița de setări gestionezi asistenții, conexiunea Google API, backup-urile și funcția „Mandat & Reset” care arhivează automat membrii BN în Former Board History.',
-        tip: 'Bulina verde de lângă numele tău confirmă conexiunea activă cu Google Blogger & Drive.',
-        selector: '#openAdminBtn'
+        badge: 'Review & Publicare',
+        title: 'Verificare și publicare articole & pagini',
+        body: emailLow === 'publicrelations@ro.elsa.org'
+          ? 'Împarți responsabilitatea de verificare și publicare cu AA, Marketing și BEE (President). Poți citi, comenta, edita și aproba articolele. Îți recomandăm să inviți un asistent dacă volumul crește.'
+          : 'Publicarea live pe site este disponibilă pentru Marketing, PR, AA și BEE (President). În tab-ul Review verifici articolele trimise de colegi înainte de lansare.',
+        tip: 'Numărul portocaliu de pe tab indică câte articole așteaptă verificare.',
+        selector: '[data-tab="review"]',
+        beforeShow: () => switchTab('review')
       });
-    } else {
+    }
+
+    // Admin Console & Reset (pas separat, clar!)
+    if (isFull) {
       steps.push({
-        badge: 'Gata',
-        title: 'Ești gata de lucru!',
-        body: 'Bulina verde de lângă numele tău confirmă conexiunea live. Folosește Ctrl+K oricând pentru căutare instantă în site.',
-        selector: '#openCmdPaletteBtn'
+        badge: 'Admin & Mandat',
+        title: 'Admin Console, Backup & Reset Mandat',
+        body: 'Din rotița Admin gestionezi asistenții, conexiunea Google și backup-urile. În tab-ul „Mandat & Reset” poți arhiva echipa actuală în Former Board History (ex: 2026-2027) și reseta tutorialul.',
+        disclaimer: 'Atenție: arhivarea mandatului golește numele, pozele și linkurile din National Board după crearea unui backup automat.',
+        selector: '#openAdminBtn',
+        beforeShow: goBrowser
       });
     }
 
@@ -3028,40 +3251,119 @@
     document.querySelectorAll('.onb-highlight').forEach(el => el.classList.remove('onb-highlight'));
   }
 
+  function positionCoachCard(targetEl) {
+    const card = document.getElementById('coachCard');
+    const arrow = document.getElementById('coachArrow');
+    if (!card) return;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const cardW = Math.min(390, vw - 24);
+    card.style.width = `${cardW}px`;
+    const rectCard = card.getBoundingClientRect();
+    const cardH = rectCard.height || 230;
+
+    if (!targetEl || vw < 680) {
+      card.style.left = `${Math.max(12, (vw - cardW) / 2)}px`;
+      card.style.top = `${Math.max(12, (vh - cardH) / 2)}px`;
+      arrow.style.display = 'none';
+      return;
+    }
+
+    const r = targetEl.getBoundingClientRect();
+    const gap = 14;
+    let left = r.left + r.width / 2 - cardW / 2;
+    let top = r.bottom + gap;
+    let placement = 'top';
+
+    if (top + cardH > vh - 16) {
+      top = r.top - cardH - gap;
+      placement = 'bottom';
+    }
+    if (top < 16) {
+      // Try right or left of target
+      if (r.right + gap + cardW < vw - 16) {
+        left = r.right + gap;
+        top = Math.max(16, Math.min(vh - cardH - 16, r.top + r.height / 2 - cardH / 2));
+        placement = 'left';
+      } else {
+        left = Math.max(16, r.left - cardW - gap);
+        top = Math.max(16, Math.min(vh - cardH - 16, r.top + r.height / 2 - cardH / 2));
+        placement = 'right';
+      }
+    } else {
+      left = Math.max(14, Math.min(vw - cardW - 14, left));
+    }
+
+    card.style.left = `${Math.round(left)}px`;
+    card.style.top = `${Math.round(top)}px`;
+    arrow.dataset.placement = placement;
+    arrow.style.display = 'block';
+    if (placement === 'top' || placement === 'bottom') {
+      const arrowX = Math.max(20, Math.min(cardW - 20, r.left + r.width / 2 - left));
+      arrow.style.left = `${Math.round(arrowX - 6)}px`;
+      arrow.style.top = '';
+    } else {
+      const arrowY = Math.max(20, Math.min(cardH - 20, r.top + r.height / 2 - top));
+      arrow.style.top = `${Math.round(arrowY - 6)}px`;
+      arrow.style.left = '';
+    }
+  }
+
   function renderOnboardingStep() {
     const overlay = document.getElementById('onboardingOverlay');
+    const card = document.getElementById('coachCard');
     const step = onbSteps[onbIdx];
     if (!step) { closeOnboarding(true); return; }
 
     clearOnbHighlight();
-    if (step.selector) {
-      const target = document.querySelector(step.selector);
-      if (target && !target.classList.contains('is-hidden')) {
-        target.classList.add('onb-highlight');
-      }
-    }
+    if (typeof step.beforeShow === 'function') step.beforeShow();
 
+    // Update text content
     document.getElementById('onbRoleBadge').textContent = step.badge || 'Setup';
     document.getElementById('onbStepCounter').textContent = `${onbIdx + 1} / ${onbSteps.length}`;
-    document.getElementById('onbTitle').textContent = step.title;
+    document.getElementById('onbTitle').innerHTML = esc(step.title).replace(/\n/g, '<br/>');
     document.getElementById('onbBody').textContent = step.body;
+
+    const discEl = document.getElementById('onbDisclaimer');
+    if (step.disclaimer) { discEl.textContent = step.disclaimer; discEl.classList.remove('is-hidden'); }
+    else discEl.classList.add('is-hidden');
 
     const tipEl = document.getElementById('onbTip');
     if (step.tip) { tipEl.textContent = step.tip; tipEl.classList.remove('is-hidden'); }
     else tipEl.classList.add('is-hidden');
 
-    document.getElementById('onbDots').innerHTML = onbSteps.map((_, i) =>
-      `<span class="onb-dot ${i === onbIdx ? 'is-active' : ''}"></span>`
+    const dotsWrap = document.getElementById('onbDots');
+    dotsWrap.innerHTML = onbSteps.map((_, i) =>
+      `<button type="button" class="onb-dot ${i === onbIdx ? 'is-active' : ''}" data-onb-jump="${i}" aria-label="Pasul ${i + 1}"></button>`
     ).join('');
+    dotsWrap.querySelectorAll('[data-onb-jump]').forEach(d => d.addEventListener('click', () => {
+      onbIdx = Number(d.dataset.onbJump);
+      renderOnboardingStep();
+    }));
 
     document.getElementById('onbPrevBtn').classList.toggle('is-hidden', onbIdx === 0);
     document.getElementById('onbNextBtn').textContent = onbIdx === onbSteps.length - 1 ? 'Finalizează' : 'Înainte';
+
     overlay.classList.remove('is-hidden');
+    card.classList.remove('is-hidden');
+
+    requestAnimationFrame(() => {
+      setTimeout(() => {
+        const target = step.selector ? document.querySelector(step.selector) : null;
+        const visibleTarget = target && !target.classList.contains('is-hidden') && target.getBoundingClientRect().width > 0 ? target : null;
+        if (visibleTarget) {
+          visibleTarget.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+          visibleTarget.classList.add('onb-highlight');
+        }
+        positionCoachCard(visibleTarget);
+      }, 90);
+    });
   }
 
   function closeOnboarding(markDone = true) {
     clearOnbHighlight();
     document.getElementById('onboardingOverlay').classList.add('is-hidden');
+    document.getElementById('coachCard').classList.add('is-hidden');
     if (markDone) {
       const email = (authenticatedEmail || getActiveUser()?.email || '').toLowerCase();
       const epoch = state.tutorialEpoch || 1;
@@ -3086,6 +3388,25 @@
     else closeOnboarding(true);
   });
   document.getElementById('onbSkipBtn')?.addEventListener('click', () => closeOnboarding(true));
+  document.addEventListener('keydown', e => {
+    const card = document.getElementById('coachCard');
+    if (!card || card.classList.contains('is-hidden')) return;
+    if (e.key === 'ArrowRight') {
+      if (onbIdx < onbSteps.length - 1) { onbIdx++; renderOnboardingStep(); }
+      else closeOnboarding(true);
+    } else if (e.key === 'ArrowLeft' && onbIdx > 0) {
+      onbIdx--; renderOnboardingStep();
+    } else if (e.key === 'Escape') {
+      closeOnboarding(true);
+    }
+  });
+  window.addEventListener('resize', () => {
+    const card = document.getElementById('coachCard');
+    if (!card || card.classList.contains('is-hidden')) return;
+    const step = onbSteps[onbIdx];
+    const target = step?.selector ? document.querySelector(step.selector) : null;
+    positionCoachCard(target && !target.classList.contains('is-hidden') ? target : null);
+  });
 
   // ---------------- MANDAT & RESET (ADMIN ONLY) ----------------
   document.getElementById('previewTutorialNowBtn')?.addEventListener('click', () => {
