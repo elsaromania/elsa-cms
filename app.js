@@ -3721,7 +3721,7 @@
   function clearOnbHighlight() {
     document.querySelectorAll('.onb-highlight').forEach(el => el.classList.remove('onb-highlight'));
     document.getElementById('ghostCursorDemo')?.remove();
-    document.querySelectorAll('.ds-demo-cursor, .ds-demo-sel-box, .ds-jr-card.is-demo').forEach(el => el.remove());
+    document.querySelectorAll('.ds-demo-cursor, .ds-demo-sel-box, .ds-demo-stage, .ds-jr-card.is-demo').forEach(el => el.remove());
     document.querySelectorAll('.is-jr-hover').forEach(el => el.classList.remove('is-jr-hover'));
     document.querySelectorAll('.is-jr-time-hover').forEach(el => el.classList.remove('is-jr-time-hover'));
   }
@@ -3808,6 +3808,8 @@
       left = Math.max(14, Math.min(vw - cardW - 14, left));
     }
 
+    left = Math.max(14, Math.min(vw - cardW - 14, left));
+    top = Math.max(14, Math.min(vh - cardH - 14, top));
     card.style.left = `${Math.round(left)}px`;
     card.style.top = `${Math.round(top)}px`;
     arrow.dataset.placement = placement;
