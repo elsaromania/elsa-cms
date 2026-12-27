@@ -4009,6 +4009,11 @@
       contextual = allSteps.filter(s => s.group === 'admin' && (!activeAdmTab || s.adminTab === activeAdmTab));
       if (!contextual.length) contextual = allSteps.filter(s => s.group === 'admin');
     } else if (activeTab === 'browser') {
+      const docsOpen = !document.getElementById('docStudioCanvas')?.classList.contains('is-hidden');
+      if (docsOpen && window.ELSA_DOCS?.startTutorial) {
+        window.ELSA_DOCS.startTutorial(true);
+        return;
+      }
       const easyOpen = !document.getElementById('easyArticleCanvas')?.classList.contains('is-hidden');
       const pbOpen = !document.getElementById('pageBuilderCanvas')?.classList.contains('is-hidden');
       const grp = easyOpen ? 'easy-article' : pbOpen ? 'page-builder' : 'browser';
@@ -4318,8 +4323,11 @@
   refreshCounters();
   if (!document.body.classList.contains('is-locked')) {
     try {
-      if (localStorage.getItem('elsa_home_mode_v1') === 'site') renderBrowserPreview();
+      const homeMode = localStorage.getItem('elsa_home_mode_v1');
+      if (homeMode === 'site') {
+        renderBrowserPreview();
+        setTimeout(() => startOnboarding(false), 450);
+      }
     } catch (_) {}
-    setTimeout(() => startOnboarding(false), 450);
   }
 })();
