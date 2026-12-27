@@ -1098,6 +1098,87 @@ ${linksHtml}
     };
   }
 
+  async function findFileWithMetaInFolder(name, folderId) {
+    const q = `name = '${name}' and '${folderId}' in parents and trashed = false`;
+    const res = await apiRequest(`https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(q)}&fields=files(id,name,modifiedTime)&pageSize=5`).then(r => r.json());
+    return (res.files && res.files[0]) || null;
+  }
+
+  async function readJsonWithMetaFromDrive(name, folderId) {
+    const f = await findFileWithMetaInFolder(name, folderId);
+    if (!f) return null;
+    const data = await apiRequest(`https://www.googleapis.com/drive/v3/files/${f.id}?alt=media`).then(r => r.json());
+    return { id: f.id, modifiedTime: f.modifiedTime || '', data };
+  }
+
+  async function uploadOriginalAssetToDrive(file, cfg, subfolder = 'covers') {
+    if (!window.ELSA_API.accessToken) return null;
+    const { rootId } = await ensureDriveStructure(cfg);
+    const subId = await findOrCreateFolder(subfolder, rootId);
+    const boundary = '-------elsaOrig' + Date.now();
+    const safeName = `${Date.now().toString(36)}_${(file.name || 'asset.png').replace(/[^a-z0-9._-]+/gi, '_')}`;
+    const meta = JSON.stringify({ name: safeName, parents: [subId] });
+    const body = new Blob([
+      `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${meta}\r\n`,
+      `--${boundary}\r\nContent-Type: ${file.type || 'image/png'}\r\n\r\n`,
+      file,
+      `\r\n--${boundary}--`
+    ], { type: `multipart/related; boundary=${boundary}` });
+
+    const uploaded = await apiRequest('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name', {
+      method: 'POST',
+      headers: { 'Content-Type': `multipart/related; boundary=${boundary}` },
+      body
+    }).then(r => r.json());
+
+    try {
+      await apiRequest(`https://www.googleapis.com/drive/v3/files/${uploaded.id}/permissions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ role: 'reader', type: 'anyone' })
+      });
+    } catch (_) {}
+
+    return {
+      mode: 'drive',
+      id: uploaded.id,
+      name: uploaded.name || safeName,
+      url: `https://lh3.googleusercontent.com/d/${uploaded.id}`
+    };
+  }
+
+  async function getDocStudioMetaFromDrive(cfg) {
+    if (!window.ELSA_API.accessToken) return null;
+    const { rootId } = await ensureDriveStructure(cfg);
+    return await findFileWithMetaInFolder('document-studio-icn.json', rootId);
+  }
+
+  async function loadDocStudioFromDrive(cfg) {
+    if (!window.ELSA_API.accessToken) return null;
+    const { rootId } = await ensureDriveStructure(cfg);
+    return await readJsonWithMetaFromDrive('document-studio-icn.json', rootId);
+  }
+
+  async function saveDocStudioToDrive(cfg, data) {
+    if (!window.ELSA_API.accessToken) return null;
+    const { rootId } = await ensureDriveStructure(cfg);
+    const res = await writeJsonToDrive('document-studio-icn.json', rootId, data);
+    const meta = await findFileWithMetaInFolder('document-studio-icn.json', rootId);
+    return { id: res?.id || meta?.id || '', modifiedTime: meta?.modifiedTime || new Date().toISOString() };
+  }
+
+  async function loadDocPresenceFromDrive(cfg) {
+    if (!window.ELSA_API.accessToken) return null;
+    const { rootId } = await ensureDriveStructure(cfg);
+    return await readJsonFromDrive('document-studio-presence.json', rootId);
+  }
+
+  async function saveDocPresenceToDrive(cfg, data) {
+    if (!window.ELSA_API.accessToken) return null;
+    const { rootId } = await ensureDriveStructure(cfg);
+    return await writeJsonToDrive('document-studio-presence.json', rootId, data);
+  }
+
   async function loadGeneratedDocsFromDrive(cfg) {
     if (!window.ELSA_API.accessToken) return null;
     const { rootId } = await ensureDriveStructure(cfg);
@@ -1210,6 +1291,12 @@ ${linksHtml}
     loadPmFromDrive,
     savePmToDrive,
     createGoogleDocFromHtml,
+    uploadOriginalAssetToDrive,
+    getDocStudioMetaFromDrive,
+    loadDocStudioFromDrive,
+    saveDocStudioToDrive,
+    loadDocPresenceFromDrive,
+    saveDocPresenceToDrive,
     loadGeneratedDocsFromDrive,
     saveGeneratedDocsToDrive,
     fetchGoogleCalendarEvents,
