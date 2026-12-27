@@ -2284,6 +2284,9 @@ select {
 .fb-term-card.is-open .fb-chev { transform: rotate(90deg); color: var(--elsa-blue); }
 .fb-term-body { border-top: 1px solid var(--border); padding: 12px 16px; }
 .fb-term-card.is-collapsed .fb-term-body { display: none; }
+.fb-term-card.is-dragging, .fb-member-row.is-dragging { opacity: 0.45; }
+.fb-term-card.is-drag-over { border-color: var(--elsa-blue); box-shadow: 0 0 0 2px rgba(13, 153, 255, 0.25); }
+.fb-member-row.is-drag-over td { background: rgba(13, 153, 255, 0.14); border-top: 2px solid var(--elsa-blue); }
 
 /* ================= HOME BANNER DESKTOP & MOBILE PREVIEW ================= */
 .hb-preview-split {
