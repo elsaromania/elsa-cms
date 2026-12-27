@@ -2803,6 +2803,168 @@ select {
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
+/* ================= 13 MOTION MICROINTERACTIONS (GPU, INTERRUPTIBLE) ================= */
+/* #1: Tactile button press */
+.btn-primary:active:not(:disabled),
+.btn-secondary:active:not(:disabled),
+.btn-danger:active:not(:disabled),
+.seg-btn:active,
+.route-pill:active,
+.tab-btn:active,
+.icon-btn:active,
+.floating-help-btn:active {
+  transform: scale(0.955) !important;
+  transition-duration: 90ms !important;
+}
+
+/* #2: Sliding tab indicator (position + width animate smoothly together) */
+.has-motion-indicator { position: relative; }
+.has-motion-indicator > :not(.motion-tab-indicator) { position: relative; z-index: 1; }
+.motion-tab-indicator {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: var(--radius-sm);
+  background: var(--bg-card);
+  box-shadow: inset 0 0 0 1px var(--border-strong), 0 2px 6px rgba(0, 0, 0, 0.22);
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0;
+  transition:
+    transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    width 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    height 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.16s ease;
+  will-change: transform, width;
+}
+#pmScopeSwitch.has-motion-indicator .motion-tab-indicator {
+  border-radius: 999px;
+  background: rgba(58, 119, 234, 0.22);
+  box-shadow: inset 0 0 0 1px rgba(58, 119, 234, 0.55);
+}
+.has-motion-indicator .tab-btn.is-active,
+.has-motion-indicator .seg-btn.is-active,
+.has-motion-indicator .cms-subtab.is-active,
+#pmScopeSwitch.has-motion-indicator .route-pill.is-active {
+  background: transparent !important;
+  box-shadow: none !important;
+  border-color: transparent !important;
+}
+
+/* #3: Tabular numerals so counters never jitter horizontally */
+.stat-card strong,
+.stat-value,
+.tab-counter,
+.count-chip,
+.badge-soft,
+.pm-due,
+.pm-group-prog,
+.onb-step-counter {
+  font-variant-numeric: tabular-nums;
+}
+
+/* #4: Smooth expanding accordion cards */
+.pm-list-rows {
+  overflow: hidden;
+  transition: max-height 0.3s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease;
+  max-height: 2400px;
+  opacity: 1;
+}
+.pm-list-group.is-collapsed .pm-list-rows {
+  display: block;
+  max-height: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* #5: Smooth magnetic reset */
+#authGateLoginBtn, #floatingHelpBtn, #pmNewTaskBtn, .shortcut-btn.is-primary {
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), background 0.16s, border-color 0.16s, box-shadow 0.16s;
+}
+
+/* #6: Mouse spotlight glow on cards (fine pointers only) */
+@media (pointer: fine) {
+  .shortcut-btn, .pm-card, .stat-card, .cms-card, .panel-card.pm-list-group .pm-list-head {
+    position: relative;
+    overflow: hidden;
+  }
+  .shortcut-btn::before, .pm-card::before, .stat-card::before, .cms-card::before, .panel-card.pm-list-group .pm-list-head::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.22s ease;
+    background: radial-gradient(220px circle at var(--spot-x, 50%) var(--spot-y, 50%), rgba(13, 153, 255, 0.11), transparent 70%);
+  }
+  .shortcut-btn:hover::before, .pm-card:hover::before, .stat-card:hover::before, .cms-card:hover::before, .panel-card.pm-list-group .pm-list-head:hover::before {
+    opacity: 1;
+  }
+}
+
+/* #7: Smooth icon morphing on close buttons & chevrons */
+.modal-header .icon-btn {
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), background 0.16s, color 0.16s;
+}
+.modal-header .icon-btn:hover { transform: rotate(90deg); }
+
+/* #9: Directional slide animation for coachmark tutorial steps */
+@keyframes coachSlideNext {
+  from { opacity: 0.4; transform: translate3d(20px, 0, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes coachSlidePrev {
+  from { opacity: 0.4; transform: translate3d(-20px, 0, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+.coach-slide-next { animation: coachSlideNext 0.24s cubic-bezier(0.22, 1, 0.36, 1); }
+.coach-slide-prev { animation: coachSlidePrev 0.24s cubic-bezier(0.22, 1, 0.36, 1); }
+
+/* #11: Smooth Kanban card lift & placeholder feel */
+.pm-card {
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.15s, box-shadow 0.2s;
+}
+.pm-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.32);
+}
+.pm-card.is-dragging {
+  transform: scale(1.03) rotate(1.2deg);
+  box-shadow: 0 18px 36px rgba(0, 0, 0, 0.5);
+  opacity: 0.85;
+}
+
+/* #13: Animated Undo Toast & row exit/enter */
+.motion-undo-toast {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-left-color: #f59e0b;
+  animation: jamToastIn 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.motion-undo-toast.is-leaving { opacity: 0; transform: translateY(8px); transition: opacity 0.22s, transform 0.22s; }
+.motion-undo-btn {
+  background: rgba(16, 185, 129, 0.18);
+  color: #6ee7b7;
+  border: 1px solid rgba(16, 185, 129, 0.4);
+  border-radius: 5px;
+  padding: 3px 9px;
+  font-size: 11.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  transition: background 0.14s, transform 0.1s;
+}
+.motion-undo-btn:hover { background: rgba(16, 185, 129, 0.3); }
+@keyframes motionRowExit {
+  to { opacity: 0; transform: translateX(-16px) scale(0.98); }
+}
+@keyframes motionRowEnter {
+  from { opacity: 0; transform: translateX(16px) scale(0.98); }
+  to { opacity: 1; transform: translateX(0) scale(1); }
+}
+.motion-row-exit { animation: motionRowExit 0.16s ease forwards; }
+.motion-row-enter { animation: motionRowEnter 0.28s cubic-bezier(0.22, 1, 0.36, 1); }
+
 /* ================= REDUCED MOTION & RESPONSIVE ================= */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
