@@ -3073,7 +3073,15 @@ select {
 .pm-doc-chip:active,
 .pm-check-btn:active,
 .theme-preset-card:active,
-.floating-help-btn:active {
+.floating-help-btn:active,
+.floating-trash-btn:active,
+.ds-area-pills .route-pill:active,
+.ds-rev-btn:active,
+.ds-zoom-btn:active,
+.ds-zoom-pct:active,
+.ds-zoom-fit:active,
+.ds-sg-day-btn:active,
+.ds-jd-chip:active {
   transform: scale(0.955) !important;
   transition-duration: 90ms !important;
 }
@@ -3113,15 +3121,23 @@ select {
     opacity 0.16s ease;
   will-change: transform, width;
 }
-#pmScopeSwitch.has-motion-indicator .motion-tab-indicator {
+#pmScopeSwitch.has-motion-indicator .motion-tab-indicator,
+.ds-area-pills.has-motion-indicator .motion-tab-indicator {
   border-radius: 999px;
   background: rgba(58, 119, 234, 0.22);
   box-shadow: inset 0 0 0 1px rgba(58, 119, 234, 0.55);
 }
+.ds-page-nav.has-motion-indicator .motion-tab-indicator {
+  border-radius: var(--radius-sm);
+  background: var(--bg-card);
+  box-shadow: inset 0 0 0 1px var(--border-strong), 0 2px 6px rgba(0, 0, 0, 0.18);
+}
 .has-motion-indicator .tab-btn.is-active,
 .has-motion-indicator .seg-btn.is-active,
 .has-motion-indicator .cms-subtab.is-active,
-#pmScopeSwitch.has-motion-indicator .route-pill.is-active {
+#pmScopeSwitch.has-motion-indicator .route-pill.is-active,
+.ds-area-pills.has-motion-indicator .route-pill.is-active,
+.ds-page-nav.has-motion-indicator .side-item.is-active {
   background: transparent !important;
   box-shadow: none !important;
   border-color: transparent !important;
@@ -3135,7 +3151,11 @@ select {
 .badge-soft,
 .pm-due,
 .pm-group-prog,
-.onb-step-counter {
+.onb-step-counter,
+.ds-zoom-pct,
+.ds-pill-cnt,
+.ds-pill-req-dot,
+.ds-demo-count {
   font-variant-numeric: tabular-nums;
 }
 
@@ -3154,17 +3174,17 @@ select {
 }
 
 /* #5: Smooth magnetic reset */
-#authGateLoginBtn, #floatingHelpBtn, #pmNewTaskBtn, .shortcut-btn.is-primary {
+#authGateLoginBtn, #floatingHelpBtn, #dsFloatingTrashBtn, #pmNewTaskBtn, .shortcut-btn.is-primary, .ds-strip-actions .btn-primary, #dsStripPrintBtn, #dsStripNewDoc, .ds-sg-inspector .btn-primary {
   transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), background 0.16s, border-color 0.16s, box-shadow 0.16s;
 }
 
 /* #6: Mouse spotlight glow on cards (fine pointers only) */
 @media (pointer: fine) {
-  .shortcut-btn, .pm-card, .stat-card, .cms-card, .panel-card.pm-list-group .pm-list-head {
+  .shortcut-btn, .pm-card, .stat-card, .cms-card, .panel-card.pm-list-group .pm-list-head, .ds-sg-card, .ds-phase-banner, .ds-cover-slot, .ds-rev-note {
     position: relative;
     overflow: hidden;
   }
-  .shortcut-btn::before, .pm-card::before, .stat-card::before, .cms-card::before, .panel-card.pm-list-group .pm-list-head::before {
+  .shortcut-btn::before, .pm-card::before, .stat-card::before, .cms-card::before, .panel-card.pm-list-group .pm-list-head::before, .ds-sg-card::before, .ds-phase-banner::before, .ds-cover-slot::before, .ds-rev-note::before {
     content: '';
     position: absolute;
     inset: 0;
@@ -3173,8 +3193,45 @@ select {
     transition: opacity 0.22s ease;
     background: radial-gradient(220px circle at var(--spot-x, 50%) var(--spot-y, 50%), rgba(13, 153, 255, 0.11), transparent 70%);
   }
-  .shortcut-btn:hover::before, .pm-card:hover::before, .stat-card:hover::before, .cms-card:hover::before, .panel-card.pm-list-group .pm-list-head:hover::before {
+  .shortcut-btn:hover::before, .pm-card:hover::before, .stat-card:hover::before, .cms-card:hover::before, .panel-card.pm-list-group .pm-list-head:hover::before, .ds-sg-card:hover::before, .ds-phase-banner:hover::before, .ds-cover-slot:hover::before, .ds-rev-note:hover::before {
     opacity: 1;
+  }
+}
+
+/* Document Studio motion parity: page rise, staggered inspector cards, checkmark pop, icon rotate */
+@keyframes dsPageRise {
+  from { opacity: 0.72; transform: translate3d(0, 10px, 0) scale(0.992); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+@keyframes dsCheckPop {
+  0% { transform: scale(0.55); opacity: 0.4; }
+  65% { transform: scale(1.22); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+.ds-pages-stack .ds-a4-frame,
+.ds-pages-stack .ds-covers-grid,
+.ds-pages-stack .ds-phase-banner {
+  animation: dsPageRise 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.ds-sg-inspector .ds-sg-card {
+  animation: dsPageRise 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.ds-sg-inspector .ds-sg-card:nth-child(2) { animation-delay: 45ms; }
+.ds-sg-inspector .ds-sg-card:nth-child(3) { animation-delay: 90ms; }
+.ds-pg-rev.is-ok,
+.ds-pill-ok-dot,
+.ds-rev-btn.is-ok .ds-rev-ic,
+.ds-rev-badge.is-ok .ds-rev-ic {
+  display: inline-flex;
+  animation: dsCheckPop 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.ds-cover-thumb { transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1); }
+.ds-cover-slot:hover .ds-cover-thumb { transform: scale(1.035); }
+.ds-sync-btn { transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), color 0.16s, border-color 0.16s; }
+.ds-sync-btn:hover { transform: rotate(90deg); }
+@media (prefers-reduced-motion: reduce) {
+  .ds-pages-stack .ds-a4-frame, .ds-pages-stack .ds-covers-grid, .ds-pages-stack .ds-phase-banner, .ds-sg-inspector .ds-sg-card, .ds-pg-rev.is-ok, .ds-pill-ok-dot, .ds-rev-btn.is-ok .ds-rev-ic, .ds-rev-badge.is-ok .ds-rev-ic {
+    animation: none !important;
   }
 }
 
@@ -3351,9 +3408,14 @@ html[data-theme-mode="light"] .motion-tab-indicator {
   background: #ffffff;
   box-shadow: 0 1px 4px rgba(15, 23, 42, 0.1), inset 0 0 0 1px rgba(15, 23, 42, 0.08);
 }
-html[data-theme-mode="light"] #pmScopeSwitch.has-motion-indicator .motion-tab-indicator {
+html[data-theme-mode="light"] #pmScopeSwitch.has-motion-indicator .motion-tab-indicator,
+html[data-theme-mode="light"] .ds-area-pills.has-motion-indicator .motion-tab-indicator {
   background: rgba(13, 153, 255, 0.13);
   box-shadow: inset 0 0 0 1px var(--elsa-blue);
+}
+html[data-theme-mode="light"] .ds-page-nav.has-motion-indicator .motion-tab-indicator {
+  background: #ffffff;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.1), inset 0 0 0 1px rgba(15, 23, 42, 0.08);
 }
 html[data-theme-mode="light"] .route-pill {
   background: #ffffff;
