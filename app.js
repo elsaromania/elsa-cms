@@ -54,7 +54,8 @@
     const email = (u?.email || '').toLowerCase().trim();
     const mapped = window.ELSA_EMAIL_PROFILES && window.ELSA_EMAIL_PROFILES[email];
     if (mapped) {
-      const mTabs = mapped.tabs.includes('projects') ? mapped.tabs : [...mapped.tabs, 'projects'];
+      const mTabs = mapped.tabs.includes('projects') ? [...mapped.tabs] : [...mapped.tabs, 'projects'];
+      if (!mTabs.includes('docs')) mTabs.splice(1, 0, 'docs');
       return { ...mapped, tabs: mTabs };
     }
 
@@ -63,7 +64,7 @@
     const canWrite = perms.includes('articles');
     const canRev = perms.includes('review') || perms.includes('approveReview');
     const canApprove = perms.includes('approveReview');
-    const tabs = ['browser', 'cms', 'projects'];
+    const tabs = ['browser', 'docs', 'cms', 'projects'];
     if (canWrite) tabs.push('files', 'write');
     if (canRev) tabs.push('review');
     const cols = ['dashboard'].concat(perms.filter(k => k !== 'review' && k !== 'approveReview'));
@@ -404,8 +405,303 @@
     activeLegalId: null
   };
 
+  // Strict per-area mapping bridging PM area codes (HR/SG) & Document Studio codes (RU/IM)
+  const AREA_EMAIL_MAP = {
+    'president@ro.elsa.org': { pmCode: 'BEE', docCode: 'BEE', label: 'Președinți (BEE)' },
+    'secgen@ro.elsa.org': { pmCode: 'SG', docCode: 'IM', label: 'Secretariat General (SG)' },
+    'treasurer@ro.elsa.org': { pmCode: 'FM', docCode: 'FM', label: 'Financiar (FM)' },
+    'academicactivities@ro.elsa.org': { pmCode: 'AA', docCode: 'AA', label: 'Activități Academice (AA)' },
+    'seminarsconferences@ro.elsa.org': { pmCode: 'S&C', docCode: 'S&C', label: 'Seminare & Conferințe (S&C)' },
+    'professionaldevelopment@ro.elsa.org': { pmCode: 'PD', docCode: 'PD', label: 'Professional Development (PD)' },
+    'marketing@ro.elsa.org': { pmCode: 'MKT', docCode: 'MKT', label: 'Marketing (MKT)' },
+    'humanresources@ro.elsa.org': { pmCode: 'HR', docCode: 'RU', label: 'Resurse Umane (HR)' },
+    'competitions@ro.elsa.org': { pmCode: 'C', docCode: 'C', label: 'Competitions (C)' },
+    'fundraising@ro.elsa.org': { pmCode: 'FR', docCode: 'FR', label: 'Fundraising (FR)' },
+    'publicrelations@ro.elsa.org': { pmCode: 'PR', docCode: 'PR', label: 'Public Relations (PR)' }
+  };
+
+  function getActiveAreaInfo() {
+    const u = getActiveUser();
+    const em = (u?.email || '').toLowerCase().trim();
+    if (AREA_EMAIL_MAP[em]) return AREA_EMAIL_MAP[em];
+    const role = u?.role || 'Echipă';
+    return { pmCode: 'BN', docCode: 'BEE', label: role };
+  }
+
+  let homeViewMode = 'hub'; // 'hub' | 'site' | 'article' | 'page'
+
+  function renderHomeHub() {
+    const host = document.getElementById('homeHubCanvas');
+    if (!host) return;
+    const user = getActiveUser();
+    const prof = getActiveProfile();
+    const area = getActiveAreaInfo();
+    const subEl = document.getElementById('homeSidebarSubtitle');
+    if (subEl) subEl.textContent = area.label;
+    const revGrp = document.getElementById('homeReviewGroup');
+    if (revGrp) revGrp.classList.toggle('is-hidden', !prof.canAccessReview);
+
+    const ds = window.ELSA_DOCS?.getHubSummary?.(area.docCode) || {
+      hasActiveDoc: false, wsCount: 0, pages: [], pagesApproved: 0, pagesTotal: 3, pendingJointRequests: [], isReviewer: false, allDone: 0, allTotal: 39
+    };
+    const pm = window.ELSA_PM?.getHubTasks?.(area.pmCode, 5) || {
+      totalOpen: 0, upcomingCount: 0, overdueCount: 0, tasks: [], upcoming7Days: []
+    };
+
+    const allowedArt = getAllowedArticleAreas();
+    const myArticles = (state.articles || []).filter(a => {
+      if (!prof.canWriteArticles) return false;
+      if (allowedArt === '*') return (a.area || '').toUpperCase() === area.docCode || (a.area || '').toUpperCase() === area.pmCode;
+      return Array.isArray(allowedArt) && allowedArt.includes(a.area);
+    });
+    const pendingReviewCount = (state.articles || []).filter(a => a.status === 'review').length;
+
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const plus7Iso = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
+    const schedArts = myArticles
+      .filter(a => a.status === 'scheduled' && a.date && a.date.slice(0, 10) >= todayIso && a.date.slice(0, 10) <= plus7Iso)
+      .map(a => ({ date: a.date.slice(0, 10), kind: 'Articol', title: a.title || 'Articol programat', artId: a.id }));
+    const agenda = [
+      ...(pm.upcoming7Days || []).map(t => ({ date: t.dueDate, kind: Array.isArray(t.sharedAreas) && t.sharedAreas.includes(area.pmCode) ? 'Proofreading' : 'Task', title: t.title, taskId: t.id })),
+      ...schedArts
+    ].sort((a, b) => String(a.date || '').localeCompare(String(b.date || ''))).slice(0, 6);
+
+    const firstName = (user?.name || prof.name || 'ELSA').split(' ')[0];
+    const fmtDate = iso => {
+      const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      return m ? `${m[3]}.${m[2]}` : (iso || '');
+    };
+    const statusChip = s => s === 'approved'
+      ? '<span class="hub-chip is-ok">✓ Verificată</span>'
+      : (s === 'stale' ? '<span class="hub-chip is-warn">↻ Modificată</span>' : '<span class="hub-chip is-muted">În așteptare</span>');
+
+    const ctaHtml = ds.hasActiveDoc
+      ? `<button class="btn-primary btn-sm" id="hubOpenDocsBtn" type="button">Deschide Documente</button>`
+      : `<button class="btn-primary btn-sm" id="hubCreateDocsBtn" type="button">Creează Materiale ICN</button>`;
+
+    host.innerHTML = `
+      <div class="hub-inner">
+        <header class="hub-head">
+          <div>
+            <div class="hub-eyebrow">${esc(area.label)} · Mandat ${esc(state.mandateLabel || '2026-2027')}</div>
+            <h1>Bun venit, ${esc(firstName)}</h1>
+          </div>
+          <div class="hub-head-actions">
+            <button class="btn-secondary btn-sm" id="hubOpenSiteBtn" type="button">Site live ↗</button>
+            ${ctaHtml}
+          </div>
+        </header>
+
+        <section class="hub-kpi-grid" aria-label="Sumar arie">
+          <button class="hub-kpi" type="button" data-hub-jump="docs-sched">
+            <span class="hub-kpi-label">Pagini ${esc(area.docCode)}</span>
+            <strong>${ds.hasActiveDoc ? `${ds.pagesApproved} / ${ds.pagesTotal}` : '—'}</strong>
+            <small>${ds.hasActiveDoc ? `${ds.wsCount} ${ds.wsCount === 1 ? 'atelier' : 'ateliere'} active` : 'Niciun document activ'}</small>
+          </button>
+          <button class="hub-kpi" type="button" data-hub-jump="pm">
+            <span class="hub-kpi-label">Taskuri ${esc(area.pmCode)}</span>
+            <strong>${pm.totalOpen}</strong>
+            <small>${pm.overdueCount ? `${pm.overdueCount} întârziate` : `${pm.upcomingCount} în 7 zile`}</small>
+          </button>
+          <button class="hub-kpi ${ds.pendingJointRequests.length ? 'is-amber' : ''}" type="button" data-hub-jump="docs-sched">
+            <span class="hub-kpi-label">Cereri Joint</span>
+            <strong>${ds.pendingJointRequests.length}</strong>
+            <small>${ds.pendingJointRequests.length ? 'Necesită răspuns' : 'Totul curat'}</small>
+          </button>
+          ${prof.canAccessReview ? `
+            <button class="hub-kpi ${pendingReviewCount ? 'is-blue' : ''}" type="button" data-hub-jump="review">
+              <span class="hub-kpi-label">Review</span>
+              <strong>${pendingReviewCount}</strong>
+              <small>${pendingReviewCount === 1 ? 'articol de aprobat' : 'articole de aprobat'}</small>
+            </button>
+          ` : ''}
+        </section>
+
+        <div class="hub-grid">
+          <div class="hub-col">
+            <article class="hub-card">
+              <div class="hub-card-head">
+                <div>
+                  <h2>Materiale ICN · ${esc(area.docCode)}</h2>
+                  <p class="muted small">${ds.hasActiveDoc ? esc(ds.title) : 'Nu există momentan un document deschis.'}</p>
+                </div>
+                ${ds.hasActiveDoc && ds.isReviewer ? `<span class="hub-chip ${ds.allApproved ? 'is-ok' : 'is-muted'}">${ds.allDone}/${ds.allTotal} verif.</span>` : ''}
+              </div>
+              ${ds.hasActiveDoc ? `
+                <div class="hub-pages-list">
+                  ${ds.pages.map(pg => `
+                    <button class="hub-page-row" type="button" data-hub-doc-page="${pg.key}">
+                      <span class="hub-page-name">${esc(pg.label)}</span>
+                      <span class="hub-page-right">${statusChip(pg.status)}<span class="hub-arrow">→</span></span>
+                    </button>
+                  `).join('')}
+                </div>
+              ` : `
+                <div class="hub-empty">
+                  <p class="muted small">Pornește noul document de Materiale de lucru ca să îți completezi orarul, scrisoarea și atelierele.</p>
+                  <button class="btn-secondary btn-sm" id="hubEmptyNewDocBtn" type="button">Creează document</button>
+                </div>
+              `}
+            </article>
+
+            <article class="hub-card">
+              <div class="hub-card-head">
+                <div>
+                  <h2>Taskurile ariei (${esc(area.pmCode)})</h2>
+                  <p class="muted small">Doar sarcinile alocate ariei tale (inclusiv termene comune BN).</p>
+                </div>
+                <button class="hub-link-btn" type="button" data-hub-jump="pm">Management →</button>
+              </div>
+              ${pm.tasks.length ? `
+                <div class="hub-task-list">
+                  ${pm.tasks.map(t => {
+                    const isOver = t.dueDate && t.dueDate < todayIso;
+                    const isProof = Array.isArray(t.sharedAreas) && t.sharedAreas.includes(area.pmCode);
+                    return `
+                      <div class="hub-task-row">
+                        <button class="hub-check" type="button" data-hub-toggle-task="${esc(t.id)}" title="Marchează finalizat" aria-label="Marchează finalizat"></button>
+                        <div class="hub-task-body">
+                          <strong>${esc(t.title)}</strong>
+                          <small class="muted">${isProof ? '<span class="hub-chip is-blue">Comun</span> ' : ''}${t.dueDate ? `<span class="${isOver ? 'hub-overdue' : ''}">${isOver ? 'Întârziat · ' : 'Termen: '}${esc(fmtDate(t.dueDate))}</span>` : 'Fără termen'}</small>
+                        </div>
+                      </div>`;
+                  }).join('')}
+                </div>
+              ` : `<div class="hub-empty"><p class="muted small">Nu ai taskuri deschise pentru aria ${esc(area.pmCode)}.</p></div>`}
+            </article>
+          </div>
+
+          <div class="hub-col">
+            <article class="hub-card">
+              <div class="hub-card-head">
+                <div>
+                  <h2>Cereri Joint · ${esc(area.docCode)}</h2>
+                  <p class="muted small">Invitații primite pentru ateliere comune.</p>
+                </div>
+              </div>
+              ${ds.pendingJointRequests.length ? `
+                <div class="hub-joint-list">
+                  ${ds.pendingJointRequests.map(r => `
+                    <div class="hub-joint-row">
+                      <div>
+                        <strong>${esc(r.wsTitle)}</strong>
+                        <small class="muted">De la ${esc(r.fromArea)} · ${esc((r.day || '').split(',')[0])} ${esc(r.time)}</small>
+                      </div>
+                      <button class="btn-secondary btn-sm" type="button" data-hub-doc-page="area-schedule">Vezi →</button>
+                    </div>
+                  `).join('')}
+                </div>
+              ` : `<div class="hub-empty"><p class="muted small">Nicio cerere Joint în așteptare.</p></div>`}
+            </article>
+
+            <article class="hub-card">
+              <div class="hub-card-head">
+                <div>
+                  <h2>Următoarele 7 zile</h2>
+                  <p class="muted small">Deadline-uri și articole programate (${esc(area.pmCode)}).</p>
+                </div>
+              </div>
+              ${agenda.length ? `
+                <div class="hub-agenda-list">
+                  ${agenda.map(item => `
+                    <button class="hub-agenda-row" type="button" data-hub-agenda-kind="${item.kind}" ${item.artId ? `data-hub-art="${esc(item.artId)}"` : ''}>
+                      <span class="hub-agenda-date">${esc(fmtDate(item.date))}</span>
+                      <span class="hub-agenda-title">${esc(item.title)}</span>
+                      <span class="hub-chip is-muted">${esc(item.kind)}</span>
+                    </button>
+                  `).join('')}
+                </div>
+              ` : `<div class="hub-empty"><p class="muted small">Niciun termen în următoarele 7 zile.</p></div>`}
+            </article>
+
+            ${prof.canWriteArticles ? `
+              <article class="hub-card">
+                <div class="hub-card-head">
+                  <div>
+                    <h2>Articolele ariei</h2>
+                    <p class="muted small">Drafturi și publicații recente (${esc(area.docCode)}).</p>
+                  </div>
+                  <button class="hub-link-btn" type="button" id="hubNewArtBtn">+ Articol nou</button>
+                </div>
+                ${myArticles.length ? `
+                  <div class="hub-art-list">
+                    ${myArticles.slice(0, 3).map(a => `
+                      <button class="hub-art-row" type="button" data-hub-edit-art="${esc(a.id)}">
+                        <span class="hub-art-title">${esc(a.title || 'Articol fără titlu')}</span>
+                        <span class="hub-chip ${a.status === 'live' ? 'is-ok' : (a.status === 'review' ? 'is-warn' : 'is-muted')}">${esc(a.status === 'live' ? 'Publicat' : a.status === 'review' ? 'Review' : a.status === 'scheduled' ? 'Programat' : 'Draft')}</span>
+                      </button>
+                    `).join('')}
+                  </div>
+                ` : `<div class="hub-empty"><p class="muted small">Niciun articol încă pentru aria ta.</p></div>`}
+              </article>
+            ` : ''}
+          </div>
+        </div>
+      </div>`;
+
+    host.querySelector('#hubOpenDocsBtn')?.addEventListener('click', () => window.ELSA_DOCS?.openStudio?.());
+    host.querySelector('#hubCreateDocsBtn')?.addEventListener('click', () => window.ELSA_DOCS?.open?.());
+    host.querySelector('#hubEmptyNewDocBtn')?.addEventListener('click', () => window.ELSA_DOCS?.open?.());
+    host.querySelector('#hubOpenSiteBtn')?.addEventListener('click', () => toggleSitePreviewMode(true));
+    host.querySelector('#hubNewArtBtn')?.addEventListener('click', openEasyArticleMode);
+    host.querySelectorAll('[data-hub-jump]').forEach(b => b.addEventListener('click', () => {
+      const target = b.dataset.hubJump;
+      if (target === 'pm') switchTab('projects');
+      else if (target === 'review') switchTab('review');
+      else if (target === 'docs-sched') window.ELSA_DOCS?.openAreaPage?.(area.docCode, 'area-schedule');
+    }));
+    host.querySelectorAll('[data-hub-doc-page]').forEach(b => b.addEventListener('click', () => {
+      window.ELSA_DOCS?.openAreaPage?.(area.docCode, b.dataset.hubDocPage);
+    }));
+    host.querySelectorAll('[data-hub-toggle-task]').forEach(b => b.addEventListener('click', () => {
+      const done = window.ELSA_PM?.toggleTaskDoneById?.(b.dataset.hubToggleTask);
+      toast(done ? 'Task marcat finalizat.' : 'Task redeschis.', done ? 'success' : 'info');
+      renderHomeHub();
+    }));
+    host.querySelectorAll('[data-hub-edit-art]').forEach(b => b.addEventListener('click', () => {
+      editingArticleId = b.dataset.hubEditArt;
+      switchTab('write');
+    }));
+    host.querySelectorAll('[data-hub-agenda-kind]').forEach(b => b.addEventListener('click', () => {
+      if (b.dataset.hubArt) {
+        editingArticleId = b.dataset.hubArt;
+        switchTab('write');
+      } else {
+        switchTab('projects');
+      }
+    }));
+  }
+
+  function toggleSitePreviewMode(showSite) {
+    homeViewMode = showSite ? 'site' : 'hub';
+    const hub = document.getElementById('homeHubCanvas');
+    const site = document.getElementById('liveSiteShell');
+    const sideDef = document.getElementById('browserSidebarDefault');
+    const sideCtx = document.getElementById('browserSidebarContextual');
+    const toggleBtn = document.getElementById('toggleSitePreviewBtn');
+    const pb = document.getElementById('pageBuilderCanvas');
+    const ez = document.getElementById('easyArticleCanvas');
+    sideDef?.classList.remove('is-hidden');
+    sideCtx?.classList.add('is-hidden');
+    pb?.classList.add('is-hidden');
+    ez?.classList.add('is-hidden');
+    if (showSite) {
+      hub?.classList.add('is-hidden');
+      site?.classList.remove('is-hidden');
+      if (toggleBtn) toggleBtn.textContent = '← Înapoi la Hub';
+      try { localStorage.setItem('elsa_home_mode_v1', 'site'); } catch (_) {}
+      renderBrowserPreview();
+    } else {
+      site?.classList.add('is-hidden');
+      hub?.classList.remove('is-hidden');
+      if (toggleBtn) toggleBtn.textContent = 'Previzualizează site ↗';
+      try { localStorage.setItem('elsa_home_mode_v1', 'hub'); } catch (_) {}
+      renderHomeHub();
+    }
+  }
+
   // ---------------- NAVIGATION ----------------
-  function switchTab(tab) {
+  function switchTab(tab, opts = {}) {
     if (!getActiveProfile().tabs.includes(tab)) {
       toast('Nu ai acces la această secțiune cu contul activ.', 'warn');
       return;
@@ -417,7 +713,11 @@
       b.setAttribute('aria-selected', isAct ? 'true' : 'false');
     });
     document.querySelectorAll('.view').forEach(v => v.classList.toggle('is-active', v.id === `view-${tab}`));
-    if (tab === 'browser') renderBrowserPreview();
+    if (tab === 'browser') {
+      if (homeViewMode === 'site') renderBrowserPreview();
+      else if (homeViewMode === 'hub') renderHomeHub();
+    }
+    if (tab === 'docs' && !opts.fromDocs) window.ELSA_DOCS?.open?.();
     if (tab === 'cms') renderCmsMain();
     if (tab === 'projects') window.ELSA_PM?.open();
     if (tab === 'files') renderFiles();
@@ -668,17 +968,7 @@
       easyArticleDraft = null;
       pageBuilderDraft = null;
     }
-    document.getElementById('browserSidebarDefault')?.classList.remove('is-hidden');
-    document.getElementById('browserSidebarContextual')?.classList.add('is-hidden');
-    const liveFrame = document.getElementById('livePreviewIframe');
-    liveFrame?.classList.remove('is-hidden');
-    document.getElementById('pageBuilderCanvas')?.classList.add('is-hidden');
-    document.getElementById('easyArticleCanvas')?.classList.add('is-hidden');
-    document.getElementById('docStudioCanvas')?.classList.add('is-hidden');
-    try { localStorage.setItem('elsa_home_mode_v1', 'site'); } catch (_) {}
-    if (liveFrame && !liveFrame.getAttribute('src') && window.innerWidth > 820) {
-      loadLiveSiteUrl(document.getElementById('previewUrlInput')?.value || liveFrame.dataset.src || config.blogUrl);
-    }
+    toggleSitePreviewMode(false);
   }
 
   // ---------------- EASY MODE: VISUAL ARTICLE EDITOR ON ELSA TEMPLATE ----------------
@@ -716,11 +1006,12 @@
       };
     }
 
+    homeViewMode = 'article';
+    document.getElementById('homeHubCanvas')?.classList.add('is-hidden');
+    document.getElementById('liveSiteShell')?.classList.add('is-hidden');
     document.getElementById('browserSidebarDefault').classList.add('is-hidden');
     document.getElementById('browserSidebarContextual').classList.remove('is-hidden');
-    document.getElementById('livePreviewIframe').classList.add('is-hidden');
     document.getElementById('pageBuilderCanvas').classList.add('is-hidden');
-    document.getElementById('docStudioCanvas')?.classList.add('is-hidden');
     document.getElementById('easyArticleCanvas').classList.remove('is-hidden');
     try { localStorage.setItem('elsa_home_mode_v1', 'article'); } catch (_) {}
 
@@ -1163,7 +1454,9 @@
   // ---------------- PAGE BUILDER (CONTROLS IN LEFT SIDEBAR + PURE PREVIEW ON RIGHT) ----------------
   function openPageBuilderPreview() {
     pageBuilderActive = true;
-    document.getElementById('docStudioCanvas')?.classList.add('is-hidden');
+    homeViewMode = 'page';
+    document.getElementById('homeHubCanvas')?.classList.add('is-hidden');
+    document.getElementById('liveSiteShell')?.classList.add('is-hidden');
     try { localStorage.setItem('elsa_home_mode_v1', 'page'); } catch (_) {}
     const allowedAreas = getAllowedArticleAreas();
     const defaultArea = (Array.isArray(allowedAreas) && allowedAreas[0]) || getActiveProfile().defaultArea || 'AA';
@@ -1180,9 +1473,11 @@
         ]
       };
     }
+    homeViewMode = 'page';
+    document.getElementById('homeHubCanvas')?.classList.add('is-hidden');
+    document.getElementById('liveSiteShell')?.classList.add('is-hidden');
     document.getElementById('browserSidebarDefault').classList.add('is-hidden');
     document.getElementById('browserSidebarContextual').classList.remove('is-hidden');
-    document.getElementById('livePreviewIframe').classList.add('is-hidden');
     document.getElementById('easyArticleCanvas').classList.add('is-hidden');
     document.getElementById('pageBuilderCanvas').classList.remove('is-hidden');
     renderPageBuilderPreview();
@@ -1442,6 +1737,8 @@
   document.getElementById('scNewArticle').addEventListener('click', openEasyArticleMode);
   document.getElementById('scNewPage').addEventListener('click', openPageBuilderPreview);
   document.getElementById('scNewDocument')?.addEventListener('click', () => window.ELSA_DOCS?.open());
+  document.getElementById('toggleSitePreviewBtn')?.addEventListener('click', () => toggleSitePreviewMode(homeViewMode !== 'site'));
+  document.getElementById('backToHubFromSiteBtn')?.addEventListener('click', () => toggleSitePreviewMode(false));
   document.getElementById('scOpenReview').addEventListener('click', () => switchTab('review'));
   document.getElementById('scConnectGoogle').addEventListener('click', () => openAdminModal('api'));
 
@@ -3110,9 +3407,10 @@
       activeUserId = b.dataset.previewUser;
       document.getElementById('adminModal').classList.add('is-hidden');
       refreshCounters();
+      if (activeTab === 'browser' && homeViewMode === 'hub') renderHomeHub();
       if (activeTab === 'cms') renderCmsMain();
       if (activeTab === 'review') renderReview();
-      if (!document.getElementById('docStudioCanvas')?.classList.contains('is-hidden')) window.ELSA_DOCS?.renderAll?.();
+      if (activeTab === 'docs') window.ELSA_DOCS?.renderAll?.();
       toast(`Previzualizare dashboard: ${getActiveUser().name}`, 'success');
     }));
     document.querySelectorAll('[data-del-user]').forEach(b => b.addEventListener('click', () => {
@@ -3273,9 +3571,10 @@
       activeUserId = b.dataset.pickUser;
       document.getElementById('accountModal').classList.add('is-hidden');
       refreshCounters();
+      if (activeTab === 'browser' && homeViewMode === 'hub') renderHomeHub();
       if (activeTab === 'cms') renderCmsMain();
       if (activeTab === 'review') renderReview();
-      if (!document.getElementById('docStudioCanvas')?.classList.contains('is-hidden')) window.ELSA_DOCS?.renderAll?.();
+      if (activeTab === 'docs') window.ELSA_DOCS?.renderAll?.();
       toast(`Previzualizare: ${getActiveUser().name} (${getActiveUser().role})`);
     }));
 
@@ -3957,25 +4256,17 @@
     if (onbIdx > 0) { onbIdx--; renderOnboardingStep(); }
   });
   window.elsaToast = toast;
+  window.elsaSwitchTab = switchTab;
   window.getElsaActiveUser = () => getActiveUser();
   window.getElsaBrands = () => (Array.isArray(state.brands) ? state.brands : []);
-  window.exitElsaDocStudio = () => exitBrowserContextualMode(false);
-  window.elsaOpenSiteFromDocs = () => {
-    exitBrowserContextualMode(false);
+  window.exitElsaDocStudio = () => {
+    toggleSitePreviewMode(false);
     switchTab('browser');
   };
-
-  // Auto-open active collaborative Document Studio as default Home view (0ms, no blank flash)
-  setTimeout(() => {
-    try {
-      const mode = localStorage.getItem('elsa_home_mode_v1');
-      if (activeTab === 'browser' && mode !== 'site' && mode !== 'article' && mode !== 'page') {
-        if (window.ELSA_DOCS?.hasActiveDocument?.()) {
-          window.ELSA_DOCS.openStudio();
-        }
-      }
-    } catch (_) {}
-  }, 0);
+  window.elsaOpenSiteFromDocs = () => {
+    switchTab('browser');
+    toggleSitePreviewMode(true);
+  };
 
   let customOnbDone = null;
   window.runCustomCoachTutorial = (steps, onDone) => {
@@ -4004,6 +4295,10 @@
     if (doneCb) doneCb();
   });
   document.getElementById('floatingHelpBtn')?.addEventListener('click', () => {
+    if (activeTab === 'docs' && window.ELSA_DOCS?.startTutorial) {
+      window.ELSA_DOCS.startTutorial(true);
+      return;
+    }
     if (activeTab === 'projects') {
       window.ELSA_PM?.startTutorial(true);
       return;
@@ -4017,11 +4312,6 @@
       contextual = allSteps.filter(s => s.group === 'admin' && (!activeAdmTab || s.adminTab === activeAdmTab));
       if (!contextual.length) contextual = allSteps.filter(s => s.group === 'admin');
     } else if (activeTab === 'browser') {
-      const docsOpen = !document.getElementById('docStudioCanvas')?.classList.contains('is-hidden');
-      if (docsOpen && window.ELSA_DOCS?.startTutorial) {
-        window.ELSA_DOCS.startTutorial(true);
-        return;
-      }
       const easyOpen = !document.getElementById('easyArticleCanvas')?.classList.contains('is-hidden');
       const pbOpen = !document.getElementById('pageBuilderCanvas')?.classList.contains('is-hidden');
       const grp = easyOpen ? 'easy-article' : pbOpen ? 'page-builder' : 'browser';
@@ -4281,9 +4571,7 @@
       document.body.classList.remove('is-locked');
       scheduleSessionExpiry(session);
       refreshCounters();
-      try {
-        if (localStorage.getItem('elsa_home_mode_v1') === 'site') renderBrowserPreview();
-      } catch (_) {}
+      renderHomeHub();
 
       // În fundal: sincronizăm Blogger + Drive (sau reîmprospătăm silențios tokenul Google dacă a trecut >1h)
       if (!api.accessToken) {
@@ -4329,13 +4617,8 @@
   });
 
   refreshCounters();
+  renderHomeHub();
   if (!document.body.classList.contains('is-locked')) {
-    try {
-      const homeMode = localStorage.getItem('elsa_home_mode_v1');
-      if (homeMode === 'site') {
-        renderBrowserPreview();
-        setTimeout(() => startOnboarding(false), 450);
-      }
-    } catch (_) {}
+    setTimeout(() => startOnboarding(false), 450);
   }
 })();
