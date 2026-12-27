@@ -44,9 +44,15 @@
       indicatorGroups.set(container, pill);
 
       const prev = persistKey ? lastGroupRects.get(persistKey) : null;
+      const cRect = container.getBoundingClientRect();
+      const aRect = active.getBoundingClientRect();
+      const curX = aRect.left - cRect.left - container.clientLeft + container.scrollLeft;
+      const curY = aRect.top - cRect.top - container.clientTop + container.scrollTop;
+      const moved = !!(prev && (Math.abs(prev.x - curX) > 1.5 || Math.abs(prev.y - curY) > 1.5 || Math.abs(prev.w - aRect.width) > 1.5));
+
       pill.style.transition = 'none';
-      if (prev) {
-        // Animate smoothly from previous tab position even when Document Studio re-renders the container!
+      if (moved) {
+        // Slide smoothly ONLY when the active tab actually changed
         pill.style.opacity = '1';
         pill.style.width = `${prev.w}px`;
         pill.style.height = `${prev.h}px`;
@@ -127,7 +133,7 @@
   function initSpotlight() {
     if (REDUCED || !FINE_POINTER) return;
     document.addEventListener('pointermove', e => {
-      const card = e.target.closest('.shortcut-btn, .pm-card, .stat-card, .cms-card, .theme-preset-card, .panel-card.pm-list-group .pm-list-head, .ds-sg-card, .ds-phase-banner, .ds-cover-slot, .ds-rev-note');
+      const card = e.target.closest('.shortcut-btn, .pm-card, .stat-card, .cms-card, .theme-preset-card, .panel-card.pm-list-group .pm-list-head');
       if (!card) return;
       const r = card.getBoundingClientRect();
       const x = ((e.clientX - r.left) / r.width) * 100;
@@ -182,7 +188,7 @@
   function refresh() {
     syncAllIndicators();
     scanCounters();
-    attachMagnetic('#authGateLoginBtn, #floatingHelpBtn, #dsFloatingTrashBtn, #pmNewTaskBtn, .shortcut-btn.is-primary, .ds-strip-actions .btn-primary, #dsStripPrintBtn, #dsStripNewDoc, .ds-sg-inspector .btn-primary');
+    attachMagnetic('#authGateLoginBtn');
   }
 
   function init() {
