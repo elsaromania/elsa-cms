@@ -18,18 +18,24 @@
     { code: 'PR', label: 'Public Relations (PR)', role: 'Director for Public Relations' }
   ];
 
-  // Exact 9-tab sidebar (duplicate Copertă arie removed!)
-  const ICN_PAGES = [
+  // Scoped sidebar menus: General (1–6) vs Area (1–3)
+  const GENERAL_PAGES = [
     { key: 'covers', label: '1. Coperți (12)' },
     { key: 'general-schedule', label: '2. Program General' },
     { key: 'letter', label: '3. Scrisoare deschidere' },
     { key: 'info-icn', label: '4. Ce este ICN?' },
     { key: 'info-spirit', label: '5. ELSA Spirit & Rules' },
-    { key: 'areas-list', label: '6. Lista atelierelor' },
-    { key: 'area-schedule', label: '7. Orar arie' },
-    { key: 'area-letter', label: '8. Scrisoare arie' },
-    { key: 'breakdown', label: '9. Breakdown ateliere' }
+    { key: 'areas-list', label: '6. Lista atelierelor' }
   ];
+
+  const AREA_PAGES = [
+    { key: 'area-schedule', label: '1. Orar arie' },
+    { key: 'area-letter', label: '2. Scrisoare arie' },
+    { key: 'breakdown', label: '3. Breakdown ateliere' }
+  ];
+
+  const GENERAL_KEYS = new Set(GENERAL_PAGES.map(p => p.key));
+  const AREA_KEYS = new Set(AREA_PAGES.map(p => p.key));
 
   const DEFAULT_COLOR_SCHEME = {
     arrival: '#B3C8F9',
@@ -104,7 +110,10 @@
 
     return {
       activeTpl: 'icn', // 'icn' | 'report'
+      activeScope: 'GENERAL', // 'GENERAL' | area code ('BEE'..'PR')
       activeIcnPage: 'covers',
+      lastGeneralPage: 'covers',
+      lastAreaPage: 'area-schedule',
       activeArea: 'BEE',
       liveDocs: [],
       icn: {
@@ -157,6 +166,15 @@
           raw.icn.scheduleBlocks = defaultScheduleBlocks();
         }
         if (!raw.icn.colorScheme) raw.icn.colorScheme = { ...DEFAULT_COLOR_SCHEME };
+        if (!raw.activeScope) {
+          raw.activeScope = AREA_KEYS.has(raw.activeIcnPage) ? (raw.activeArea || 'BEE') : 'GENERAL';
+        }
+        if (!GENERAL_KEYS.has(raw.lastGeneralPage)) {
+          raw.lastGeneralPage = GENERAL_KEYS.has(raw.activeIcnPage) ? raw.activeIcnPage : 'covers';
+        }
+        if (!AREA_KEYS.has(raw.lastAreaPage)) {
+          raw.lastAreaPage = AREA_KEYS.has(raw.activeIcnPage) ? raw.activeIcnPage : 'area-schedule';
+        }
         return raw;
       }
     } catch (_) {}
@@ -434,31 +452,55 @@
       </article>`;
   }
 
-  // ---------------- SIDEBAR (NO EMBEDDED IFRAME TOGGLE — CLEAN EXTERNAL BUTTON!) ----------------
+  // ---------------- SIDEBAR (SCOPED: GENERAL vs ACTIVE AREA) ----------------
+  function ensureValidScopePage() {
+    if (docState.activeScope === 'GENERAL') {
+      if (!GENERAL_KEYS.has(docState.activeIcnPage)) {
+        docState.activeIcnPage = GENERAL_KEYS.has(docState.lastGeneralPage) ? docState.lastGeneralPage : 'covers';
+      }
+    } else {
+      if (!AREAS.some(a => a.code === docState.activeScope)) docState.activeScope = 'BEE';
+      docState.activeArea = docState.activeScope;
+      if (!AREA_KEYS.has(docState.activeIcnPage)) {
+        docState.activeIcnPage = AREA_KEYS.has(docState.lastAreaPage) ? docState.lastAreaPage : 'area-schedule';
+      }
+    }
+  }
+
   function renderSidebar(side) {
+    ensureValidScopePage();
     const isIcn = docState.activeTpl === 'icn';
+    const isGeneral = docState.activeScope === 'GENERAL';
+    const areaObj = AREAS.find(a => a.code === docState.activeArea) || AREAS[0];
+    const pagesList = isGeneral ? GENERAL_PAGES : AREA_PAGES;
     const docUrl = activeDocUrl();
 
     side.innerHTML = `
       <div class="ds-side-scroll">
         <div class="sidebar-intro">
           <h2>Document Studio</h2>
-          <p class="muted small">${isIcn ? `Materiale ICN ${esc(docState.icn.edition)} · ${esc(docState.icn.location)}` : `Activity Report ICN ${esc(docState.report.edition)}`}</p>
+          <p class="muted small">${isIcn
+            ? (isGeneral
+              ? `General · Materiale ICN ${esc(docState.icn.edition)} · ${esc(docState.icn.location)}`
+              : `${esc(areaObj.label)} · ICN ${esc(docState.icn.edition)}`)
+            : `Activity Report ICN ${esc(docState.report.edition)}`}</p>
         </div>
 
         ${isIcn ? `
-          <div class="tool-group">
-            <div class="group-label">Antet global</div>
-            <div class="ds-side-meta-grid">
-              <label class="field"><span>Ediție</span><input type="text" id="dsEdition" value="${esc(docState.icn.edition)}" /></label>
-              <label class="field"><span>Locație</span><input type="text" id="dsLocation" value="${esc(docState.icn.location)}" /></label>
+          ${isGeneral ? `
+            <div class="tool-group">
+              <div class="group-label">Antet global</div>
+              <div class="ds-side-meta-grid">
+                <label class="field"><span>Ediție</span><input type="text" id="dsEdition" value="${esc(docState.icn.edition)}" /></label>
+                <label class="field"><span>Locație</span><input type="text" id="dsLocation" value="${esc(docState.icn.location)}" /></label>
+              </div>
             </div>
-          </div>
+          ` : ''}
 
           <div class="tool-group">
-            <div class="group-label">Pagini (1–9)</div>
+            <div class="group-label">${isGeneral ? 'Pagini Generale (1–6)' : `${esc(areaObj.code)} — Pagini Arie (1–3)`}</div>
             <div class="ds-page-nav">
-              ${ICN_PAGES.map(pg => `<button class="side-item ${docState.activeIcnPage === pg.key ? 'is-active' : ''}" data-ds-page="${pg.key}" type="button"><span>${pg.label}</span></button>`).join('')}
+              ${pagesList.map(pg => `<button class="side-item ${docState.activeIcnPage === pg.key ? 'is-active' : ''}" data-ds-page="${pg.key}" type="button"><span>${pg.label}</span></button>`).join('')}
             </div>
           </div>
         ` : `
@@ -482,7 +524,10 @@
     `;
 
     side.querySelectorAll('[data-ds-page]').forEach(b => b.addEventListener('click', () => {
-      docState.activeIcnPage = b.dataset.dsPage;
+      const key = b.dataset.dsPage;
+      docState.activeIcnPage = key;
+      if (GENERAL_KEYS.has(key)) docState.lastGeneralPage = key;
+      if (AREA_KEYS.has(key)) docState.lastAreaPage = key;
       save();
       renderAll();
       document.getElementById('previewCanvas')?.scrollTo({ top: 0, behavior: 'smooth' });
@@ -496,16 +541,19 @@
     side.querySelector('#dsExitBtn')?.addEventListener('click', () => window.exitElsaDocStudio?.());
   }
 
-  // ---------------- TOP 11-AREA BAR (REPLACES SITE BAR) ----------------
+  // ---------------- TOP BAR: GENERAL | 11 AREAS ----------------
   function renderTopBar() {
     const docUrl = activeDocUrl();
+    const isGen = docState.activeScope === 'GENERAL';
     return `
       <div class="ds-area-strip">
         <div class="ds-area-pills">
+          <button class="route-pill ${isGen ? 'is-active' : ''}" data-ds-scope="GENERAL" type="button">General</button>
+          <span class="ds-pill-divider" aria-hidden="true"></span>
           ${AREAS.map(a => {
             const cnt = getAreaWorkshops(a.code).length;
-            const active = docState.activeArea === a.code;
-            return `<button class="route-pill ${active ? 'is-active' : ''}" data-ds-jump-area="${a.code}" type="button">${a.code}${cnt ? ` <span class="ds-pill-cnt">${cnt}</span>` : ''}</button>`;
+            const active = !isGen && docState.activeScope === a.code;
+            return `<button class="route-pill ${active ? 'is-active' : ''}" data-ds-scope="${a.code}" type="button">${a.code}${cnt ? ` <span class="ds-pill-cnt">${cnt}</span>` : ''}</button>`;
           }).join('')}
         </div>
         <div class="ds-strip-actions">
@@ -528,6 +576,7 @@
   }
 
   function renderCanvas() {
+    ensureValidScopePage();
     const canvas = document.getElementById('docStudioCanvas');
     if (!canvas) return;
     const topBar = renderTopBar();
@@ -609,13 +658,18 @@
 
     canvas.innerHTML = `${topBar}<div class="ds-pages-stack">${bodyHtml}</div>`;
 
-    canvas.querySelectorAll('[data-ds-jump-area]').forEach(btn => btn.addEventListener('click', () => {
-      docState.activeArea = btn.dataset.dsJumpArea;
-      if (!['area-schedule', 'area-letter', 'breakdown'].includes(docState.activeIcnPage)) {
-        docState.activeIcnPage = 'breakdown';
+    canvas.querySelectorAll('[data-ds-scope]').forEach(btn => btn.addEventListener('click', () => {
+      const scope = btn.dataset.dsScope;
+      docState.activeScope = scope;
+      if (scope === 'GENERAL') {
+        docState.activeIcnPage = GENERAL_KEYS.has(docState.lastGeneralPage) ? docState.lastGeneralPage : 'covers';
+      } else {
+        docState.activeArea = scope;
+        docState.activeIcnPage = AREA_KEYS.has(docState.lastAreaPage) ? docState.lastAreaPage : 'area-schedule';
       }
       save();
       renderAll();
+      document.getElementById('previewCanvas')?.scrollTo({ top: 0, behavior: 'smooth' });
     }));
     canvas.querySelector('#dsStripNewDoc')?.addEventListener('click', openNewDocSetup);
     canvas.querySelector('#dsSwitchToSiteBtn')?.addEventListener('click', () => window.elsaOpenSiteFromDocs?.());
