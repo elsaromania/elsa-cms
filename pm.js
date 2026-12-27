@@ -1,7 +1,8 @@
-/* ELSA Studio — Project Management (Asana / Linear-inspired) + Bidirectional Google Calendar Sync */
+/* ELSA Studio — Management (Asana / Linear-inspired) + Bidirectional Google Calendar Sync */
 (function () {
   const PM_STORAGE_KEY = 'elsa_pm_state_v1';
   const PM_ONB_PREFIX = 'elsa_pm_onb_done_';
+  const PM_TL_WIDTH_KEY = 'elsa_pm_tl_col_w';
 
   const STATUSES = [
     { key: 'todo', label: 'De făcut', color: '#64748b' },
@@ -18,6 +19,105 @@
   ];
 
   const AREAS = ['BN', 'BEE', 'MKT', 'PR', 'AA', 'C', 'S&C', 'PD', 'HR', 'FR', 'FM', 'SG'];
+
+  const SMART_GROUPS = [
+    {
+      key: 'meetings',
+      label: 'Ședințe',
+      icon: '🗓️',
+      color: '#3b82f6',
+      keywords: ['sedint', 'ședinț', 'meeting', 'adunare', 'consiliu', 'birou national', 'birou național', 'apel bn', 'call bn']
+    },
+    {
+      key: 'competitions',
+      label: 'NSCE & Competiții',
+      icon: '🏆',
+      color: '#f59e0b',
+      keywords: ['nsce', 'mcc', 'moot', 'competit', 'competiț', 'concurs', 'pledoari']
+    },
+    {
+      key: 'deadlines',
+      label: 'Termene limită & Zile speciale',
+      icon: '⏰',
+      color: '#ef4444',
+      keywords: ['ddl', 'deadline', 'termen', 'day', 'xmas', 'anu nou', 'sarbator', 'sărbător', 'craciun', 'crăciun']
+    },
+    {
+      key: 'opencall',
+      label: 'Open Call & Recrutare',
+      icon: '📣',
+      color: '#8b5cf6',
+      keywords: ['open call', 'recrut', 'interviu', 'aplicant', 'aplicati', 'aplicați', 'asistent', 'asistenț']
+    },
+    {
+      key: 'events',
+      label: 'Training & Evenimente',
+      icon: '🎯',
+      color: '#10b981',
+      keywords: ['training', 'conferint', 'conferinț', 'seminar', 'workshop', 'webinar', 'eveniment', 'event', 'study visit', 'delegat', 'gala']
+    },
+    {
+      key: 'content',
+      label: 'Articole, Site & Comunicare',
+      icon: '✍️',
+      color: '#0d99ff',
+      keywords: ['articol', 'blog', 'campani', 'pagin', 'postar', 'grafic', 'newsletter', 'press', 'media', 'site', 'ghid', 'regulament', 'brand']
+    },
+    {
+      key: 'other',
+      label: 'Administrativ & Altele',
+      icon: '📁',
+      color: '#64748b',
+      keywords: []
+    }
+  ];
+
+  const WELCOME_BY_EMAIL = {
+    'president@ro.elsa.org': {
+      title: 'Bun venit în Management, President!',
+      body: 'Din contul president@ro.elsa.org urmărești activitatea întregului Birou Național (inclusiv aria BEE), jaloanele strategice și calendarul comun.'
+    },
+    'marketing@ro.elsa.org': {
+      title: 'Bun venit în Management, Marketing!',
+      body: 'Din contul marketing@ro.elsa.org coordonezi campaniile vizuale, livrabilele MKT, calendarul de postări și sincronizarea comună a BN.'
+    },
+    'publicrelations@ro.elsa.org': {
+      title: 'Bun venit în Management, Public Relations!',
+      body: 'Din contul publicrelations@ro.elsa.org urmărești campaniile PR, comunicatele, articolele programate și termenele limită ale întregii echipe.'
+    },
+    'academicactivities@ro.elsa.org': {
+      title: 'Bun venit în Management, Academic Activities!',
+      body: 'Din contul academicactivities@ro.elsa.org planifici proiectele AA, cercetările, articolele academice și deadline-urile dedicate ariei tale.'
+    },
+    'competitions@ro.elsa.org': {
+      title: 'Bun venit în Management, Competitions!',
+      body: 'Din contul competitions@ro.elsa.org gestionezi etapele NSCE, MCC, termenele de înscriere și activitățile grupurilor locale din aria C.'
+    },
+    'seminarsconferences@ro.elsa.org': {
+      title: 'Bun venit în Management, Seminars & Conferences!',
+      body: 'Din contul seminarsconferences@ro.elsa.org organizezi conferințe, traininguri, speakeri și logistica evenimentelor S&C.'
+    },
+    'professionaldevelopment@ro.elsa.org': {
+      title: 'Bun venit în Management, Professional Development!',
+      body: 'Din contul professionaldevelopment@ro.elsa.org coordonezi oportunitățile PD, stagiile, apelurile de aplicații și termenele cheie.'
+    },
+    'humanresources@ro.elsa.org': {
+      title: 'Bun venit în Management, Human Resources!',
+      body: 'Din contul humanresources@ro.elsa.org urmărești recrutările, sesiunile de training intern, evaluările și implicarea membrilor HR.'
+    },
+    'fundraising@ro.elsa.org': {
+      title: 'Bun venit în Management, Fundraising!',
+      body: 'Din contul fundraising@ro.elsa.org monitorizezi contactarea partenerilor, propunerile de sponsorizare și termenele de follow-up FR.'
+    },
+    'treasurer@ro.elsa.org': {
+      title: 'Bun venit în Management, Treasurer!',
+      body: 'Din contul treasurer@ro.elsa.org gestionezi termenele financiare FM, rapoartele, bugetele aprobate și verificările administrative.'
+    },
+    'secgen@ro.elsa.org': {
+      title: 'Bun venit în Management, Secretary General!',
+      body: 'Din contul secgen@ro.elsa.org coordonezi documentele oficiale SG, ședințele de Birou Național, termenele legale și comunicarea cu grupurile locale.'
+    }
+  };
 
   const TEMPLATES = [
     {
@@ -61,8 +161,18 @@
     }
   ];
 
+  const CHECK_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>';
+  const CHEV_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>';
+
   function esc(v) {
     return window.ELSA_API ? window.ELSA_API.escapeHtml(v) : String(v || '');
+  }
+
+  function normText(s) {
+    return String(s || '')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '');
   }
 
   function addDays(isoDate, delta) {
@@ -73,6 +183,15 @@
 
   function todayIso() {
     return new Date().toISOString().slice(0, 10);
+  }
+
+  function classifyTaskGroup(title) {
+    const n = normText(title);
+    for (const g of SMART_GROUPS) {
+      if (g.key === 'other') continue;
+      if (g.keywords.some(kw => n.includes(normText(kw)))) return g;
+    }
+    return SMART_GROUPS[SMART_GROUPS.length - 1];
   }
 
   function defaultPmState() {
@@ -91,7 +210,6 @@
           startDate: t,
           dueDate: addDays(t, 4),
           milestone: false,
-          dependsOn: '',
           subtasks: [
             { id: 'st-1', text: 'Selectare palete de culori brand', done: true },
             { id: 'st-2', text: 'Încărcare imagini optimizate', done: false }
@@ -113,7 +231,6 @@
           startDate: addDays(t, -2),
           dueDate: addDays(t, 2),
           milestone: true,
-          dependsOn: '',
           subtasks: [{ id: 'st-3', text: 'Verificare linkuri Google Drive', done: true }],
           attachments: [],
           comments: [],
@@ -132,7 +249,6 @@
           startDate: addDays(t, 1),
           dueDate: addDays(t, 9),
           milestone: false,
-          dependsOn: '',
           subtasks: [],
           attachments: [],
           comments: [],
@@ -151,7 +267,6 @@
           startDate: addDays(t, -5),
           dueDate: addDays(t, -1),
           milestone: false,
-          dependsOn: '',
           subtasks: [],
           attachments: [],
           comments: [],
@@ -164,12 +279,19 @@
   }
 
   let pmState = loadLocal();
-  let viewMode = 'board'; // list | board | calendar | timeline
+  let viewMode = 'list'; // list | board | calendar | timeline
+  let listGroupMode = 'smart'; // smart | status
+  const openGroups = new Set(); // tracks explicitly toggled groups
+  let groupStateInitialized = false;
   let scopeMode = 'all'; // all | area | mine
   let searchQ = '';
   let areaFilter = '';
   let calCursor = new Date();
   let dragTaskId = null;
+  let tlColWidth = (() => {
+    const saved = Number(localStorage.getItem(PM_TL_WIDTH_KEY) || 260);
+    return Number.isFinite(saved) && saved >= 160 && saved <= 560 ? saved : 260;
+  })();
 
   function loadLocal() {
     try {
@@ -239,6 +361,22 @@
     return PRIORITIES.find(p => p.key === key) || PRIORITIES[1];
   }
 
+  function toggleTaskDone(taskId, e) {
+    if (e) e.stopPropagation();
+    const t = pmState.tasks.find(x => x.id === taskId);
+    if (!t) return;
+    t.status = t.status === 'done' ? 'todo' : 'done';
+    t.updatedAt = new Date().toISOString();
+    saveLocal();
+    renderBodyOnly();
+  }
+
+  function closeFormModalClean() {
+    const modal = document.getElementById('formModal');
+    modal.classList.add('is-hidden');
+    modal.querySelector('.modal-dialog')?.classList.remove('pm-task-dialog');
+  }
+
   function render() {
     const root = document.getElementById('pmRoot');
     if (!root) return;
@@ -249,7 +387,7 @@
     root.innerHTML = `
       <div class="pm-header">
         <div>
-          <h1>Project Management</h1>
+          <h1>Management</h1>
           <p class="muted small">Taskuri, jaloane și calendar comun al Biroului Național${overdueCount ? ` · <span class="pm-overdue-pill">${overdueCount} întârziate</span>` : ''}${pmState.settings.lastSyncAt ? ` · Ultimul sync: ${esc(pmState.settings.lastSyncAt)}` : ''}</p>
         </div>
         <div class="head-actions">
@@ -323,40 +461,182 @@
       </div>`;
   }
 
-  function renderList(body, tasks) {
-    body.innerHTML = STATUSES.map(st => {
-      const group = tasks.filter(t => t.status === st.key);
-      return `
-        <div class="panel-card pm-list-group">
-          <div class="pm-list-head">
-            <span class="pm-status-dot" style="background:${st.color}"></span>
-            <strong>${st.label}</strong>
-            <span class="badge-soft">${group.length}</span>
-            <button class="btn-secondary btn-sm pm-add-inline-btn" data-pm-quick-add="${st.key}" type="button">+ Adaugă</button>
-          </div>
-          <div class="pm-list-rows">
-            ${group.map(t => {
-              const p = priorityObj(t.priority);
-              const s = subtaskStats(t);
-              return `
-                <div class="pm-list-row" data-pm-open="${esc(t.id)}">
-                  <span class="pm-prio-dot" style="background:${p.color}"></span>
-                  <div class="pm-list-title">
-                    <strong>${t.milestone ? '◆ ' : ''}${esc(t.title)}</strong>
-                    ${s.total ? `<div class="pm-mini-prog"><span style="width:${s.pct}%"></span></div>` : ''}
-                  </div>
-                  <span class="badge-soft">${esc(t.area || 'BN')}</span>
-                  <span class="muted small pm-hide-sm">${esc(t.assignee || 'Nealocat')}</span>
-                  <span class="pm-due ${t.dueDate && t.dueDate < todayIso() && t.status !== 'done' ? 'is-overdue' : ''}">${esc(t.dueDate || '—')}</span>
-                  ${t.googleEventId ? '<span class="pm-gcal-chip">GCal</span>' : '<span class="pm-gcal-placeholder"></span>'}
-                </div>`;
-            }).join('') || '<div class="muted small" style="padding:10px 14px;">Niciun task în această secțiune.</div>'}
-          </div>
-        </div>`;
-    }).join('');
+  function renderListRow(t) {
+    const p = priorityObj(t.priority);
+    const s = subtaskStats(t);
+    const isDone = t.status === 'done';
+    const overdue = t.dueDate && t.dueDate < todayIso() && !isDone;
+    return `
+      <div class="pm-list-row ${isDone ? 'is-done' : ''}" data-pm-open="${esc(t.id)}">
+        <button class="pm-check-btn ${isDone ? 'is-done' : ''}" data-pm-toggle-done="${esc(t.id)}" type="button" title="${isDone ? 'Redeschide task' : 'Marchează finalizat'}" aria-label="Bifează finalizat">${CHECK_SVG}</button>
+        <span class="pm-prio-dot" style="background:${p.color}" title="Prioritate: ${p.label}"></span>
+        <div class="pm-list-title">
+          <strong>${t.milestone ? '◆ ' : ''}${esc(t.title)}</strong>
+          ${s.total ? `<div class="pm-mini-prog"><span style="width:${s.pct}%"></span></div>` : ''}
+        </div>
+        <span class="badge-soft">${esc(t.area || 'BN')}</span>
+        <span class="muted small pm-hide-sm">${esc(t.assignee || 'Nealocat')}</span>
+        <span class="pm-due ${overdue ? 'is-overdue' : ''}">${esc(t.dueDate || '—')}</span>
+        ${t.googleEventId ? '<span class="pm-gcal-chip">GCal</span>' : '<span class="pm-gcal-placeholder"></span>'}
+      </div>`;
+  }
 
-    body.querySelectorAll('[data-pm-open]').forEach(el => el.addEventListener('click', () => openTaskModal(el.dataset.pmOpen)));
-    body.querySelectorAll('[data-pm-quick-add]').forEach(btn => btn.addEventListener('click', () => openTaskModal(null, { status: btn.dataset.pmQuickAdd })));
+  function buildGroups(tasks) {
+    if (listGroupMode === 'status') {
+      return STATUSES.map(st => ({
+        key: 'st-' + st.key,
+        label: st.label,
+        iconHtml: `<span class="pm-status-dot" style="background:${st.color}"></span>`,
+        statusKey: st.key,
+        items: tasks.filter(t => t.status === st.key).sort((a, b) => (a.dueDate || '9999').localeCompare(b.dueDate || '9999'))
+      }));
+    }
+    const buckets = new Map();
+    for (const g of SMART_GROUPS) buckets.set(g.key, []);
+    for (const t of tasks) {
+      const g = classifyTaskGroup(t.title);
+      buckets.get(g.key).push(t);
+    }
+    return SMART_GROUPS
+      .map(g => ({
+        key: 'sg-' + g.key,
+        label: g.label,
+        iconHtml: `<span class="pm-group-icon" style="background:${g.color}22">${g.icon}</span>`,
+        items: buckets.get(g.key).sort((a, b) => (a.dueDate || '9999').localeCompare(b.dueDate || '9999'))
+      }))
+      .filter(g => g.items.length > 0);
+  }
+
+  function renderList(body, tasks) {
+    const groups = buildGroups(tasks);
+
+    // Initialize smart collapse state once: groups with <= 3 items open, larger ones collapsed for clean overview
+    if (!groupStateInitialized) {
+      groups.forEach(g => {
+        if (g.items.length <= 3) openGroups.add(g.key);
+      });
+      groupStateInitialized = true;
+    }
+
+    const today = todayIso();
+
+    body.innerHTML = `
+      <div class="pm-list-top-bar">
+        <div class="pm-quick-add-bar">
+          <input type="text" id="pmQuickAddInput" placeholder="+ Adaugă un task rapid și apasă Enter..." aria-label="Task rapid" />
+          <button class="btn-primary btn-sm" id="pmQuickAddSubmit" type="button">Adaugă</button>
+        </div>
+        <div class="pm-group-controls">
+          <div class="segmented">
+            <button class="seg-btn ${listGroupMode === 'smart' ? 'is-active' : ''}" data-pm-gmode="smart" type="button">Grupare smart</button>
+            <button class="seg-btn ${listGroupMode === 'status' ? 'is-active' : ''}" data-pm-gmode="status" type="button">După status</button>
+          </div>
+          <button class="btn-secondary btn-sm" id="pmExpandAllBtn" type="button">Extinde</button>
+          <button class="btn-secondary btn-sm" id="pmCollapseAllBtn" type="button">Restrânge</button>
+        </div>
+      </div>
+      <div id="pmGroupsContainer">
+        ${groups.map(g => {
+          const isOpen = openGroups.has(g.key) || !!searchQ;
+          const doneCount = g.items.filter(t => t.status === 'done').length;
+          const pct = g.items.length ? Math.round((doneCount / g.items.length) * 100) : 0;
+          const nextTask = g.items.find(t => t.status !== 'done' && t.dueDate && t.dueDate >= today) || g.items.find(t => t.dueDate);
+          return `
+            <div class="panel-card pm-list-group ${isOpen ? 'is-open' : 'is-collapsed'}" data-pm-grp="${esc(g.key)}">
+              <div class="pm-list-head" data-pm-grp-toggle="${esc(g.key)}">
+                <span class="pm-group-chev">${CHEV_SVG}</span>
+                ${g.iconHtml}
+                <strong>${esc(g.label)}</strong>
+                <span class="badge-soft">${g.items.length}</span>
+                <div class="pm-group-meta-right">
+                  ${nextTask ? `<span class="pm-group-next">Următor: ${esc(nextTask.dueDate)}</span>` : ''}
+                  ${g.items.length ? `
+                    <span class="pm-group-prog" title="${doneCount} din ${g.items.length} finalizate">
+                      <span class="pm-group-prog-bar"><span style="width:${pct}%"></span></span>
+                      ${doneCount}/${g.items.length}
+                    </span>` : ''}
+                  ${g.statusKey ? `<button class="btn-secondary btn-sm" data-pm-quick-add="${g.statusKey}" type="button">+ Adaugă</button>` : ''}
+                </div>
+              </div>
+              <div class="pm-list-rows">
+                ${g.items.map(renderListRow).join('') || '<div class="muted small" style="padding:12px 14px;">Niciun task în această secțiune.</div>'}
+              </div>
+            </div>`;
+        }).join('') || '<div class="panel-card muted small" style="padding:20px;text-align:center;">Niciun task nu corespunde filtrelor curente.</div>'}
+      </div>`;
+
+    const doQuickAdd = () => {
+      const inp = body.querySelector('#pmQuickAddInput');
+      const title = (inp?.value || '').trim();
+      if (!title) return;
+      const newTask = {
+        id: 't-' + Date.now(),
+        title,
+        desc: '',
+        status: 'todo',
+        priority: 'medium',
+        area: getUserAreaCode(),
+        assignee: getActiveUserSafe().name || 'Marketing',
+        startDate: todayIso(),
+        dueDate: addDays(todayIso(), 3),
+        milestone: false,
+        subtasks: [],
+        attachments: [],
+        comments: [],
+        googleEventId: '',
+        updatedAt: new Date().toISOString(),
+        createdAt: new Date().toISOString()
+      };
+      pmState.tasks.unshift(newTask);
+      const targetGrp = classifyTaskGroup(title);
+      openGroups.add('sg-' + targetGrp.key);
+      saveLocal();
+      renderBodyOnly();
+      toast(`Task adăugat în „${targetGrp.label}”`, 'success');
+    };
+
+    body.querySelector('#pmQuickAddSubmit').addEventListener('click', doQuickAdd);
+    body.querySelector('#pmQuickAddInput').addEventListener('keydown', e => {
+      if (e.key === 'Enter') { e.preventDefault(); doQuickAdd(); }
+    });
+
+    body.querySelectorAll('[data-pm-gmode]').forEach(btn => btn.addEventListener('click', () => {
+      listGroupMode = btn.dataset.pmGmode;
+      groupStateInitialized = false;
+      openGroups.clear();
+      renderBodyOnly();
+    }));
+
+    body.querySelector('#pmExpandAllBtn').addEventListener('click', () => {
+      groups.forEach(g => openGroups.add(g.key));
+      renderBodyOnly();
+    });
+    body.querySelector('#pmCollapseAllBtn').addEventListener('click', () => {
+      openGroups.clear();
+      renderBodyOnly();
+    });
+
+    body.querySelectorAll('[data-pm-grp-toggle]').forEach(head => {
+      head.addEventListener('click', e => {
+        if (e.target.closest('[data-pm-quick-add]')) return;
+        const key = head.dataset.pmGrpToggle;
+        if (openGroups.has(key)) openGroups.delete(key);
+        else openGroups.add(key);
+        const card = head.closest('.pm-list-group');
+        card.classList.toggle('is-open', openGroups.has(key));
+        card.classList.toggle('is-collapsed', !openGroups.has(key));
+      });
+    });
+
+    body.querySelectorAll('[data-pm-toggle-done]').forEach(btn => btn.addEventListener('click', e => toggleTaskDone(btn.dataset.pmToggleDone, e)));
+    body.querySelectorAll('[data-pm-open]').forEach(el => el.addEventListener('click', e => {
+      if (e.target.closest('[data-pm-toggle-done]')) return;
+      openTaskModal(el.dataset.pmOpen);
+    }));
+    body.querySelectorAll('[data-pm-quick-add]').forEach(btn => btn.addEventListener('click', e => {
+      e.stopPropagation();
+      openTaskModal(null, { status: btn.dataset.pmQuickAdd });
+    }));
   }
 
   function renderKanban(body, tasks) {
@@ -370,24 +650,33 @@
               <button class="mini-icon-btn" data-pm-quick-add="${st.key}" type="button" title="Task nou în ${st.label}">+</button>
             </div>
             <div class="pm-col-cards">
-              ${col.map(t => `
-                <div class="pm-card" draggable="true" data-pm-card="${esc(t.id)}">
-                  <div class="pm-card-title">${esc(t.title)}</div>
-                  ${t.desc ? `<div class="pm-card-desc">${esc(t.desc)}</div>` : ''}
-                  ${renderTaskMeta(t)}
-                  <div class="pm-card-foot">
-                    <small class="muted">${esc(t.assignee || 'Nealocat')}</small>
-                  </div>
-                </div>
-              `).join('')}
+              ${col.map(t => {
+                const isDone = t.status === 'done';
+                return `
+                  <div class="pm-card ${isDone ? 'is-done' : ''}" draggable="true" data-pm-card="${esc(t.id)}">
+                    <div class="pm-card-top">
+                      <button class="pm-check-btn ${isDone ? 'is-done' : ''}" data-pm-toggle-done="${esc(t.id)}" type="button" title="${isDone ? 'Redeschide' : 'Finalizat'}">${CHECK_SVG}</button>
+                      <div class="pm-card-title">${esc(t.title)}</div>
+                    </div>
+                    ${t.desc ? `<div class="pm-card-desc">${esc(t.desc)}</div>` : ''}
+                    ${renderTaskMeta(t)}
+                    <div class="pm-card-foot">
+                      <small class="muted">${esc(t.assignee || 'Nealocat')}</small>
+                    </div>
+                  </div>`;
+              }).join('')}
             </div>
           </div>`;
       }).join('')}
     </div>`;
 
     body.querySelectorAll('[data-pm-quick-add]').forEach(btn => btn.addEventListener('click', () => openTaskModal(null, { status: btn.dataset.pmQuickAdd })));
+    body.querySelectorAll('[data-pm-toggle-done]').forEach(btn => btn.addEventListener('click', e => toggleTaskDone(btn.dataset.pmToggleDone, e)));
     body.querySelectorAll('.pm-card').forEach(card => {
-      card.addEventListener('click', () => openTaskModal(card.dataset.pmCard));
+      card.addEventListener('click', e => {
+        if (e.target.closest('[data-pm-toggle-done]')) return;
+        openTaskModal(card.dataset.pmCard);
+      });
       card.addEventListener('dragstart', e => {
         dragTaskId = card.dataset.pmCard;
         card.classList.add('is-dragging');
@@ -430,27 +719,36 @@
 
     body.innerHTML = `
       <div class="pm-cal-head">
-        <button class="btn-secondary btn-sm" id="pmCalPrev" type="button">←</button>
-        <strong>${names[m]} ${y}</strong>
-        <button class="btn-secondary btn-sm" id="pmCalNext" type="button">→</button>
+        <div class="pm-cal-nav">
+          <button class="btn-secondary btn-sm" id="pmCalPrev" type="button" aria-label="Luna anterioară">←</button>
+          <button class="btn-secondary btn-sm" id="pmCalToday" type="button">Astăzi</button>
+          <button class="btn-secondary btn-sm" id="pmCalNext" type="button" aria-label="Luna următoare">→</button>
+        </div>
+        <strong class="pm-cal-month-label">${names[m]} ${y}</strong>
       </div>
       <div class="pm-cal-grid">
-        ${['LUN', 'MAR', 'MIE', 'JOI', 'VIN', 'SÂM', 'DUM'].map(d => `<div class="cal-dow">${d}</div>`).join('')}
+        ${['LUN', 'MAR', 'MIE', 'JOI', 'VIN', 'SÂM', 'DUM'].map(d => `<div class="pm-cal-dow">${d}</div>`).join('')}
         ${cells.map(iso => {
-          if (!iso) return '<div class="cal-cell is-empty"></div>';
+          if (!iso) return '<div class="pm-cal-cell is-empty"></div>';
           const dayNum = Number(iso.slice(8));
           const dayTasks = tasks.filter(t => t.dueDate === iso);
           const isToday = iso === todayIso();
           return `
-            <div class="cal-cell ${isToday ? 'is-today' : ''}">
-              <div class="cal-cell-top">
+            <div class="pm-cal-cell ${isToday ? 'is-today' : ''}">
+              <div class="pm-cal-cell-top">
                 <span class="cal-day-num">${dayNum}</span>
                 <button class="cal-add-btn" data-pm-cal-add="${iso}" type="button" title="Task nou pe ${iso}">+</button>
               </div>
-              <div class="cal-events">
+              <div class="pm-cal-events">
                 ${dayTasks.map(t => {
                   const p = priorityObj(t.priority);
-                  return `<button class="cal-event" style="border-left:3px solid ${p.color}" data-pm-open="${esc(t.id)}" type="button">${t.milestone ? '◆ ' : ''}${esc(t.title)}</button>`;
+                  const isDone = t.status === 'done';
+                  const tint = t.milestone ? '#f59e0b' : p.color;
+                  return `
+                    <button class="pm-cal-event ${isDone ? 'is-done' : ''}" style="background:${tint}22;border-color:${tint}44;" data-pm-open="${esc(t.id)}" type="button" title="${esc(t.title)}">
+                      <span class="pm-cal-event-dot" style="background:${tint}"></span>
+                      <span class="pm-cal-event-text">${t.milestone ? '◆ ' : ''}${esc(t.title)}</span>
+                    </button>`;
                 }).join('')}
               </div>
             </div>`;
@@ -459,6 +757,7 @@
     `;
 
     body.querySelector('#pmCalPrev').addEventListener('click', () => { calCursor.setMonth(calCursor.getMonth() - 1); renderBodyOnly(); });
+    body.querySelector('#pmCalToday').addEventListener('click', () => { calCursor = new Date(); renderBodyOnly(); });
     body.querySelector('#pmCalNext').addEventListener('click', () => { calCursor.setMonth(calCursor.getMonth() + 1); renderBodyOnly(); });
     body.querySelectorAll('[data-pm-cal-add]').forEach(b => b.addEventListener('click', () => openTaskModal(null, { startDate: b.dataset.pmCalAdd, dueDate: b.dataset.pmCalAdd })));
     body.querySelectorAll('[data-pm-open]').forEach(b => b.addEventListener('click', () => openTaskModal(b.dataset.pmOpen)));
@@ -471,10 +770,13 @@
     const dated = tasks.filter(t => t.dueDate || t.startDate).sort((a, b) => (a.startDate || a.dueDate).localeCompare(b.startDate || b.dueDate));
 
     body.innerHTML = `
-      <div class="panel-card pm-timeline-wrap">
+      <div class="panel-card pm-timeline-wrap" id="pmTlWrap" style="--pm-tl-col-w:${tlColWidth}px">
         <div class="pm-tl-grid">
           <div class="pm-tl-head-row">
-            <div class="pm-tl-name-col">Task</div>
+            <div class="pm-tl-name-col">
+              <span>Task</span>
+              <div class="pm-tl-resizer" id="pmTlResizer" title="Trage pentru a redimensiona coloana (dublu-click pentru reset)"></div>
+            </div>
             <div class="pm-tl-days">
               ${days.map(d => `<div class="pm-tl-day ${d === todayIso() ? 'is-today' : ''}">${d.slice(8)}</div>`).join('')}
             </div>
@@ -492,16 +794,53 @@
                 <div class="pm-tl-name-col" title="${esc(t.title)}">
                   <span class="badge-soft">${esc(t.area || 'BN')}</span>
                   <strong>${esc(t.title)}</strong>
+                  <div class="pm-tl-resizer" data-tl-resize-handle></div>
                 </div>
                 <div class="pm-tl-track">
-                  <div class="pm-tl-bar ${t.milestone ? 'is-milestone' : ''}" style="left:${leftPct}%;width:${widthPct}%;background:${p.color};" title="${esc(s)} → ${esc(e)}"></div>
+                  <div class="pm-tl-bar ${t.milestone ? 'is-milestone' : ''}" style="left:${leftPct}%;width:${widthPct}%;background:${p.color};" title="${esc(t.title)} · ${esc(s)} → ${esc(e)}"></div>
                 </div>
               </div>`;
           }).join('') || '<p class="muted small" style="padding:16px;">Adaugă date de start/deadline taskurilor pentru a le vedea pe Timeline.</p>'}
         </div>
       </div>`;
 
-    body.querySelectorAll('[data-pm-open]').forEach(el => el.addEventListener('click', () => openTaskModal(el.dataset.pmOpen)));
+    const wrap = body.querySelector('#pmTlWrap');
+    body.querySelectorAll('.pm-tl-resizer').forEach(handle => {
+      handle.addEventListener('click', e => e.stopPropagation());
+      handle.addEventListener('dblclick', e => {
+        e.stopPropagation();
+        tlColWidth = 260;
+        wrap.style.setProperty('--pm-tl-col-w', `${tlColWidth}px`);
+        try { localStorage.setItem(PM_TL_WIDTH_KEY, String(tlColWidth)); } catch (_) {}
+      });
+      handle.addEventListener('pointerdown', e => {
+        e.preventDefault();
+        e.stopPropagation();
+        const startX = e.clientX;
+        const startW = tlColWidth;
+        handle.classList.add('is-resizing');
+        document.body.style.cursor = 'col-resize';
+
+        const onMove = ev => {
+          tlColWidth = Math.max(160, Math.min(560, startW + (ev.clientX - startX)));
+          wrap.style.setProperty('--pm-tl-col-w', `${tlColWidth}px`);
+        };
+        const onUp = () => {
+          handle.classList.remove('is-resizing');
+          document.body.style.cursor = '';
+          window.removeEventListener('pointermove', onMove);
+          window.removeEventListener('pointerup', onUp);
+          try { localStorage.setItem(PM_TL_WIDTH_KEY, String(tlColWidth)); } catch (_) {}
+        };
+        window.addEventListener('pointermove', onMove);
+        window.addEventListener('pointerup', onUp);
+      });
+    });
+
+    body.querySelectorAll('[data-pm-open]').forEach(el => el.addEventListener('click', e => {
+      if (e.target.closest('.pm-tl-resizer')) return;
+      openTaskModal(el.dataset.pmOpen);
+    }));
   }
 
   function openTaskModal(taskId, preset = {}) {
@@ -517,7 +856,6 @@
       startDate: preset.startDate || todayIso(),
       dueDate: preset.dueDate || addDays(todayIso(), 3),
       milestone: false,
-      dependsOn: '',
       subtasks: [],
       attachments: [],
       comments: [],
@@ -527,51 +865,72 @@
     };
 
     const modal = document.getElementById('formModal');
+    const dialog = modal.querySelector('.modal-dialog');
+    dialog?.classList.add('pm-task-dialog');
     const form = document.getElementById('formModalBody');
-    document.getElementById('formModalTitle').textContent = existing ? 'Editează task' : 'Task nou';
+    document.getElementById('formModalTitle').textContent = existing ? 'Detalii task' : 'Task nou';
 
     const members = (window.ELSA_INITIAL_STATE?.users || []).map(u => u.name);
-    const otherTasks = pmState.tasks.filter(x => x.id !== t.id);
 
     function drawModal() {
+      const isDone = t.status === 'done';
+      const stDone = t.subtasks.filter(s => s.done).length;
+      const stPct = t.subtasks.length ? Math.round((stDone / t.subtasks.length) * 100) : 0;
+
       form.innerHTML = `
-        <label class="field"><span>Titlu task</span><input type="text" id="pmfTitle" value="${esc(t.title)}" required placeholder="ex: Finalizare postări lansare" /></label>
-        <label class="field"><span>Descriere</span><textarea class="compact" id="pmfDesc" placeholder="Detalii, context, linkuri utile...">${esc(t.desc || '')}</textarea></label>
-        <div class="form-grid-2">
-          <label class="field"><span>Status</span><select id="pmfStatus">${STATUSES.map(s => `<option value="${s.key}" ${t.status === s.key ? 'selected' : ''}>${s.label}</option>`).join('')}</select></label>
-          <label class="field"><span>Prioritate</span><select id="pmfPrio">${PRIORITIES.map(p => `<option value="${p.key}" ${t.priority === p.key ? 'selected' : ''}>${p.label}</option>`).join('')}</select></label>
-        </div>
-        <div class="form-grid-2">
-          <label class="field"><span>Arie</span><select id="pmfArea">${AREAS.map(a => `<option value="${a}" ${t.area === a ? 'selected' : ''}>${a}</option>`).join('')}</select></label>
-          <label class="field"><span>Responsabil</span><input type="text" id="pmfAssignee" list="pmAssignDl" value="${esc(t.assignee || '')}" /><datalist id="pmAssignDl">${members.map(m => `<option value="${esc(m)}"></option>`).join('')}</datalist></label>
-        </div>
-        <div class="form-grid-2">
-          <label class="field"><span>Start</span><input type="date" id="pmfStart" value="${esc(t.startDate || '')}" /></label>
-          <label class="field"><span>Deadline</span><input type="date" id="pmfDue" value="${esc(t.dueDate || '')}" /></label>
-        </div>
-        <div class="form-grid-2">
-          <label class="field"><span>Depinde de task</span><select id="pmfDep"><option value="">— Fără dependență —</option>${otherTasks.map(o => `<option value="${esc(o.id)}" ${t.dependsOn === o.id ? 'selected' : ''}>${esc(o.title)}</option>`).join('')}</select></label>
-          <label class="toggle-row" style="margin-top:18px;"><div><strong>Milestone (jalon ◆)</strong><small>Evidențiat pe Calendar &amp; Timeline</small></div><input type="checkbox" id="pmfMilestone" ${t.milestone ? 'checked' : ''} /></label>
+        <div class="pm-modal-topbar">
+          <button class="pm-modal-complete-btn ${isDone ? 'is-done' : ''}" id="pmToggleCompleteBtn" type="button">
+            ${CHECK_SVG}
+            <span>${isDone ? 'Finalizat' : 'Marchează finalizat'}</span>
+          </button>
+          ${t.googleEventId ? '<span class="pm-gcal-chip">Sincronizat cu Google Calendar</span>' : ''}
         </div>
 
+        <input class="pm-modal-title-input" type="text" id="pmfTitle" value="${esc(t.title)}" required placeholder="Scrie titlul taskului..." />
+
+        <div class="pm-modal-props">
+          <div class="form-grid-2">
+            <label class="field"><span>Status</span><select id="pmfStatus">${STATUSES.map(s => `<option value="${s.key}" ${t.status === s.key ? 'selected' : ''}>${s.label}</option>`).join('')}</select></label>
+            <label class="field"><span>Prioritate</span><select id="pmfPrio">${PRIORITIES.map(p => `<option value="${p.key}" ${t.priority === p.key ? 'selected' : ''}>${p.label}</option>`).join('')}</select></label>
+          </div>
+          <div class="form-grid-2">
+            <label class="field"><span>Arie</span><select id="pmfArea">${AREAS.map(a => `<option value="${a}" ${t.area === a ? 'selected' : ''}>${a}</option>`).join('')}</select></label>
+            <label class="field"><span>Responsabil</span><input type="text" id="pmfAssignee" list="pmAssignDl" value="${esc(t.assignee || '')}" placeholder="Alege sau scrie..." /><datalist id="pmAssignDl">${members.map(m => `<option value="${esc(m)}"></option>`).join('')}</datalist></label>
+          </div>
+          <div class="form-grid-2">
+            <label class="field"><span>Start</span><input type="date" id="pmfStart" value="${esc(t.startDate || '')}" /></label>
+            <label class="field"><span>Deadline</span><input type="date" id="pmfDue" value="${esc(t.dueDate || '')}" /></label>
+          </div>
+          <label class="pm-milestone-toggle">
+            <div><strong>Milestone (jalon ◆)</strong><small>Evidențiat cu chihlimbar pe Calendar &amp; Timeline</small></div>
+            <input type="checkbox" id="pmfMilestone" ${t.milestone ? 'checked' : ''} />
+          </label>
+        </div>
+
+        <label class="field"><span>Descriere</span><textarea class="compact" id="pmfDesc" placeholder="Adaugă detalii, linkuri sau note pentru colegi...">${esc(t.desc || '')}</textarea></label>
+
         <div class="pm-subtasks-box">
-          <div class="card-head" style="margin-bottom:6px;"><strong class="small">Subtaskuri (${t.subtasks.filter(s => s.done).length}/${t.subtasks.length})</strong></div>
+          <div class="card-head" style="margin-bottom:6px;">
+            <strong class="small">Subtaskuri (${stDone}/${t.subtasks.length})</strong>
+            ${t.subtasks.length ? `<span class="muted small">${stPct}%</span>` : ''}
+          </div>
+          ${t.subtasks.length ? `<div class="pm-sub-progress"><span style="width:${stPct}%"></span></div>` : ''}
           <div id="pmSubList">
             ${t.subtasks.map((s, i) => `
               <div class="pm-sub-row">
                 <input type="checkbox" data-pm-st-toggle="${i}" ${s.done ? 'checked' : ''} />
                 <span class="${s.done ? 'is-done' : ''}">${esc(s.text)}</span>
-                <button class="btn-danger btn-sm" data-pm-st-del="${i}" type="button">×</button>
+                <button class="btn-danger btn-sm" data-pm-st-del="${i}" type="button" aria-label="Șterge subtask">×</button>
               </div>
             `).join('')}
           </div>
-          <div class="input-with-upload" style="margin-top:6px;">
-            <input type="text" id="pmNewSubInp" placeholder="Adaugă subtask..." />
+          <div class="input-with-upload" style="margin-top:8px;">
+            <input type="text" id="pmNewSubInp" placeholder="Adaugă un pas (subtask) și apasă Enter..." />
             <button class="btn-secondary btn-sm" id="pmAddSubBtn" type="button">+ Adaugă</button>
           </div>
         </div>
 
-        <div class="panel-actions" style="justify-content:space-between;margin-top:10px;">
+        <div class="panel-actions" style="justify-content:space-between;margin-top:12px;">
           ${existing ? '<button class="btn-danger btn-sm" id="pmDelTaskBtn" type="button">Șterge task</button>' : '<span></span>'}
           <div class="panel-actions" style="gap:8px;">
             <button class="btn-secondary btn-sm" type="button" data-cancel-form>Anulează</button>
@@ -589,16 +948,26 @@
         t.assignee = form.querySelector('#pmfAssignee').value;
         t.startDate = form.querySelector('#pmfStart').value;
         t.dueDate = form.querySelector('#pmfDue').value;
-        t.dependsOn = form.querySelector('#pmfDep').value;
         t.milestone = form.querySelector('#pmfMilestone').checked;
       };
 
-      form.querySelector('#pmAddSubBtn').addEventListener('click', () => {
+      const addSub = () => {
         syncFields();
         const txt = form.querySelector('#pmNewSubInp').value.trim();
         if (!txt) return;
         t.subtasks.push({ id: 'st-' + Date.now(), text: txt, done: false });
         drawModal();
+        form.querySelector('#pmNewSubInp')?.focus();
+      };
+
+      form.querySelector('#pmToggleCompleteBtn').addEventListener('click', () => {
+        syncFields();
+        t.status = t.status === 'done' ? 'todo' : 'done';
+        drawModal();
+      });
+      form.querySelector('#pmAddSubBtn').addEventListener('click', addSub);
+      form.querySelector('#pmNewSubInp').addEventListener('keydown', e => {
+        if (e.key === 'Enter') { e.preventDefault(); addSub(); }
       });
       form.querySelectorAll('[data-pm-st-toggle]').forEach(cb => cb.addEventListener('change', () => {
         syncFields();
@@ -610,7 +979,7 @@
         t.subtasks.splice(Number(btn.dataset.pmStDel), 1);
         drawModal();
       }));
-      form.querySelector('[data-cancel-form]').addEventListener('click', () => modal.classList.add('is-hidden'));
+      form.querySelector('[data-cancel-form]').addEventListener('click', closeFormModalClean);
       form.querySelector('#pmDelTaskBtn')?.addEventListener('click', async () => {
         if (!confirm(`Ștergi taskul „${existing.title}”?`)) return;
         if (existing.googleEventId && window.ELSA_API?.accessToken) {
@@ -618,7 +987,7 @@
         }
         pmState.tasks = pmState.tasks.filter(x => x.id !== existing.id);
         saveLocal();
-        modal.classList.add('is-hidden');
+        closeFormModalClean();
         render();
         toast('Task șters!', 'success');
       });
@@ -636,7 +1005,7 @@
           pmState.tasks.unshift(t);
         }
         saveLocal();
-        modal.classList.add('is-hidden');
+        closeFormModalClean();
         render();
         toast(existing ? 'Task actualizat!' : 'Task adăugat!', 'success');
       };
@@ -644,10 +1013,12 @@
 
     drawModal();
     modal.classList.remove('is-hidden');
+    setTimeout(() => form.querySelector('#pmfTitle')?.focus(), 40);
   }
 
   function openTemplateModal() {
     const modal = document.getElementById('formModal');
+    modal.querySelector('.modal-dialog')?.classList.remove('pm-task-dialog');
     const form = document.getElementById('formModalBody');
     document.getElementById('formModalTitle').textContent = 'Template-uri de proiect';
     form.innerHTML = `
@@ -664,11 +1035,11 @@
           </div>
         `).join('')}
       </div>
-      <div class="panel-actions" style="justify-content:flex-end;margin-top:10px;">
+      <div class="panel-actions" style="justify-content:flex-end;margin-top:12px;">
         <button class="btn-secondary btn-sm" type="button" data-cancel-form>Închide</button>
       </div>
     `;
-    form.querySelector('[data-cancel-form]').addEventListener('click', () => modal.classList.add('is-hidden'));
+    form.querySelector('[data-cancel-form]').addEventListener('click', closeFormModalClean);
     form.querySelectorAll('[data-pm-apply-tpl]').forEach(btn => btn.addEventListener('click', () => {
       const tpl = TEMPLATES.find(x => x.id === btn.dataset.pmApplyTpl);
       const refDate = form.querySelector('#pmTplDate').value || addDays(todayIso(), 14);
@@ -686,7 +1057,6 @@
           startDate: addDays(due, -2),
           dueDate: due,
           milestone: !!tt.milestone,
-          dependsOn: '',
           subtasks: [],
           attachments: [],
           comments: [],
@@ -696,32 +1066,33 @@
         });
       });
       saveLocal();
-      modal.classList.add('is-hidden');
+      closeFormModalClean();
       render();
       toast(`Adăugate ${tpl.tasks.length} taskuri din „${tpl.name}”!`, 'success');
     }));
-    form.onsubmit = e => { e.preventDefault(); modal.classList.add('is-hidden'); };
+    form.onsubmit = e => { e.preventDefault(); closeFormModalClean(); };
     modal.classList.remove('is-hidden');
   }
 
   function openCalendarConfigModal() {
     const modal = document.getElementById('formModal');
+    modal.querySelector('.modal-dialog')?.classList.remove('pm-task-dialog');
     const form = document.getElementById('formModalBody');
     document.getElementById('formModalTitle').textContent = 'Calendar comun BN (Google Calendar)';
     form.innerHTML = `
       <p class="muted small" style="margin-bottom:10px;">Introdu ID-ul calendarului Google comun al Biroului Național (îl găsești în Google Calendar → Settings → Integrate calendar → Calendar ID). Lasă <code>primary</code> pentru calendarul principal al contului conectat.</p>
       <label class="field"><span>Google Calendar ID</span><input type="text" id="pmCalIdInp" value="${esc(pmState.settings.calendarId || 'primary')}" placeholder="primary sau xxxx@group.calendar.google.com" /></label>
-      <div class="panel-actions" style="justify-content:flex-end;margin-top:8px;">
+      <div class="panel-actions" style="justify-content:flex-end;margin-top:10px;">
         <button class="btn-secondary btn-sm" type="button" data-cancel-form>Anulează</button>
         <button class="btn-primary btn-sm" type="submit">Salvează</button>
       </div>
     `;
-    form.querySelector('[data-cancel-form]').addEventListener('click', () => modal.classList.add('is-hidden'));
+    form.querySelector('[data-cancel-form]').addEventListener('click', closeFormModalClean);
     form.onsubmit = e => {
       e.preventDefault();
       pmState.settings.calendarId = form.querySelector('#pmCalIdInp').value.trim() || 'primary';
       saveLocal();
-      modal.classList.add('is-hidden');
+      closeFormModalClean();
       toast('Calendar ID salvat!', 'success');
     };
     modal.classList.remove('is-hidden');
@@ -770,7 +1141,6 @@
             startDate: startDate || todayIso(),
             dueDate: dueDate || startDate || todayIso(),
             milestone: false,
-            dependsOn: '',
             subtasks: [],
             attachments: [],
             comments: [],
@@ -804,46 +1174,56 @@
     }
   }
 
-  // ===================== SEPARATE PM ONBOARDING TUTORIAL =====================
-  const PM_TUTORIAL_STEPS = [
-    {
-      badge: 'Proiecte · 1/5',
-      title: 'Bun venit în Project Management',
-      body: 'Aici gestionezi toate taskurile Biroului Național. Poți comuta oricând între 4 vederi: Listă, Kanban (drag & drop), Calendar și Timeline.',
-      selector: '#pmViewSwitch'
-    },
-    {
-      badge: 'Proiecte · 2/5',
-      title: 'Vedere comună sau doar Aria ta',
-      body: 'Schimbă rapid între „Toate BN” (transparență completă), „Aria mea” sau „Taskurile mele” pentru a rămâne concentrat pe ce ai de făcut.',
-      selector: '#pmScopeSwitch'
-    },
-    {
-      badge: 'Proiecte · 3/5',
-      title: 'Taskuri, Subtaskuri & Milestone-uri',
-      body: 'Apasă „+ Task nou” pentru a seta responsabilul, prioritatea, subtaskurile cu progres automat, dependențele între taskuri și marcajul Milestone (◆).',
-      selector: '#pmNewTaskBtn'
-    },
-    {
-      badge: 'Proiecte · 4/5',
-      title: 'Template-uri de proiect',
-      body: 'Cu un click generezi tot planul de taskuri pentru o Campanie, o Conferință sau o Recrutare, cu deadline-uri calculate automat față de data evenimentului.',
-      selector: '#pmTemplateBtn'
-    },
-    {
-      badge: 'Proiecte · 5/5',
-      title: 'Sincronizare bidirecțională Google Calendar',
-      body: 'Setează ID-ul calendarului comun al BN din „Calendar BN” și apasă „↻ Sync Calendar” pentru a sincroniza modificările în ambele sensuri.',
-      selector: '#pmSyncCalBtn'
-    }
-  ];
+  // ===================== PERSONALIZED PM ONBOARDING TUTORIAL =====================
+  function buildTutorialSteps() {
+    const u = getActiveUserSafe();
+    const em = (u.email || '').toLowerCase();
+    const custom = WELCOME_BY_EMAIL[em];
+    const welcomeTitle = custom ? custom.title : `Bun venit în Management, ${u.name || 'Coleg'}!`;
+    const welcomeBody = custom
+      ? custom.body
+      : `Din contul ${em || 'ELSA Studio'} poți urmări taskurile Biroului Național și comuta între Listă (grupată smart), Kanban, Calendar și Timeline.`;
+
+    return [
+      {
+        badge: 'Management · 1/5',
+        title: welcomeTitle,
+        body: welcomeBody,
+        selector: '#pmViewSwitch'
+      },
+      {
+        badge: 'Management · 2/5',
+        title: 'Vedere comună sau doar Aria ta',
+        body: 'Schimbă rapid între „Toate BN” (transparență completă), „Aria mea” sau „Taskurile mele” pentru a rămâne concentrat pe ce ai de făcut.',
+        selector: '#pmScopeSwitch'
+      },
+      {
+        badge: 'Management · 3/5',
+        title: 'Taskuri, Subtaskuri & Milestone-uri',
+        body: 'Apasă „+ Task nou” pentru a seta responsabilul, prioritatea, data limită, subtaskurile cu progres automat și marcajul Milestone (◆).',
+        selector: '#pmNewTaskBtn'
+      },
+      {
+        badge: 'Management · 4/5',
+        title: 'Template-uri de proiect',
+        body: 'Cu un click generezi tot planul de taskuri pentru o Campanie, o Conferință sau o Recrutare, cu deadline-uri calculate automat față de data evenimentului.',
+        selector: '#pmTemplateBtn'
+      },
+      {
+        badge: 'Management · 5/5',
+        title: 'Sincronizare bidirecțională Google Calendar',
+        body: 'Setează ID-ul calendarului comun al BN din „Calendar BN” și apasă „↻ Sync Calendar” pentru a sincroniza modificările în ambele sensuri.',
+        selector: '#pmSyncCalBtn'
+      }
+    ];
+  }
 
   function startTutorial(force = false) {
     const u = getActiveUserSafe();
     const key = PM_ONB_PREFIX + (u.email || 'anon').toLowerCase();
     if (!force && localStorage.getItem(key) === '1') return;
     if (typeof window.runCustomCoachTutorial === 'function') {
-      window.runCustomCoachTutorial(PM_TUTORIAL_STEPS, () => {
+      window.runCustomCoachTutorial(buildTutorialSteps(), () => {
         localStorage.setItem(key, '1');
       });
     }
