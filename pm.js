@@ -308,9 +308,10 @@
     const u = getActiveUserSafe();
     const myArea = getUserAreaCode();
     return pmState.tasks.filter(t => {
-      if (scopeMode === 'area' && t.area !== myArea && t.area !== 'BN') return false;
-      if (scopeMode === 'mine' && (t.assignee || '').toLowerCase() !== (u.name || '').toLowerCase()) return false;
-      if (areaFilter && t.area !== areaFilter) return false;
+      const inShared = Array.isArray(t.sharedAreas) && t.sharedAreas.includes(myArea);
+      if (scopeMode === 'area' && t.area !== myArea && t.area !== 'BN' && !inShared) return false;
+      if (scopeMode === 'mine' && (t.assignee || '').toLowerCase() !== (u.name || '').toLowerCase() && !inShared) return false;
+      if (areaFilter && t.area !== areaFilter && !(Array.isArray(t.sharedAreas) && t.sharedAreas.includes(areaFilter))) return false;
       if (searchQ) {
         const hay = `${t.title} ${t.desc} ${t.area} ${t.assignee}`.toLowerCase();
         if (!hay.includes(searchQ.toLowerCase())) return false;
@@ -1100,7 +1101,7 @@
           <div class="pm-modal-props">
             <label class="field"><span>Status</span><select id="pmfStatus">${STATUSES.map(s => `<option value="${s.key}" ${t.status === s.key ? 'selected' : ''}>${s.label}</option>`).join('')}</select></label>
             <label class="field"><span>Prioritate</span><select id="pmfPrio">${PRIORITIES.map(p => `<option value="${p.key}" ${t.priority === p.key ? 'selected' : ''}>${p.label}</option>`).join('')}</select></label>
-            <label class="field"><span>Arie</span><select id="pmfArea">${AREAS.map(a => `<option value="${a}" ${t.area === a ? 'selected' : ''}>${a}</option>`).join('')}</select></label>
+            <label class="field"><span>Arie</span><select id="pmfArea">${(!AREAS.includes(t.area) && t.area ? `<option value="${esc(t.area)}" selected>${esc(t.area)}</option>` : '')}${AREAS.map(a => `<option value="${a}" ${t.area === a ? 'selected' : ''}>${a}</option>`).join('')}</select></label>
             <label class="field"><span>Responsabil</span><input type="text" id="pmfAssignee" list="pmAssignDl" value="${esc(t.assignee || '')}" placeholder="Alege sau scrie..." /><datalist id="pmAssignDl">${members.map(m => `<option value="${esc(m)}"></option>`).join('')}</datalist></label>
             <div class="form-grid-2">
               <label class="field"><span>Start</span><input type="date" id="pmfStart" value="${esc(t.startDate || '')}" /></label>
@@ -1129,7 +1130,11 @@
         t.desc = form.querySelector('#pmfDesc').value;
         t.status = form.querySelector('#pmfStatus').value;
         t.priority = form.querySelector('#pmfPrio').value;
-        t.area = form.querySelector('#pmfArea').value;
+        const newArea = form.querySelector('#pmfArea').value;
+        if (newArea !== t.area) {
+          t.area = newArea;
+          if (AREAS.includes(newArea)) t.sharedAreas = [];
+        }
         t.assignee = form.querySelector('#pmfAssignee').value;
         t.startDate = form.querySelector('#pmfStart').value;
         t.dueDate = form.querySelector('#pmfDue').value;
@@ -1551,8 +1556,21 @@
       try {
         const cfg = window.ELSA_API.loadConfig();
         const remote = await window.ELSA_API.loadPmFromDrive(cfg);
-        if (remote && Array.isArray(remote.tasks) && remote.tasks.length) {
-          pmState = remote;
+        if (remote && Array.isArray(remote.tasks)) {
+          // Safe merge by id (newest updatedAt wins) so newly added local tasks never vanish!
+          const map = new Map();
+          (pmState.tasks || []).forEach(t => { if (t?.id) map.set(t.id, t); });
+          remote.tasks.forEach(rt => {
+            if (!rt?.id) return;
+            const lt = map.get(rt.id);
+            const rTs = Date.parse(rt.updatedAt || 0) || 0;
+            const lTs = Date.parse(lt?.updatedAt || 0) || 0;
+            if (!lt || rTs > lTs) map.set(rt.id, rt);
+          });
+          pmState = Object.assign({}, remote, pmState, {
+            tasks: Array.from(map.values()),
+            templates: (pmState.templates && pmState.templates.length) ? pmState.templates : (remote.templates || [])
+          });
           saveLocal(false);
           render();
         }
@@ -1563,13 +1581,28 @@
 
   function addTask(task) {
     if (!task || !task.title) return null;
+    const nowIso = new Date().toISOString();
+    if (task.dedupeKey) {
+      const existing = pmState.tasks.find(t => t.dedupeKey === task.dedupeKey);
+      if (existing) {
+        existing.title = task.title;
+        if (task.desc) existing.desc = task.desc;
+        if (task.dueDate) existing.dueDate = task.dueDate;
+        if (Array.isArray(task.sharedAreas)) existing.sharedAreas = [...task.sharedAreas];
+        existing.updatedAt = nowIso;
+        saveLocal();
+        return existing;
+      }
+    }
     const newTask = {
-      id: task.id || ('t-' + Date.now()),
+      id: task.id || ('t-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6)),
       title: task.title,
       desc: task.desc || '',
       status: task.status || 'todo',
       priority: task.priority || 'high',
       area: task.area || 'BN',
+      sharedAreas: Array.isArray(task.sharedAreas) ? [...task.sharedAreas] : [],
+      dedupeKey: task.dedupeKey || '',
       assignee: task.assignee || '',
       startDate: task.startDate || todayIso(),
       dueDate: task.dueDate || todayIso(),
@@ -1579,13 +1612,25 @@
       attachments: [],
       comments: [],
       googleEventId: '',
-      updatedAt: new Date().toISOString(),
-      createdAt: new Date().toISOString()
+      updatedAt: nowIso,
+      createdAt: nowIso
     };
     pmState.tasks.unshift(newTask);
     saveLocal();
     return newTask;
   }
 
-  window.ELSA_PM = { open, render, startTutorial, syncBidirectionalCalendar, addTask };
+  function setTaskDoneByDedupeKey(dedupeKey, isDone) {
+    if (!dedupeKey) return false;
+    const hit = pmState.tasks.find(t => t.dedupeKey === dedupeKey);
+    if (!hit) return false;
+    const targetStatus = isDone ? 'done' : 'todo';
+    if (hit.status === targetStatus) return false;
+    hit.status = targetStatus;
+    hit.updatedAt = new Date().toISOString();
+    saveLocal();
+    return true;
+  }
+
+  window.ELSA_PM = { open, render, startTutorial, syncBidirectionalCalendar, addTask, setTaskDoneByDedupeKey };
 })();
