@@ -3179,7 +3179,7 @@ select {
 .modal-dialog.modal-md { max-width: 620px; }
 .theme-section { margin-bottom: 16px; }
 .theme-sec-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; font-size: 12.5px; }
-.theme-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.theme-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; max-height: 268px; overflow-y: auto; padding-right: 2px; }
 .theme-preset-card {
   background: var(--bg-input);
   border: 1px solid var(--border);
