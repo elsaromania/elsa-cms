@@ -191,20 +191,42 @@
     return applyTheme(t);
   }
 
+  function pickReadableSeed(br) {
+    const candidates = [br.primary, br.secondary, br.accent, ...(Array.isArray(br.palette) ? br.palette : [])]
+      .filter(Boolean)
+      .map(normalizeHex);
+    // Prefer a chromatic non-black/non-white color for primary accent
+    const chromatic = candidates.find(hex => {
+      const { r, g, b } = hexToRgb(hex);
+      const { s, l } = rgbToHsl(r, g, b);
+      return l > 10 && l < 92 && s > 12;
+    });
+    return chromatic || candidates[0] || '#0d99ff';
+  }
+
   function getDynamicBrandPresets() {
-    const list = [...ELSA_BRAND_PRESETS];
+    const list = [DEFAULT_THEME];
     try {
-      const stateBrands = window.ELSA_INITIAL_STATE?.brands || [];
-      stateBrands.forEach(b => {
+      const liveBrands = typeof window.getElsaBrands === 'function'
+        ? window.getElsaBrands()
+        : (window.ELSA_SEED_DATA?.brands || []);
+      liveBrands.forEach(b => {
         if (!b || !b.name) return;
-        const acc = b.secondary || b.primary;
-        if (!acc || list.some(x => x.name === b.name)) return;
+        if (b.id === 'br-elsa' || /elsa rom[aâ]nia \(default\)/i.test(b.name)) return;
+        const swatches = (Array.isArray(b.palette) && b.palette.length)
+          ? b.palette.map(normalizeHex)
+          : [b.primary, b.secondary, b.accent].filter(Boolean).map(normalizeHex);
+        const accent = pickReadableSeed(b);
+        const secondaryRaw = normalizeHex(b.accent || b.secondary || '#ff7400');
+        const secL = rgbToHsl(hexToRgb(secondaryRaw).r, hexToRgb(secondaryRaw).g, hexToRgb(secondaryRaw).b).l;
+        const secondary = (secL > 12 && secL < 92) ? secondaryRaw : accent;
         list.push({
-          id: 'dyn-' + b.id,
+          id: 'br-' + (b.id || b.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')),
           name: b.name,
-          source: 'Brand JSON',
-          accent: normalizeHex(acc),
-          secondary: normalizeHex(b.accent || '#ff7400'),
+          source: `Primary ${String(b.primary || accent).toUpperCase()}`,
+          accent,
+          secondary,
+          swatches: swatches.slice(0, 6),
           tintCanvas: true
         });
       });
@@ -257,13 +279,12 @@
       const swatchCard = pr => {
         const active = current.id === pr.id;
         const cp = computePalette(pr.accent, !!pr.tintCanvas);
+        const dots = (Array.isArray(pr.swatches) && pr.swatches.length)
+          ? pr.swatches.map(hex => `<span class="theme-swatch-dot" style="background:${hex};border:1px solid rgba(255,255,255,0.18)"></span>`).join('')
+          : `<span class="theme-swatch-dot" style="background:${cp.canvas};border:1px solid ${cp.borderStrong}"></span><span class="theme-swatch-dot" style="background:${cp.accent}"></span><span class="theme-swatch-dot" style="background:${pr.secondary || '#ff7400'}"></span>`;
         return `
           <button class="theme-preset-card ${active ? 'is-active' : ''}" data-theme-preset="${pr.id}" type="button">
-            <span class="theme-swatch-row">
-              <span class="theme-swatch-dot" style="background:${cp.canvas};border:1px solid ${cp.borderStrong}"></span>
-              <span class="theme-swatch-dot" style="background:${cp.accent}"></span>
-              <span class="theme-swatch-dot" style="background:${pr.secondary || '#ff7400'}"></span>
-            </span>
+            <span class="theme-swatch-row">${dots}</span>
             <strong>${pr.name}</strong>
             <small class="muted">${pr.source}</small>
           </button>`;
@@ -272,8 +293,8 @@
       body.innerHTML = `
         <div class="theme-section">
           <div class="theme-sec-head">
-            <strong>Palete oficiale &amp; Brand JSON</strong>
-            <span class="badge-soft">Din tema ta</span>
+            <strong>Branding &amp; Proiecte (${brandPresets.length})</strong>
+            <span class="badge-soft">Live din tabul tău</span>
           </div>
           <div class="theme-grid" id="themePresetsBrand">
             ${brandPresets.map(swatchCard).join('')}
