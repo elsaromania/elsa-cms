@@ -114,17 +114,12 @@
     return { weekday: wHit, num: nVal, month: mHit };
   }
 
-  // Per-page review / approval workflow (strictly Marketing, PR & President)
+  // Per-page review / approval workflow (restricted silently to designated accounts)
   const DOC_REVIEWER_EMAILS = new Set([
     'marketing@ro.elsa.org',
     'publicrelations@ro.elsa.org',
     'president@ro.elsa.org'
   ]);
-  const REVIEWER_SHORT_ROLE = {
-    'marketing@ro.elsa.org': 'MKT',
-    'publicrelations@ro.elsa.org': 'PR',
-    'president@ro.elsa.org': 'Președinte'
-  };
 
   function isDocReviewer() {
     const email = (window.getElsaActiveUser?.()?.email || '').toLowerCase();
@@ -145,6 +140,27 @@
     return docState.icn?.pageReviews?.[key] || null;
   }
 
+  function getAllIcnReviewKeys() {
+    const keys = GENERAL_PAGES.map(p => getReviewKey('GENERAL', p.key, 'icn'));
+    AREAS.forEach(a => AREA_PAGES.forEach(p => keys.push(getReviewKey(a.code, p.key, 'icn'))));
+    return keys;
+  }
+
+  function getApprovedPageProgress() {
+    if (docState.activeTpl === 'report') {
+      const ok = getPageReview('report:main')?.status === 'approved' ? 1 : 0;
+      return { done: ok, total: 1 };
+    }
+    const keys = getAllIcnReviewKeys();
+    const done = keys.filter(k => getPageReview(k)?.status === 'approved').length;
+    return { done, total: keys.length };
+  }
+
+  function isDocumentFullyApproved() {
+    const p = getApprovedPageProgress();
+    return p.total > 0 && p.done === p.total;
+  }
+
   function isScopeFullyApproved(scope) {
     const list = scope === 'GENERAL' ? GENERAL_PAGES : AREA_PAGES;
     return list.length > 0 && list.every(pg => getPageReview(getReviewKey(scope, pg.key, 'icn'))?.status === 'approved');
@@ -160,45 +176,52 @@
     const canRev = isDocReviewer();
     const isOk = rev?.status === 'approved';
     const isStale = !isOk && rev?.modifiedAfterReview;
-    const byShort = esc(rev?.byRole || 'BN');
-    const byFull = esc(rev?.byName || rev?.byEmail || byShort);
+    const allOk = isDocumentFullyApproved();
     const at = esc(rev?.at || '');
 
     if (canRev) {
       if (isOk) {
-        return `<button class="ds-rev-btn is-ok" id="dsToggleReviewBtn" type="button" title="Aprobat de ${byFull} (${at}) — click pentru a anula aprobarea"><span class="ds-rev-ic">✓</span> Verificat · ${byShort}</button>`;
+        return `<button class="ds-rev-btn is-ok" id="dsToggleReviewBtn" type="button" title="Verificat${at ? ` · ${at}` : ''} — click pentru a anula"><span class="ds-rev-ic">✓</span> ${allOk ? 'Gata de export' : 'Verificat'}</button>`;
       }
       if (isStale) {
-        return `<button class="ds-rev-btn is-stale" id="dsToggleReviewBtn" type="button" title="Pagină modificată după ultima verificare — click pentru re-aprobare"><span class="ds-rev-ic">↻</span> Re-verifică</button>`;
+        return `<button class="ds-rev-btn is-stale" id="dsToggleReviewBtn" type="button" title="Pagină modificată după verificare — apasă pentru reconfirmare"><span class="ds-rev-ic">↻</span> Re-verifică</button>`;
       }
-      return `<button class="ds-rev-btn is-pending" id="dsToggleReviewBtn" type="button" title="Confirmă că pagina este verificată și gata de export"><span class="ds-rev-ic">○</span> Verifică</button>`;
+      return `<button class="ds-rev-btn is-pending" id="dsToggleReviewBtn" type="button" title="Confirmă că această pagină este verificată"><span class="ds-rev-ic">○</span> Verifică</button>`;
     }
 
+    if (allOk) {
+      return `<span class="ds-rev-badge is-ok" title="Toate paginile sunt verificate"><span class="ds-rev-ic">✓</span> Gata de export</span>`;
+    }
     if (isOk) {
-      return `<span class="ds-rev-badge is-ok" title="Verificat de ${byShort} (${byFull}) · ${at}"><span class="ds-rev-ic">✓</span> Aprobat export</span>`;
+      return `<span class="ds-rev-badge is-ok" title="Pagină verificată${at ? ` · ${at}` : ''}"><span class="ds-rev-ic">✓</span> Verificată</span>`;
     }
     if (isStale) {
-      return `<span class="ds-rev-badge is-stale" title="Modificat după verificare — așteaptă confirmare de la MKT, PR sau Președinte"><span class="ds-rev-ic">↻</span> În așteptare</span>`;
+      return `<span class="ds-rev-badge is-stale" title="Modificat după verificare — așteaptă reconfirmare"><span class="ds-rev-ic">↻</span> În așteptare</span>`;
     }
-    return `<span class="ds-rev-badge is-pending" title="În așteptare aprobare de la Marketing, PR sau Președinte"><span class="ds-rev-ic">⏳</span> În așteptare</span>`;
+    return `<span class="ds-rev-badge is-pending" title="În așteptare verificare"><span class="ds-rev-ic">⏳</span> În așteptare</span>`;
   }
 
   function buildReviewSidebarNoteHtml(key = currentReviewKey()) {
+    if (isDocReviewer()) return '';
     const rev = getPageReview(key);
+    const { done, total } = getApprovedPageProgress();
+    if (done === total && total > 0) {
+      return `<div class="ds-rev-note is-ok"><strong>✓ Gata de export</strong><span>Toate cele ${total} de pagini sunt verificate.</span></div>`;
+    }
     if (rev?.status === 'approved') {
-      return `<div class="ds-rev-note is-ok"><strong>✓ Pagină verificată</strong><span>Aprobată de ${esc(rev.byRole || 'BN')} · ${esc(rev.at || '')} — gata pentru export.</span></div>`;
+      return `<div class="ds-rev-note is-ok"><strong>✓ Pagină verificată</strong><span>Confirmare salvată${rev.at ? ` · ${esc(rev.at)}` : ''} (${done}/${total} pagini).</span></div>`;
     }
     if (rev?.modifiedAfterReview) {
-      return `<div class="ds-rev-note is-stale"><strong>↻ Modificat după verificare</strong><span>Așteaptă o nouă confirmare de la MKT, PR sau Președinte.</span></div>`;
+      return `<div class="ds-rev-note is-stale"><strong>↻ Modificat după verificare</strong><span>Modificările noi așteaptă reconfirmare.</span></div>`;
     }
-    return `<div class="ds-rev-note is-pending"><strong>⏳ În așteptare verificare</strong><span>Marketing, PR sau Președintele confirmă textul înainte de export.</span></div>`;
+    return `<div class="ds-rev-note is-pending"><strong>⏳ În așteptare verificare</strong><span>Textul așteaptă confirmarea finală (${done}/${total}).</span></div>`;
   }
 
   function pageRevBadgeChar(key) {
     const rev = getPageReview(key);
-    if (rev?.status === 'approved') return `<span class="ds-pg-rev is-ok" title="Verificat de ${esc(rev.byRole || 'BN')} · ${esc(rev.at || '')}">✓</span>`;
+    if (rev?.status === 'approved') return `<span class="ds-pg-rev is-ok" title="Pagină verificată${rev.at ? ` · ${esc(rev.at)}` : ''}">✓</span>`;
     if (rev?.modifiedAfterReview) return `<span class="ds-pg-rev is-stale" title="Modificat după verificare">↻</span>`;
-    return `<span class="ds-pg-rev is-pending" title="În așteptare aprobare"></span>`;
+    return `<span class="ds-pg-rev is-pending" title="În așteptare verificare"></span>`;
   }
 
   function updateReviewUiInline() {
@@ -208,7 +231,11 @@
       bindReviewToggle(document.getElementById('docStudioCanvas'));
     }
     const note = document.getElementById('dsSidebarReviewNote');
-    if (note) note.innerHTML = buildReviewSidebarNoteHtml();
+    if (note) {
+      const html = buildReviewSidebarNoteHtml();
+      note.innerHTML = html;
+      note.classList.toggle('is-hidden', !html);
+    }
     document.querySelectorAll('#browserSidebarContextual [data-ds-page]').forEach(btn => {
       const pgKey = btn.dataset.dsPage;
       const old = btn.querySelector('.ds-pg-rev');
@@ -1589,7 +1616,7 @@ ${areaSections}
             <div class="ds-page-nav">
               ${pagesList.map(pg => `<button class="side-item ${docState.activeIcnPage === pg.key ? 'is-active' : ''}" data-ds-page="${pg.key}" type="button"><span>${pg.label}</span>${pageRevBadgeChar(getReviewKey(docState.activeScope, pg.key))}</button>`).join('')}
             </div>
-            <div id="dsSidebarReviewNote">${buildReviewSidebarNoteHtml()}</div>
+            <div id="dsSidebarReviewNote" class="${isDocReviewer() ? 'is-hidden' : ''}">${buildReviewSidebarNoteHtml()}</div>
           </div>
         ` : `
           <div class="tool-group">
@@ -1980,7 +2007,7 @@ ${areaSections}
     const btn = canvas?.querySelector('#dsToggleReviewBtn');
     if (!btn) return;
     btn.addEventListener('click', () => {
-      if (!isDocReviewer()) return toast('Doar Marketing, PR și Președintele pot confirma verificarea paginilor.', 'warn');
+      if (!isDocReviewer()) return toast('Nu ai drept de verificare pe această pagină.', 'warn');
       if (!docState.icn.pageReviews) docState.icn.pageReviews = {};
       const key = currentReviewKey();
       const prev = docState.icn.pageReviews[key];
@@ -2000,14 +2027,13 @@ ${areaSections}
         docState.icn.fieldTs[`pageReviews:${key}`] = now;
         save(true);
         updateReviewUiInline();
-        toast('Pagina a revenit la „În așteptare verificare”.', 'info');
+        toast('Verificarea paginii a fost anulată.', 'info');
       } else {
-        const shortRole = REVIEWER_SHORT_ROLE[email] || user.role || 'Admin';
         docState.icn.pageReviews[key] = {
           status: 'approved',
           modifiedAfterReview: false,
-          byName: user.name || shortRole,
-          byRole: shortRole,
+          byName: user.name || '',
+          byRole: '',
           byEmail: email,
           at: formatShortStamp()
         };
@@ -2015,7 +2041,12 @@ ${areaSections}
         docState.icn.fieldTs[`pageReviews:${key}`] = now;
         save(true);
         updateReviewUiInline();
-        toast(`Pagină marcată ca verificată (${shortRole}) — gata de export!`, 'success');
+        const prog = getApprovedPageProgress();
+        if (prog.done === prog.total && prog.total > 0) {
+          toast(`Toate paginile sunt verificate (${prog.done}/${prog.total}) — gata de export!`, 'success');
+        } else {
+          toast(`Pagină verificată (${prog.done}/${prog.total}).`, 'success');
+        }
       }
     });
   }
