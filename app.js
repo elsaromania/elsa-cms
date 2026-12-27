@@ -697,6 +697,8 @@
       easyArticleDraft = {
         id: 'art-' + Date.now(),
         title: '',
+        slug: '',
+        slugManual: false,
         author: getActiveUser().name,
         area: defaultArea,
         project: '',
@@ -738,7 +740,7 @@
     // 1. LEFT SIDEBAR: Metadata & Checklist (exact ca în Writer Studio)
     side.innerHTML = `
       <div class="ctx-side-head">
-        <button class="btn-secondary btn-sm" id="eaExitBtn" type="button">← Site Live</button>
+        <button class="btn-secondary btn-sm" id="eaExitBtn" type="button">← Înapoi</button>
         <strong>Articol nou</strong>
       </div>
 
@@ -797,8 +799,21 @@
       <div class="serp-preview" id="eaSerpPreview"></div>
     `;
 
-    // 2. RIGHT PANE: Action Bar + Live ELSA Blog Article Template
+    // 2. RIGHT PANE: Clean Permalink Strip + Action Bar + Live ELSA Blog Article Template
+    const slugBase = () => {
+      const d = art.scheduledAt ? new Date(art.scheduledAt) : new Date();
+      return `https://elsaromania.blogspot.com/${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, '0')}/`;
+    };
+    const makeSlug = str => String(str || '').toLowerCase()
+      .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 72) || 'articol-nou';
+
     canvas.innerHTML = `
+      <div class="ea-permalink-bar">
+        <span class="ea-perm-prefix">${esc(slugBase())}</span>
+        <input type="text" id="eaSlugInp" value="${esc(art.slug || '')}" placeholder="link-articol" aria-label="Link personalizat articol" />
+        <span class="ea-perm-suffix">.html</span>
+      </div>
       <div class="ea-topbar">
         <div class="ea-fmt-group">
           <button class="rt-btn" data-ea-cmd="bold" type="button" title="Bold"><strong>B</strong></button>
@@ -1019,7 +1034,23 @@
     side.querySelector('#eaScheduledAt').addEventListener('change', e => { art.scheduledAt = e.target.value; syncLiveTemplate(); });
 
     // Wire inline editing & formatting
-    titleEl.addEventListener('input', () => { art.title = titleEl.innerText.trim(); syncLiveTemplate(); });
+    const slugInp = canvas.querySelector('#eaSlugInp');
+    slugInp?.addEventListener('input', () => {
+      art.slugManual = true;
+      art.slug = slugInp.value.toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+/, '');
+    });
+    slugInp?.addEventListener('blur', () => {
+      art.slug = makeSlug(art.slug || art.title);
+      slugInp.value = art.slug;
+    });
+    titleEl.addEventListener('input', () => {
+      art.title = titleEl.innerText.trim();
+      if (!art.slugManual && slugInp) {
+        art.slug = makeSlug(art.title);
+        slugInp.value = art.slug;
+      }
+      syncLiveTemplate();
+    });
     bodyEl.addEventListener('input', () => { art.bodyHtml = bodyEl.innerHTML; syncLiveTemplate(); });
 
     canvas.querySelectorAll('[data-ea-cmd]').forEach(btn => {
@@ -1393,6 +1424,20 @@
       });
     });
   }
+
+  function refreshHomeDocShortcut() {
+    const btn = document.getElementById('scNewDocument');
+    if (!btn) return;
+    const hasDoc = !!window.ELSA_DOCS?.hasActiveDocument?.();
+    const titleEl = btn.querySelector('.shortcut-copy strong');
+    const subEl = btn.querySelector('.shortcut-copy small');
+    if (titleEl) titleEl.textContent = hasDoc ? 'Continuă documentul' : 'Document nou';
+    if (subEl) subEl.textContent = hasDoc
+      ? (window.ELSA_DOCS?.getActiveDocumentSummary?.() || 'Materiale de lucru active')
+      : 'Materiale ICN & Activity Report';
+  }
+  window.elsaRefreshHomeDocButton = refreshHomeDocShortcut;
+  setTimeout(refreshHomeDocShortcut, 0);
 
   document.getElementById('scNewArticle').addEventListener('click', openEasyArticleMode);
   document.getElementById('scNewPage').addEventListener('click', openPageBuilderPreview);
