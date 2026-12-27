@@ -2738,20 +2738,20 @@ select {
 .pm-tl-bar { position: absolute; top: 10px; height: 16px; border-radius: 99px; opacity: 0.9; min-width: 14px; }
 .pm-tl-bar.is-milestone { border: 2px solid #fff; box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.45); }
 
-/* Redesigned Asana-inspired Task Modal */
-.modal-dialog.pm-task-dialog { max-width: 580px; }
+/* Redesigned Zero-Scroll Asana-inspired Task Modal (2 columns) */
+.modal-dialog.pm-task-dialog { max-width: 780px; }
 .pm-modal-topbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
   flex-wrap: wrap;
-  margin-bottom: 10px;
+  margin-bottom: 6px;
 }
 .pm-modal-complete-btn {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
   padding: 5px 12px;
   border-radius: 999px;
   background: var(--bg-input);
@@ -2759,8 +2759,10 @@ select {
   color: var(--text-primary);
   font-size: 12px;
   font-weight: 600;
+  white-space: nowrap;
   transition: background 0.14s, border-color 0.14s, color 0.14s;
 }
+.pm-modal-complete-btn svg { width: 13px; height: 13px; flex-shrink: 0; }
 .pm-modal-complete-btn:hover { border-color: #10b981; color: #6ee7b7; }
 .pm-modal-complete-btn.is-done { background: rgba(16, 185, 129, 0.18); border-color: rgba(16, 185, 129, 0.45); color: #6ee7b7; }
 .pm-modal-title-input {
@@ -2768,9 +2770,9 @@ select {
   background: transparent;
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
-  padding: 6px 8px;
-  margin: 0 -8px 6px;
-  font-size: 18px;
+  padding: 5px 8px;
+  margin: 0 -8px 10px;
+  font-size: 19px;
   font-weight: 700;
   color: var(--text-primary);
   letter-spacing: -0.015em;
@@ -2778,6 +2780,14 @@ select {
 }
 .pm-modal-title-input:hover { background: rgba(255, 255, 255, 0.03); }
 .pm-modal-title-input:focus { background: var(--bg-input); border-color: var(--elsa-blue); outline: none; }
+.pm-modal-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.95fr);
+  gap: 14px;
+  align-items: start;
+}
+.pm-modal-col-main { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.field textarea.pm-desc-area { min-height: 112px; max-height: 180px; }
 .pm-modal-props {
   background: rgba(0, 0, 0, 0.18);
   border: 1px solid var(--border);
@@ -2785,8 +2795,13 @@ select {
   padding: 12px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  margin-bottom: 12px;
+  gap: 9px;
+}
+.pm-modal-props .field { gap: 4px; }
+.pm-modal-props .field input,
+.pm-modal-props .field select { padding: 6px 9px; font-size: 12.5px; }
+@media (max-width: 720px) {
+  .pm-modal-grid { grid-template-columns: 1fr; }
 }
 .pm-milestone-toggle {
   display: flex;
