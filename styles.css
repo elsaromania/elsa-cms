@@ -334,43 +334,55 @@ kbd {
 .avatar-btn.is-live .account-status-dot { background: var(--success); }
 .avatar-btn.is-stale .account-status-dot { background: var(--elsa-orange); }
 
-/* ================= ONBOARDING SETUP & MANDATE RESET ================= */
+/* ================= ANCHORED COACHMARK TUTORIAL & CALENDAR PALETTE ================= */
+@keyframes onbPulse {
+  0%, 100% { box-shadow: 0 0 0 3px var(--elsa-blue), 0 0 0 6px rgba(13, 153, 255, 0.25); }
+  50% { box-shadow: 0 0 0 3px var(--elsa-blue), 0 0 0 11px rgba(13, 153, 255, 0.12); }
+}
 .onb-highlight {
   position: relative;
   z-index: 1502 !important;
-  box-shadow: 0 0 0 3px var(--elsa-blue), 0 0 0 6px rgba(13, 153, 255, 0.25) !important;
   border-radius: 8px !important;
+  animation: onbPulse 2s ease-in-out infinite;
 }
-.onboarding-overlay {
+.coach-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.62);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 20px;
+  background: rgba(0, 0, 0, 0.56);
   z-index: 1500;
+  transition: opacity 0.24s var(--ease);
 }
-.onboarding-card {
-  width: 100%;
-  max-width: 440px;
+.coach-card {
+  position: fixed;
+  z-index: 1505;
+  width: 380px;
+  max-width: calc(100vw - 24px);
   background: var(--bg-panel);
   border: 1px solid var(--border-strong);
-  border-radius: 14px;
-  padding: 24px 26px 20px;
-  box-shadow: 0 28px 70px rgba(0, 0, 0, 0.6);
+  border-radius: 12px;
+  padding: 18px 20px 16px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.62);
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
+  transition: left 0.26s var(--ease), top 0.26s var(--ease), opacity 0.22s var(--ease);
 }
-.onb-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+.coach-arrow {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border-strong);
+  transform: rotate(45deg);
 }
+.coach-arrow[data-placement="top"] { top: -7px; border-right: none; border-bottom: none; }
+.coach-arrow[data-placement="bottom"] { bottom: -7px; border-left: none; border-top: none; }
+.coach-arrow[data-placement="left"] { left: -7px; border-right: none; border-top: none; }
+.coach-arrow[data-placement="right"] { right: -7px; border-left: none; border-bottom: none; }
+
+.onb-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .onb-role-badge {
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.05em;
@@ -379,21 +391,22 @@ kbd {
   padding: 3px 9px;
   border-radius: 999px;
 }
-.onb-step-counter { font-size: 12px; font-weight: 600; color: var(--text-muted); font-family: var(--font-mono); }
-.onboarding-card h2 { font-size: 18px; letter-spacing: -0.01em; color: var(--text-primary); }
-.onboarding-card p { font-size: 13.5px; line-height: 1.55; }
+.onb-step-counter { font-size: 11.5px; font-weight: 600; color: var(--text-muted); font-family: var(--font-mono); }
+.coach-card h2 { font-size: 16px; line-height: 1.3; color: var(--text-primary); }
+.coach-card p { font-size: 12.8px; line-height: 1.5; }
+.onb-disclaimer { font-size: 11px !important; color: var(--text-muted); font-style: italic; }
 .onb-tip {
   background: var(--bg-input);
   border: 1px solid var(--border);
   border-left: 3px solid var(--elsa-blue);
   border-radius: var(--radius-sm);
-  padding: 9px 12px;
-  font-size: 12px;
+  padding: 8px 10px;
+  font-size: 11.8px;
   color: var(--text-secondary);
 }
-.onb-dots { display: flex; align-items: center; gap: 6px; padding-top: 2px; }
-.onb-dot { width: 7px; height: 7px; border-radius: 999px; background: var(--border-strong); transition: width 0.2s, background 0.2s; }
-.onb-dot.is-active { width: 20px; background: var(--elsa-blue); }
+.onb-dots { display: flex; align-items: center; gap: 6px; padding-top: 2px; flex-wrap: wrap; }
+.onb-dot { width: 7px; height: 7px; border-radius: 999px; background: var(--border-strong); transition: width 0.2s, background 0.2s; padding: 0; }
+.onb-dot.is-active { width: 18px; background: var(--elsa-blue); }
 .onb-actions {
   display: flex;
   align-items: center;
@@ -401,6 +414,17 @@ kbd {
   padding-top: 10px;
   border-top: 1px solid var(--border);
 }
+
+.cal-color-palette { display: flex; align-items: center; gap: 8px; }
+.cal-color-swatch {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  transition: transform 0.14s, border-color 0.14s;
+}
+.cal-color-swatch:hover { transform: scale(1.1); }
+.cal-color-swatch.is-selected { border-color: #ffffff; box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.25); }
 
 .mandate-card {
   background: var(--bg-input);
