@@ -1056,19 +1056,14 @@
       const isDone = t.status === 'done';
 
       form.innerHTML = `
-        <div class="pm-modal-topbar">
-          <button class="pm-modal-complete-btn ${isDone ? 'is-done' : ''}" id="pmToggleCompleteBtn" type="button">
-            ${CHECK_SVG}
-            <span>${isDone ? 'Finalizat' : 'Marchează finalizat'}</span>
-          </button>
-          ${t.googleEventId ? '<span class="pm-gcal-chip">Sincronizat Google Calendar</span>' : ''}
+        <div class="pm-modal-title-row">
+          <input class="pm-modal-title-input" type="text" id="pmfTitle" value="${esc(t.title)}" required placeholder="Scrie titlul taskului..." />
+          ${t.googleEventId ? '<span class="pm-gcal-chip">GCal</span>' : ''}
         </div>
-
-        <input class="pm-modal-title-input" type="text" id="pmfTitle" value="${esc(t.title)}" required placeholder="Scrie titlul taskului..." />
 
         <div class="pm-modal-grid">
           <div class="pm-modal-col-main">
-            <label class="field"><span>Descriere</span><textarea class="pm-desc-area" id="pmfDesc" placeholder="Adaugă detalii, context sau note pentru colegi...">${esc(t.desc || '')}</textarea></label>
+            <label class="field pm-desc-field"><span>Descriere</span><textarea class="pm-desc-area" id="pmfDesc" placeholder="Adaugă detalii, context sau note pentru colegi...">${esc(t.desc || '')}</textarea></label>
 
             <div class="pm-links-box">
               <div class="card-head" style="margin-bottom:6px;">
@@ -1107,8 +1102,14 @@
           </div>
         </div>
 
-        <div class="panel-actions" style="justify-content:space-between;margin-top:14px;padding-top:10px;border-top:1px solid var(--border);">
-          ${existing ? '<button class="btn-danger btn-sm" id="pmDelTaskBtn" type="button">Șterge task</button>' : '<span></span>'}
+        <div class="pm-modal-footer">
+          <div class="panel-actions" style="gap:8px;">
+            ${existing ? '<button class="btn-danger btn-sm" id="pmDelTaskBtn" type="button">Șterge task</button>' : ''}
+            <button class="pm-modal-complete-btn ${isDone ? 'is-done' : ''}" id="pmToggleCompleteBtn" type="button">
+              ${CHECK_SVG}
+              <span>${isDone ? 'Finalizat' : 'Marchează finalizat'}</span>
+            </button>
+          </div>
           <div class="panel-actions" style="gap:8px;">
             <button class="btn-secondary btn-sm" type="button" data-cancel-form>Anulează</button>
             <button class="btn-primary btn-sm" type="submit">Salvează</button>
