@@ -252,8 +252,8 @@
   function refreshCounters() {
     const reviewCount = state.articles.filter(a => a.status === 'review').length;
     document.getElementById('reviewCountBadge').textContent = reviewCount;
-    document.getElementById('scReviewSummary').textContent =
-      reviewCount === 1 ? '1 articol așteaptă aprobare' : `${reviewCount} articole așteaptă aprobare`;
+    const scRevSum = document.getElementById('scReviewSummary');
+    if (scRevSum) scRevSum.textContent = String(reviewCount);
     document.getElementById('cntArticles').textContent = state.articles.length;
     document.getElementById('cntPages').textContent = state.pages.length;
     document.getElementById('cntProjects').textContent = state.projects.length;
@@ -428,23 +428,40 @@
     return { pmCode: 'BN', docCode: 'BEE', label: role };
   }
 
+  function getMemberGreetingName() {
+    const u = getActiveUser();
+    const em = (u?.email || '').toLowerCase().trim();
+    const generic = new Set(['marketing', 'president', 'secretary general', 'secgen', 'treasurer', 'academic activities', 'public relations', 'human resources', 'competitions', 'fundraising', 'seminars & conferences', 'professional development', 'admin', 'editor', 'asistent']);
+    // 1. Check National Board entry for this email / mandate first
+    const nb = (state.nationalBoard || []).find(m => (m.email || '').toLowerCase().trim() === em);
+    const nbName = (nb?.name || '').trim();
+    if (nbName && nbName.toLowerCase() !== 'nume prenume' && !generic.has(nbName.toLowerCase())) {
+      return nbName;
+    }
+    // 2. Fallback to Google account display name stored on the user record
+    const uName = (u?.name || '').trim();
+    if (uName && !generic.has(uName.toLowerCase())) {
+      return uName;
+    }
+    // 3. Fallback cleanly to role / area label
+    return getActiveAreaInfo().label;
+  }
+
   let homeViewMode = 'hub'; // 'hub' | 'site' | 'article' | 'page'
+  const HOME_TASKS_OPEN_KEY = 'elsa_home_tasks_open_v1';
+  const RAIL_COLLAPSED_KEY = 'elsa_sidebar_collapsed_v1';
 
   function renderHomeHub() {
     const host = document.getElementById('homeHubCanvas');
     if (!host) return;
-    const user = getActiveUser();
     const prof = getActiveProfile();
     const area = getActiveAreaInfo();
-    const subEl = document.getElementById('homeSidebarSubtitle');
-    if (subEl) subEl.textContent = area.label;
     const revGrp = document.getElementById('homeReviewGroup');
     if (revGrp) revGrp.classList.toggle('is-hidden', !prof.canAccessReview);
 
-    const ds = window.ELSA_DOCS?.getHubSummary?.(area.docCode) || {
-      hasActiveDoc: false, wsCount: 0, pages: [], pagesApproved: 0, pagesTotal: 3, pendingJointRequests: [], isReviewer: false, allDone: 0, allTotal: 39
-    };
-    const pm = window.ELSA_PM?.getHubTasks?.(area.pmCode, 5) || {
+    const activeDocCount = window.ELSA_DOCS?.getActiveDocCountForArea?.(area.docCode) ?? 0;
+    const recentDocs = window.ELSA_DOCS?.getRecentCustomDocsForArea?.(area.docCode, 3) || [];
+    const pm = window.ELSA_PM?.getHubTasks?.(area.pmCode, 6) || {
       totalOpen: 0, upcomingCount: 0, overdueCount: 0, tasks: [], upcoming7Days: []
     };
 
@@ -464,49 +481,37 @@
     const agenda = [
       ...(pm.upcoming7Days || []).map(t => ({ date: t.dueDate, kind: Array.isArray(t.sharedAreas) && t.sharedAreas.includes(area.pmCode) ? 'Proofreading' : 'Task', title: t.title, taskId: t.id })),
       ...schedArts
-    ].sort((a, b) => String(a.date || '').localeCompare(String(b.date || ''))).slice(0, 6);
+    ].sort((a, b) => String(a.date || '').localeCompare(String(b.date || ''))).slice(0, 5);
 
-    const firstName = (user?.name || prof.name || 'ELSA').split(' ')[0];
+    const displayName = getMemberGreetingName();
+    const tasksOpen = localStorage.getItem(HOME_TASKS_OPEN_KEY) === '1';
     const fmtDate = iso => {
       const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
       return m ? `${m[3]}.${m[2]}` : (iso || '');
     };
-    const statusChip = s => s === 'approved'
-      ? '<span class="hub-chip is-ok">✓ Verificată</span>'
-      : (s === 'stale' ? '<span class="hub-chip is-warn">↻ Modificată</span>' : '<span class="hub-chip is-muted">În așteptare</span>');
-
-    const ctaHtml = ds.hasActiveDoc
-      ? `<button class="btn-primary btn-sm" id="hubOpenDocsBtn" type="button">Deschide Documente</button>`
-      : `<button class="btn-primary btn-sm" id="hubCreateDocsBtn" type="button">Creează Materiale ICN</button>`;
 
     host.innerHTML = `
       <div class="hub-inner">
         <header class="hub-head">
           <div>
             <div class="hub-eyebrow">${esc(area.label)} · Mandat ${esc(state.mandateLabel || '2026-2027')}</div>
-            <h1>Bun venit, ${esc(firstName)}</h1>
+            <h1>Bun venit, ${esc(displayName)}</h1>
           </div>
           <div class="hub-head-actions">
             <button class="btn-secondary btn-sm" id="hubOpenSiteBtn" type="button">Site live ↗</button>
-            ${ctaHtml}
           </div>
         </header>
 
-        <section class="hub-kpi-grid" aria-label="Sumar arie">
-          <button class="hub-kpi" type="button" data-hub-jump="docs-sched">
-            <span class="hub-kpi-label">Pagini ${esc(area.docCode)}</span>
-            <strong>${ds.hasActiveDoc ? `${ds.pagesApproved} / ${ds.pagesTotal}` : '—'}</strong>
-            <small>${ds.hasActiveDoc ? `${ds.wsCount} ${ds.wsCount === 1 ? 'atelier' : 'ateliere'} active` : 'Niciun document activ'}</small>
-          </button>
+        <section class="hub-kpi-grid" aria-label="Sumar permanent arie">
           <button class="hub-kpi" type="button" data-hub-jump="pm">
             <span class="hub-kpi-label">Taskuri ${esc(area.pmCode)}</span>
             <strong>${pm.totalOpen}</strong>
             <small>${pm.overdueCount ? `${pm.overdueCount} întârziate` : `${pm.upcomingCount} în 7 zile`}</small>
           </button>
-          <button class="hub-kpi ${ds.pendingJointRequests.length ? 'is-amber' : ''}" type="button" data-hub-jump="docs-sched">
-            <span class="hub-kpi-label">Cereri Joint</span>
-            <strong>${ds.pendingJointRequests.length}</strong>
-            <small>${ds.pendingJointRequests.length ? 'Necesită răspuns' : 'Totul curat'}</small>
+          <button class="hub-kpi" type="button" data-hub-jump="docs">
+            <span class="hub-kpi-label">Documente active</span>
+            <strong>${activeDocCount}</strong>
+            <small>Profil ${esc(area.docCode)} &amp; partajate</small>
           </button>
           ${prof.canAccessReview ? `
             <button class="hub-kpi ${pendingReviewCount ? 'is-blue' : ''}" type="button" data-hub-jump="review">
@@ -518,140 +523,127 @@
         </section>
 
         <div class="hub-grid">
-          <div class="hub-col">
+          <article class="hub-card">
+            <div class="hub-card-head">
+              <div>
+                <h2>Următoarele 7 zile</h2>
+                <p class="muted small">Termene și articole programate (${esc(area.pmCode)}).</p>
+              </div>
+              <button class="hub-link-btn" type="button" data-hub-jump="pm">Management →</button>
+            </div>
+            ${agenda.length ? `
+              <div class="hub-agenda-list">
+                ${agenda.map(item => `
+                  <button class="hub-agenda-row" type="button" data-hub-agenda-kind="${item.kind}" ${item.artId ? `data-hub-art="${esc(item.artId)}"` : ''}>
+                    <span class="hub-agenda-date">${esc(fmtDate(item.date))}</span>
+                    <span class="hub-agenda-title">${esc(item.title)}</span>
+                    <span class="hub-chip is-muted">${esc(item.kind)}</span>
+                  </button>
+                `).join('')}
+              </div>
+            ` : `<div class="hub-empty"><p class="muted small">Niciun termen în următoarele 7 zile.</p></div>`}
+          </article>
+
+          ${prof.canWriteArticles ? `
             <article class="hub-card">
               <div class="hub-card-head">
                 <div>
-                  <h2>Materiale ICN · ${esc(area.docCode)}</h2>
-                  <p class="muted small">${ds.hasActiveDoc ? esc(ds.title) : 'Nu există momentan un document deschis.'}</p>
+                  <h2>Articolele ariei</h2>
+                  <p class="muted small">Drafturi și publicații recente (${esc(area.docCode)}).</p>
                 </div>
-                ${ds.hasActiveDoc && ds.isReviewer ? `<span class="hub-chip ${ds.allApproved ? 'is-ok' : 'is-muted'}">${ds.allDone}/${ds.allTotal} verif.</span>` : ''}
+                <button class="hub-link-btn" type="button" id="hubNewArtBtn">+ Articol nou</button>
               </div>
-              ${ds.hasActiveDoc ? `
-                <div class="hub-pages-list">
-                  ${ds.pages.map(pg => `
-                    <button class="hub-page-row" type="button" data-hub-doc-page="${pg.key}">
-                      <span class="hub-page-name">${esc(pg.label)}</span>
-                      <span class="hub-page-right">${statusChip(pg.status)}<span class="hub-arrow">→</span></span>
+              ${myArticles.length ? `
+                <div class="hub-art-list">
+                  ${myArticles.slice(0, 3).map(a => `
+                    <button class="hub-art-row" type="button" data-hub-edit-art="${esc(a.id)}">
+                      <span class="hub-art-title">${esc(a.title || 'Articol fără titlu')}</span>
+                      <span class="hub-chip ${a.status === 'live' ? 'is-ok' : (a.status === 'review' ? 'is-warn' : 'is-muted')}">${esc(a.status === 'live' ? 'Publicat' : a.status === 'review' ? 'Review' : a.status === 'scheduled' ? 'Programat' : 'Draft')}</span>
                     </button>
                   `).join('')}
                 </div>
-              ` : `
-                <div class="hub-empty">
-                  <p class="muted small">Pornește noul document de Materiale de lucru ca să îți completezi orarul, scrisoarea și atelierele.</p>
-                  <button class="btn-secondary btn-sm" id="hubEmptyNewDocBtn" type="button">Creează document</button>
-                </div>
-              `}
+              ` : `<div class="hub-empty"><p class="muted small">Niciun articol încă pentru aria ta.</p></div>`}
             </article>
-
+          ` : `
             <article class="hub-card">
               <div class="hub-card-head">
                 <div>
-                  <h2>Taskurile ariei (${esc(area.pmCode)})</h2>
-                  <p class="muted small">Doar sarcinile alocate ariei tale (inclusiv termene comune BN).</p>
+                  <h2>Documente recente</h2>
+                  <p class="muted small">Profilul ariei ${esc(area.docCode)}.</p>
                 </div>
-                <button class="hub-link-btn" type="button" data-hub-jump="pm">Management →</button>
+                <button class="hub-link-btn" type="button" data-hub-jump="docs">Documente →</button>
               </div>
-              ${pm.tasks.length ? `
-                <div class="hub-task-list">
-                  ${pm.tasks.map(t => {
-                    const isOver = t.dueDate && t.dueDate < todayIso;
-                    const isProof = Array.isArray(t.sharedAreas) && t.sharedAreas.includes(area.pmCode);
-                    return `
-                      <div class="hub-task-row">
-                        <button class="hub-check" type="button" data-hub-toggle-task="${esc(t.id)}" title="Marchează finalizat" aria-label="Marchează finalizat"></button>
-                        <div class="hub-task-body">
-                          <strong>${esc(t.title)}</strong>
-                          <small class="muted">${isProof ? '<span class="hub-chip is-blue">Comun</span> ' : ''}${t.dueDate ? `<span class="${isOver ? 'hub-overdue' : ''}">${isOver ? 'Întârziat · ' : 'Termen: '}${esc(fmtDate(t.dueDate))}</span>` : 'Fără termen'}</small>
-                        </div>
-                      </div>`;
-                  }).join('')}
-                </div>
-              ` : `<div class="hub-empty"><p class="muted small">Nu ai taskuri deschise pentru aria ${esc(area.pmCode)}.</p></div>`}
-            </article>
-          </div>
-
-          <div class="hub-col">
-            <article class="hub-card">
-              <div class="hub-card-head">
-                <div>
-                  <h2>Cereri Joint · ${esc(area.docCode)}</h2>
-                  <p class="muted small">Invitații primite pentru ateliere comune.</p>
-                </div>
-              </div>
-              ${ds.pendingJointRequests.length ? `
-                <div class="hub-joint-list">
-                  ${ds.pendingJointRequests.map(r => `
-                    <div class="hub-joint-row">
-                      <div>
-                        <strong>${esc(r.wsTitle)}</strong>
-                        <small class="muted">De la ${esc(r.fromArea)} · ${esc((r.day || '').split(',')[0])} ${esc(r.time)}</small>
-                      </div>
-                      <button class="btn-secondary btn-sm" type="button" data-hub-doc-page="area-schedule">Vezi →</button>
-                    </div>
-                  `).join('')}
-                </div>
-              ` : `<div class="hub-empty"><p class="muted small">Nicio cerere Joint în așteptare.</p></div>`}
-            </article>
-
-            <article class="hub-card">
-              <div class="hub-card-head">
-                <div>
-                  <h2>Următoarele 7 zile</h2>
-                  <p class="muted small">Deadline-uri și articole programate (${esc(area.pmCode)}).</p>
-                </div>
-              </div>
-              ${agenda.length ? `
-                <div class="hub-agenda-list">
-                  ${agenda.map(item => `
-                    <button class="hub-agenda-row" type="button" data-hub-agenda-kind="${item.kind}" ${item.artId ? `data-hub-art="${esc(item.artId)}"` : ''}>
-                      <span class="hub-agenda-date">${esc(fmtDate(item.date))}</span>
-                      <span class="hub-agenda-title">${esc(item.title)}</span>
-                      <span class="hub-chip is-muted">${esc(item.kind)}</span>
+              ${recentDocs.length ? `
+                <div class="hub-art-list">
+                  ${recentDocs.map(d => `
+                    <button class="hub-art-row" type="button" data-hub-open-cdoc="${esc(d.id)}">
+                      <span class="hub-art-title">${esc(d.title)}</span>
+                      <span class="hub-chip is-muted">${d.visibility === 'shared' ? 'Partajat' : `Profil ${esc(d.ownerArea)}`}</span>
                     </button>
                   `).join('')}
                 </div>
-              ` : `<div class="hub-empty"><p class="muted small">Niciun termen în următoarele 7 zile.</p></div>`}
+              ` : `<div class="hub-empty"><p class="muted small">Niciun document salvat încă pe profil.</p></div>`}
             </article>
-
-            ${prof.canWriteArticles ? `
-              <article class="hub-card">
-                <div class="hub-card-head">
-                  <div>
-                    <h2>Articolele ariei</h2>
-                    <p class="muted small">Drafturi și publicații recente (${esc(area.docCode)}).</p>
-                  </div>
-                  <button class="hub-link-btn" type="button" id="hubNewArtBtn">+ Articol nou</button>
-                </div>
-                ${myArticles.length ? `
-                  <div class="hub-art-list">
-                    ${myArticles.slice(0, 3).map(a => `
-                      <button class="hub-art-row" type="button" data-hub-edit-art="${esc(a.id)}">
-                        <span class="hub-art-title">${esc(a.title || 'Articol fără titlu')}</span>
-                        <span class="hub-chip ${a.status === 'live' ? 'is-ok' : (a.status === 'review' ? 'is-warn' : 'is-muted')}">${esc(a.status === 'live' ? 'Publicat' : a.status === 'review' ? 'Review' : a.status === 'scheduled' ? 'Programat' : 'Draft')}</span>
-                      </button>
-                    `).join('')}
-                  </div>
-                ` : `<div class="hub-empty"><p class="muted small">Niciun articol încă pentru aria ta.</p></div>`}
-              </article>
-            ` : ''}
-          </div>
+          `}
         </div>
+
+        <section class="hub-accordion ${tasksOpen ? 'is-open' : ''}" id="hubTasksAccordion">
+          <button class="hub-acc-head" id="hubTasksToggleBtn" type="button" aria-expanded="${tasksOpen ? 'true' : 'false'}">
+            <span class="hub-acc-title">
+              <span class="hub-acc-chev" aria-hidden="true">${tasksOpen ? '▾' : '▸'}</span>
+              <strong>Taskurile ariei (${esc(area.pmCode)})</strong>
+              <span class="hub-chip ${pm.overdueCount ? 'is-warn' : 'is-muted'}">${pm.totalOpen} deschise</span>
+            </span>
+            <span class="hub-acc-hint">${tasksOpen ? 'Restrânge' : 'Arată lista'}</span>
+          </button>
+          <div class="hub-acc-body ${tasksOpen ? '' : 'is-hidden'}" id="hubTasksBody">
+            ${pm.tasks.length ? `
+              <div class="hub-task-list">
+                ${pm.tasks.map(t => {
+                  const isOver = t.dueDate && t.dueDate < todayIso;
+                  const isProof = Array.isArray(t.sharedAreas) && t.sharedAreas.includes(area.pmCode);
+                  return `
+                    <div class="hub-task-row">
+                      <button class="hub-check" type="button" data-hub-toggle-task="${esc(t.id)}" title="Marchează finalizat" aria-label="Marchează finalizat"></button>
+                      <div class="hub-task-body">
+                        <strong>${esc(t.title)}</strong>
+                        <small class="muted">${isProof ? '<span class="hub-chip is-blue">Comun</span> ' : ''}${t.dueDate ? `<span class="${isOver ? 'hub-overdue' : ''}">${isOver ? 'Întârziat · ' : 'Termen: '}${esc(fmtDate(t.dueDate))}</span>` : 'Fără termen'}</small>
+                      </div>
+                    </div>`;
+                }).join('')}
+              </div>
+              <div style="display:flex;justify-content:flex-end;margin-top:8px;">
+                <button class="hub-link-btn" type="button" data-hub-jump="pm">Vezi toate în Management →</button>
+              </div>
+            ` : `<div class="hub-empty"><p class="muted small">Nu ai taskuri deschise pentru aria ${esc(area.pmCode)}.</p></div>`}
+          </div>
+        </section>
       </div>`;
 
-    host.querySelector('#hubOpenDocsBtn')?.addEventListener('click', () => window.ELSA_DOCS?.openStudio?.());
-    host.querySelector('#hubCreateDocsBtn')?.addEventListener('click', () => window.ELSA_DOCS?.open?.());
-    host.querySelector('#hubEmptyNewDocBtn')?.addEventListener('click', () => window.ELSA_DOCS?.open?.());
     host.querySelector('#hubOpenSiteBtn')?.addEventListener('click', () => toggleSitePreviewMode(true));
     host.querySelector('#hubNewArtBtn')?.addEventListener('click', openEasyArticleMode);
+    host.querySelector('#hubTasksToggleBtn')?.addEventListener('click', () => {
+      const next = localStorage.getItem(HOME_TASKS_OPEN_KEY) !== '1';
+      try { localStorage.setItem(HOME_TASKS_OPEN_KEY, next ? '1' : '0'); } catch (_) {}
+      const acc = host.querySelector('#hubTasksAccordion');
+      const body = host.querySelector('#hubTasksBody');
+      const btn = host.querySelector('#hubTasksToggleBtn');
+      const chev = host.querySelector('.hub-acc-chev');
+      const hint = host.querySelector('.hub-acc-hint');
+      acc?.classList.toggle('is-open', next);
+      body?.classList.toggle('is-hidden', !next);
+      btn?.setAttribute('aria-expanded', next ? 'true' : 'false');
+      if (chev) chev.textContent = next ? '▾' : '▸';
+      if (hint) hint.textContent = next ? 'Restrânge' : 'Arată lista';
+    });
     host.querySelectorAll('[data-hub-jump]').forEach(b => b.addEventListener('click', () => {
       const target = b.dataset.hubJump;
       if (target === 'pm') switchTab('projects');
       else if (target === 'review') switchTab('review');
-      else if (target === 'docs-sched') window.ELSA_DOCS?.openAreaPage?.(area.docCode, 'area-schedule');
+      else if (target === 'docs') switchTab('docs');
     }));
-    host.querySelectorAll('[data-hub-doc-page]').forEach(b => b.addEventListener('click', () => {
-      window.ELSA_DOCS?.openAreaPage?.(area.docCode, b.dataset.hubDocPage);
+    host.querySelectorAll('[data-hub-open-cdoc]').forEach(b => b.addEventListener('click', () => {
+      window.ELSA_DOCS?.openCustomDocEditor?.(b.dataset.hubOpenCdoc);
     }));
     host.querySelectorAll('[data-hub-toggle-task]').forEach(b => b.addEventListener('click', () => {
       const done = window.ELSA_PM?.toggleTaskDoneById?.(b.dataset.hubToggleTask);
@@ -678,7 +670,7 @@
     const site = document.getElementById('liveSiteShell');
     const sideDef = document.getElementById('browserSidebarDefault');
     const sideCtx = document.getElementById('browserSidebarContextual');
-    const toggleBtn = document.getElementById('toggleSitePreviewBtn');
+    const toggleLbl = document.getElementById('toggleSitePreviewLabel');
     const pb = document.getElementById('pageBuilderCanvas');
     const ez = document.getElementById('easyArticleCanvas');
     sideDef?.classList.remove('is-hidden');
@@ -688,13 +680,13 @@
     if (showSite) {
       hub?.classList.add('is-hidden');
       site?.classList.remove('is-hidden');
-      if (toggleBtn) toggleBtn.textContent = '← Înapoi la Hub';
+      if (toggleLbl) toggleLbl.textContent = '← Hub';
       try { localStorage.setItem('elsa_home_mode_v1', 'site'); } catch (_) {}
       renderBrowserPreview();
     } else {
       site?.classList.add('is-hidden');
       hub?.classList.remove('is-hidden');
-      if (toggleBtn) toggleBtn.textContent = 'Previzualizează site ↗';
+      if (toggleLbl) toggleLbl.textContent = 'Site live';
       try { localStorage.setItem('elsa_home_mode_v1', 'hub'); } catch (_) {}
       renderHomeHub();
     }
@@ -763,12 +755,9 @@
     wrap.innerHTML = top4.map(k => {
       const item = FREQUENT_CATALOG[k];
       return `
-        <button class="shortcut-btn" data-jump-collection="${k}" type="button">
+        <button class="shortcut-btn rail-item" data-jump-collection="${k}" type="button" title="${esc(item.title)}">
           <span class="shortcut-icon" aria-hidden="true">${item.icon}</span>
-          <span class="shortcut-copy">
-            <strong>${item.title}</strong>
-            <small>${item.sub}</small>
-          </span>
+          <span class="rail-item-text">${esc(item.title)}</span>
         </button>
       `;
     }).join('');
@@ -786,6 +775,14 @@
   }
 
   document.querySelectorAll('.tab-btn').forEach(btn => btn.addEventListener('click', () => switchTab(btn.dataset.tab)));
+
+  // Click anywhere outside modal dialog (on backdrop) behaves like Escape
+  document.addEventListener('click', e => {
+    const t = e.target;
+    if (t && t.classList && t.classList.contains('modal-backdrop') && !t.classList.contains('is-hidden')) {
+      t.classList.add('is-hidden');
+    }
+  });
 
   // Escape closes modals; Ctrl+K / Cmd+K opens Command Palette
   document.addEventListener('keydown', e => {
@@ -1722,25 +1719,43 @@
 
   function refreshHomeDocShortcut() {
     const btn = document.getElementById('scNewDocument');
+    const lbl = document.getElementById('scNewDocumentLabel');
     if (!btn) return;
-    const hasDoc = !!window.ELSA_DOCS?.hasActiveDocument?.();
-    const titleEl = btn.querySelector('.shortcut-copy strong');
-    const subEl = btn.querySelector('.shortcut-copy small');
-    if (titleEl) titleEl.textContent = hasDoc ? 'Continuă documentul' : 'Document nou';
-    if (subEl) subEl.textContent = hasDoc
-      ? (window.ELSA_DOCS?.getActiveDocumentSummary?.() || 'Materiale de lucru active')
-      : 'Materiale ICN & Activity Report';
+    const last = window.ELSA_DOCS?.getLastDocForRole?.();
+    if (last && last.title) {
+      if (lbl) lbl.textContent = 'Continuă doc.';
+      btn.title = `Continuă: ${last.title}`;
+    } else {
+      if (lbl) lbl.textContent = 'Document nou';
+      btn.title = 'Deschide Documente';
+    }
   }
   window.elsaRefreshHomeDocButton = refreshHomeDocShortcut;
   setTimeout(refreshHomeDocShortcut, 0);
 
+  // Collapsible left drawer rail ("sertar")
+  const applyHomeRailState = collapsed => {
+    const rail = document.getElementById('homeSidebar');
+    if (!rail) return;
+    rail.classList.toggle('is-collapsed', collapsed);
+    const tBtn = document.getElementById('homeRailToggleBtn');
+    if (tBtn) tBtn.title = collapsed ? 'Extinde bara' : 'Restrânge bara';
+  };
+  applyHomeRailState(localStorage.getItem(RAIL_COLLAPSED_KEY) === '1');
+  document.getElementById('homeRailToggleBtn')?.addEventListener('click', () => {
+    const rail = document.getElementById('homeSidebar');
+    const next = !rail?.classList.contains('is-collapsed');
+    try { localStorage.setItem(RAIL_COLLAPSED_KEY, next ? '1' : '0'); } catch (_) {}
+    applyHomeRailState(next);
+  });
+
   document.getElementById('scNewArticle').addEventListener('click', openEasyArticleMode);
   document.getElementById('scNewPage').addEventListener('click', openPageBuilderPreview);
-  document.getElementById('scNewDocument')?.addEventListener('click', () => window.ELSA_DOCS?.open());
+  document.getElementById('scNewDocument')?.addEventListener('click', () => window.ELSA_DOCS?.openLastForCurrentRole?.());
   document.getElementById('toggleSitePreviewBtn')?.addEventListener('click', () => toggleSitePreviewMode(homeViewMode !== 'site'));
   document.getElementById('backToHubFromSiteBtn')?.addEventListener('click', () => toggleSitePreviewMode(false));
   document.getElementById('scOpenReview').addEventListener('click', () => switchTab('review'));
-  document.getElementById('scConnectGoogle').addEventListener('click', () => openAdminModal('api'));
+  document.getElementById('scConnectGoogle')?.addEventListener('click', () => openAdminModal('api'));
 
   // ---------------- CMS SIDEBAR ----------------
   document.querySelectorAll('.cms-subtab').forEach(btn => {
@@ -3407,10 +3422,11 @@
       activeUserId = b.dataset.previewUser;
       document.getElementById('adminModal').classList.add('is-hidden');
       refreshCounters();
+      refreshHomeDocShortcut();
       if (activeTab === 'browser' && homeViewMode === 'hub') renderHomeHub();
       if (activeTab === 'cms') renderCmsMain();
       if (activeTab === 'review') renderReview();
-      if (activeTab === 'docs') window.ELSA_DOCS?.renderAll?.();
+      if (activeTab === 'docs') window.ELSA_DOCS?.openHub?.();
       toast(`Previzualizare dashboard: ${getActiveUser().name}`, 'success');
     }));
     document.querySelectorAll('[data-del-user]').forEach(b => b.addEventListener('click', () => {
@@ -3571,10 +3587,11 @@
       activeUserId = b.dataset.pickUser;
       document.getElementById('accountModal').classList.add('is-hidden');
       refreshCounters();
+      refreshHomeDocShortcut();
       if (activeTab === 'browser' && homeViewMode === 'hub') renderHomeHub();
       if (activeTab === 'cms') renderCmsMain();
       if (activeTab === 'review') renderReview();
-      if (activeTab === 'docs') window.ELSA_DOCS?.renderAll?.();
+      if (activeTab === 'docs') window.ELSA_DOCS?.openHub?.();
       toast(`Previzualizare: ${getActiveUser().name} (${getActiveUser().role})`);
     }));
 
@@ -4611,7 +4628,7 @@
     }
   })();
 
-  document.getElementById('sharePreviewBtn').addEventListener('click', () => {
+  document.getElementById('sharePreviewBtn')?.addEventListener('click', () => {
     navigator.clipboard?.writeText(config.blogUrl || 'https://elsaromania.blogspot.com/');
     toast('Link preview copiat!', 'success');
   });
