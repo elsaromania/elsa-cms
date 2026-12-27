@@ -3454,105 +3454,153 @@ html[data-theme-mode="light"] .code, html[data-theme-mode="light"] code {
   .theme-gen-controls { grid-template-columns: 1fr; }
 }
 
-/* ================= DOCUMENT GENERATOR STUDIO (A4 / ICN / ACTIVITY REPORT) ================= */
-/* Hide website URL bar & route pills completely when editing documents! */
+/* ================= DOCUMENT STUDIO — WBS FAZA 1 (SEAMLESS SHELL, SCROLL FIX, TRUE A4) ================= */
+#view-browser:has(#docStudioCanvas:not(.is-hidden)) .split-layout {
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+#view-browser:has(#docStudioCanvas:not(.is-hidden)) .sidebar-tools {
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  padding: 0;
+}
+#view-browser:has(#docStudioCanvas:not(.is-hidden)) #browserSidebarContextual {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+.ds-side-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px 14px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.ds-side-footer {
+  flex-shrink: 0;
+  padding: 10px 14px 14px;
+  border-top: 1px solid var(--border);
+  background: var(--bg-panel);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ds-side-meta-grid { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 6px; }
+.ds-side-meta-grid .field input { padding: 6px 8px; font-size: 12px; }
+
+#view-browser:has(#docStudioCanvas:not(.is-hidden)) .preview-pane {
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
 #view-browser:has(#docStudioCanvas:not(.is-hidden)) .browser-bar,
 #view-browser:has(#docStudioCanvas:not(.is-hidden)) .route-strip {
   display: none !important;
 }
 #view-browser:has(#docStudioCanvas:not(.is-hidden)) .preview-canvas {
-  padding: 16px 20px 60px;
+  display: block !important;
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+  overflow-y: auto !important;
+  padding: 0 0 80px !important;
 }
 
-.doc-studio-canvas { width: 100%; max-width: 900px; display: flex; flex-direction: column; gap: 14px; padding-bottom: 40px; }
+.doc-studio-canvas { width: 100%; display: flex; flex-direction: column; min-height: 100%; }
 
-/* Dedicated 11-Area Quick Jump Bar replacing website route pills */
 .ds-area-strip {
+  position: sticky;
+  top: 0;
+  z-index: 25;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
   flex-wrap: wrap;
+  padding: 9px 20px;
   background: var(--bg-panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  padding: 8px 12px;
-  position: sticky;
-  top: 0;
-  z-index: 20;
+  border-bottom: 1px solid var(--border);
 }
 .ds-area-pills { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
 .ds-pill-cnt { font-size: 10px; opacity: 0.78; margin-left: 3px; font-variant-numeric: tabular-nums; }
 .ds-strip-actions { display: flex; align-items: center; gap: 8px; }
-.ds-font-tag { font-size: 11px; color: var(--text-muted); font-family: 'EB Garamond', Georgia, serif; font-style: italic; }
 
-.ds-toolbar-top {
+.ds-pages-stack {
+  width: 100%;
+  max-width: 840px;
+  margin: 22px auto 0;
+  padding: 0 20px;
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-  background: var(--bg-panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  padding: 12px 16px;
+  flex-direction: column;
+  gap: 24px;
 }
-.ds-paper {
+
+/* True A4 Paper (exact Venus ICN LVII aesthetic: EB Garamond, centered header, bottom ELSA logo) */
+.ds-a4 {
+  width: 100%;
+  max-width: 794px;
+  min-height: 1060px;
+  margin: 0 auto;
   background: #ffffff;
   color: #000000;
   font-family: 'EB Garamond', 'Times New Roman', serif;
-  border-radius: 6px;
-  padding: 32px 40px;
-  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.28);
+  padding: 36px 56px 28px;
+  border-radius: 3px;
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.28);
   border: 1px solid rgba(15, 23, 42, 0.14);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
 }
-.ds-cover-paper { text-align: center; padding: 44px 36px; }
-.ds-cover-img { max-width: 100%; max-height: 260px; border-radius: 6px; object-fit: cover; margin-bottom: 18px; }
-.ds-cover-placeholder { padding: 44px 20px; border: 1.5px dashed #cbd5e1; border-radius: 8px; color: #64748b; font-family: var(--font-ui); font-size: 13px; margin-bottom: 18px; }
-.ds-a4-head { text-align: center; font-size: 11.5px; letter-spacing: 0.05em; color: #092F87; font-weight: 700; margin-bottom: 20px; line-height: 1.4; }
-.ds-page-tag { font-family: var(--font-ui); font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #64748b; margin-bottom: 10px; }
-.ds-sec-title { font-family: 'EB Garamond', 'Times New Roman', serif; font-weight: 800; font-size: 22px; color: #092F87; margin: 0 0 14px; }
-.ds-inline-h1 { width: 100%; text-align: center; font-family: 'EB Garamond', 'Times New Roman', serif; font-size: 28px; font-weight: 800; color: #092F87; border: 1px dashed transparent; background: transparent; padding: 4px; }
-.ds-inline-h1:focus { border-color: #092F87; outline: none; }
-.ds-inline-sub { font-size: 15px; color: #334155; margin-top: 6px; }
-.ds-letter-area { width: 100%; min-height: 220px; font-family: 'EB Garamond', 'Times New Roman', serif; font-size: 15.5px; line-height: 1.62; color: #111827; border: 1px solid #cbd5e1; border-radius: 6px; padding: 12px 14px; background: #fafbfc; resize: vertical; }
-.ds-note { font-family: var(--font-ui); font-size: 12px; color: #475569; margin-bottom: 12px; }
-.ds-head-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
-.ds-sched-table { width: 100%; border-collapse: collapse; font-family: 'EB Garamond', 'Times New Roman', serif; font-size: 13px; }
-.ds-sched-table th, .ds-sched-table td { border: 1px solid #64748b; padding: 6px 8px; text-align: left; }
-.ds-sched-table th { background: #092F87; color: #fff; font-weight: 700; }
-.ds-cell-inp { width: 100%; border: none; background: transparent; color: #000000; font-family: 'EB Garamond', 'Times New Roman', serif; font-size: 13px; padding: 2px 4px; }
-.ds-cell-inp:focus { outline: 1.5px solid #092F87; border-radius: 3px; }
-.ds-areas-ul { padding-left: 20px; line-height: 1.8; font-size: 15px; }
+.ds-a4-top {
+  text-align: center;
+  font-size: 10.5px;
+  letter-spacing: 0.06em;
+  color: #111827;
+  line-height: 1.35;
+  margin-bottom: 32px;
+}
+.ds-a4-body { flex: 1; }
+.ds-a4-footer {
+  margin-top: 32px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+.ds-a4-footer img { height: 42px; width: auto; object-fit: contain; }
 
-/* Exact Workshop Breakdown Card (faithful to PPTX #092F87 rule + EB Garamond) */
-.ds-ws-box { border: 1.25px solid #595959; padding: 13px 16px 14px; margin-bottom: 20px; background: #fff; }
-.ds-ws-box:last-child { margin-bottom: 0; }
-.ds-ws-box-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
-.ds-ws-head-left { display: flex; align-items: center; gap: 6px; font-family: var(--font-ui); }
-.ds-ws-day-sel { font-size: 11px; border: 1px solid #cbd5e1; border-radius: 4px; padding: 3px 6px; background: #f8fafc; color: #0f172a; }
-.ds-ws-del { width: 22px; height: 22px; border-radius: 4px; background: #fee2e2; color: #b91c1c; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; }
-.ds-ws-head-right { text-align: right; flex: 1; }
-.ds-ws-head-right strong { font-size: 15.5px; color: #000000; }
-.ds-ws-italic-row { display: inline-flex; align-items: center; justify-content: flex-end; gap: 3px; flex-wrap: wrap; font-style: italic; font-size: 14.5px; color: #000000; margin-top: 2px; }
-.ds-ws-title-inp { font-family: 'EB Garamond', 'Times New Roman', serif; font-style: italic; font-weight: 700; font-size: 15px; border: 1px dashed transparent; background: transparent; color: #000000; text-align: right; min-width: 140px; padding: 1px 3px; }
-.ds-ws-time-inp { font-family: 'EB Garamond', 'Times New Roman', serif; font-style: italic; font-size: 14.5px; border: 1px dashed transparent; background: transparent; color: #000000; text-align: right; width: 92px; padding: 1px 3px; }
-.ds-ws-title-inp:focus, .ds-ws-time-inp:focus { border-color: #092F87; outline: none; }
-.ds-ws-joint-tag { font-style: italic; font-weight: 700; color: #092F87; font-size: 13.5px; }
-.ds-ws-blue-rule { height: 1.5px; background: #092F87; margin: 8px 0 12px; }
-.ds-ws-body { font-size: 15px; line-height: 1.5; color: #000000; }
-.ds-ws-scope-inp, .ds-ws-means-inp { width: 100%; font-family: 'EB Garamond', 'Times New Roman', serif; font-size: 15px; line-height: 1.5; color: #000000; border: 1px dashed #cbd5e1; border-radius: 4px; padding: 5px 8px; background: #fafbfc; min-height: 56px; resize: vertical; margin-top: 3px; }
-.ds-joint-bar { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; margin-top: 10px; padding-top: 8px; border-top: 1px dashed #e2e8f0; font-family: var(--font-ui); }
-.ds-joint-label { font-size: 11px; font-weight: 700; color: #475569; margin-right: 3px; }
-.ds-joint-chip { display: inline-flex; align-items: center; gap: 3px; font-size: 10.5px; font-weight: 600; padding: 2px 7px; border-radius: 999px; border: 1px solid #cbd5e1; color: #475569; background: #f8fafc; cursor: pointer; }
-.ds-joint-chip input { width: 11px; height: 11px; margin: 0; }
-.ds-joint-chip.is-on { background: #092F87; border-color: #092F87; color: #fff; }
-.ds-rep-head { margin-bottom: 10px; }
-.ds-rep-name { width: 100%; font-family: 'EB Garamond', 'Times New Roman', serif; font-size: 20px; font-weight: 700; color: #000000; border: 1px dashed transparent; background: transparent; padding: 2px 0; }
-.ds-rep-name:focus { border-color: #092F87; outline: none; }
-.ds-rep-role { font-family: 'EB Garamond', 'Times New Roman', serif; font-size: 15px; font-weight: 700; color: #092F87; }
+.ds-sec-title { font-family: 'EB Garamond', 'Times New Roman', serif; font-weight: 800; font-size: 18px; color: #092F87; margin: 0 0 18px; line-height: 1.3; }
+.ds-a4-h-center { font-family: 'EB Garamond', 'Times New Roman', serif; font-weight: 800; font-size: 28px; color: #000000; text-align: center; margin: 0 0 16px; }
+.ds-a4-p { font-size: 15px; line-height: 1.55; color: #000000; margin: 0 0 12px; }
+.ds-a4-text { font-size: 15px; line-height: 1.6; color: #000000; }
+.ds-a4-ul { padding-left: 22px; font-size: 15px; line-height: 1.65; color: #000000; margin: 0; }
+.ds-a4-ul li { margin-bottom: 7px; }
+.ds-a4-sign { text-align: right; margin-top: 40px; font-size: 15px; line-height: 1.45; }
+
+/* Clean NO-BORDER Workshop Breakdown (exact Heart of Glass layout) */
+.ds-clean-ws { margin-bottom: 42px; }
+.ds-clean-ws:last-child { margin-bottom: 0; }
+.ds-clean-ws-head { text-align: right; font-size: 15.5px; line-height: 1.45; color: #000000; }
+.ds-clean-ws-rule { height: 1px; background: #092F87; margin: 10px 0 18px; }
+
+/* Covers 12-slot placeholder grid (Faza 2) */
+.ds-phase-banner { background: var(--bg-panel); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 14px 16px; display: flex; justify-content: space-between; align-items: center; }
+.ds-phase-banner small { display: block; margin-top: 2px; }
+.ds-covers-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.ds-cover-slot { background: var(--bg-panel); border: 1.5px dashed var(--border-strong); border-radius: var(--radius-md); aspect-ratio: 210 / 297; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 12px; text-align: center; }
+.ds-cover-slot span { font-weight: 700; font-size: 14px; color: var(--elsa-blue); }
+.ds-cover-slot small { font-size: 11px; color: var(--text-muted); }
+.ds-cover-slot.is-main { border-color: var(--elsa-blue); }
+@media (max-width: 760px) {
+  .ds-covers-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ds-a4 { padding: 24px 20px; min-height: 600px; }
+}
 .ds-page-nav { display: flex; flex-direction: column; gap: 2px; }
-.ds-gdoc-iframe { width: 100%; height: calc(100vh - 210px); min-height: 540px; border: 1px solid var(--border-strong); border-radius: 8px; background: #fff; }
 
 /* ================= REDUCED MOTION & RESPONSIVE ================= */
 @media (prefers-reduced-motion: reduce) {
