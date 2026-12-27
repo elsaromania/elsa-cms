@@ -2821,11 +2821,15 @@ ${areaSections}
         if (!asDrag.active) return;
         asDrag.active = false;
         syncAsSelectionUI();
-        // Refresh ONLY the inspector panel so table DOM stays intact and dblclick always fires reliably!
+        // Refresh ONLY the inspector panel when selection/workshop actually changed (zero flicker/animation!)
         const insp = canvas.querySelector('.ds-sg-inspector');
         if (insp) {
-          insp.innerHTML = renderWorkshopInspectorCard(findWorkshopById(activeWsId), areaObj.code, { showAdd: true, jumpBreakdown: true, showMerge: true });
-          bindAreaScheduleInspectorOnly();
+          const nextKey = `${areaObj.code}|${activeWsId}|${asSel.dayIdx}|${asSel.lo}|${asSel.hi}|${getPendingJointRequestsFor(areaObj.code).length}`;
+          if (insp.dataset.inspKey !== nextKey) {
+            insp.dataset.inspKey = nextKey;
+            insp.innerHTML = renderWorkshopInspectorCard(findWorkshopById(activeWsId), areaObj.code, { showAdd: true, jumpBreakdown: true, showMerge: true });
+            bindAreaScheduleInspectorOnly();
+          }
         }
       }, { signal });
 
