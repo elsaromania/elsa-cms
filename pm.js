@@ -1632,5 +1632,41 @@
     return true;
   }
 
-  window.ELSA_PM = { open, render, startTutorial, syncBidirectionalCalendar, addTask, setTaskDoneByDedupeKey };
+  function getHubTasks(pmAreaCode, limit = 5) {
+    const today = todayIso();
+    const plus7 = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
+    const matchesArea = t => {
+      if (!pmAreaCode || pmAreaCode === 'BN') return true;
+      if (t.area === pmAreaCode || t.area === 'BN') return true;
+      if (Array.isArray(t.sharedAreas) && t.sharedAreas.includes(pmAreaCode)) return true;
+      return false;
+    };
+    const openMine = pmState.tasks.filter(t => t.status !== 'done' && matchesArea(t));
+    openMine.sort((a, b) => {
+      const aProof = Array.isArray(a.sharedAreas) && a.sharedAreas.includes(pmAreaCode) ? 0 : 1;
+      const bProof = Array.isArray(b.sharedAreas) && b.sharedAreas.includes(pmAreaCode) ? 0 : 1;
+      if (aProof !== bProof) return aProof - bProof;
+      return String(a.dueDate || '9999-99-99').localeCompare(String(b.dueDate || '9999-99-99'));
+    });
+    const upcoming7 = openMine.filter(t => t.dueDate && t.dueDate <= plus7);
+    const overdueCount = openMine.filter(t => t.dueDate && t.dueDate < today).length;
+    return {
+      totalOpen: openMine.length,
+      upcomingCount: upcoming7.length,
+      overdueCount,
+      tasks: openMine.slice(0, limit),
+      upcoming7Days: upcoming7.slice(0, 5)
+    };
+  }
+
+  function toggleTaskDoneById(taskId) {
+    const hit = pmState.tasks.find(t => t.id === taskId);
+    if (!hit) return false;
+    hit.status = hit.status === 'done' ? 'todo' : 'done';
+    hit.updatedAt = new Date().toISOString();
+    saveLocal();
+    return hit.status === 'done';
+  }
+
+  window.ELSA_PM = { open, render, startTutorial, syncBidirectionalCalendar, addTask, setTaskDoneByDedupeKey, getHubTasks, toggleTaskDoneById };
 })();
