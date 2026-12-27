@@ -3880,6 +3880,120 @@ html[data-theme-mode="light"] .code, html[data-theme-mode="light"] code {
 }
 .ds-jr-card.is-demo { pointer-events: none; }
 
+/* Magnified spotlight mockup stage for Merge / Unmerge tutorial steps */
+.ds-demo-stage {
+  position: fixed;
+  z-index: 1503;
+  background: var(--bg-panel);
+  border: 2px solid var(--elsa-blue);
+  border-radius: 14px;
+  padding: 16px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.72), 0 0 0 6px rgba(13, 153, 255, 0.16);
+  pointer-events: none;
+  overflow: hidden;
+}
+.ds-demo-stage-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-primary);
+  margin-bottom: 12px;
+}
+.ds-demo-stage-body {
+  display: grid;
+  grid-template-columns: 1fr 122px;
+  gap: 14px;
+  align-items: center;
+}
+.ds-demo-mini-table {
+  display: grid;
+  grid-template-columns: 86px 1fr;
+  border: 1.5px solid #334155;
+  border-radius: 6px;
+  overflow: hidden;
+  background: #ffffff;
+  font-family: 'EB Garamond', 'Times New Roman', serif;
+}
+.ds-demo-time-col div {
+  height: 42px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 700;
+  color: #1e293b;
+  border-right: 1px solid #334155;
+  border-bottom: 1px solid #334155;
+}
+.ds-demo-time-col div:last-child { border-bottom: none; }
+.ds-demo-cells-col { position: relative; }
+.ds-demo-row-cell {
+  height: 42px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 700;
+  color: #9a3412;
+  background: rgba(255, 188, 133, 0.28);
+  border-bottom: 1px solid #334155;
+}
+.ds-demo-row-cell:last-of-type { border-bottom: none; }
+.ds-demo-merged-cell {
+  position: absolute;
+  inset: 0;
+  background: #FFBC85;
+  color: #0f172a;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 15px;
+  font-weight: 700;
+  text-align: center;
+  padding: 6px;
+  opacity: 0;
+  transform: scale(0.95);
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+.ds-demo-merged-cell.is-on { opacity: 1; transform: scale(1); }
+.ds-demo-drag-overlay {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 0;
+  border: 2.5px solid #092F87;
+  background: rgba(9, 47, 135, 0.16);
+  opacity: 0;
+  pointer-events: none;
+}
+.ds-demo-btns-col { display: flex; flex-direction: column; gap: 8px; }
+.ds-demo-btns-col button { width: 100%; justify-content: center; transition: transform 0.12s ease, box-shadow 0.12s ease; }
+.ds-demo-btns-col button.is-tap { transform: scale(0.91); box-shadow: 0 0 0 4px rgba(13, 153, 255, 0.4); }
+.ds-demo-step-cap {
+  font-size: 11px;
+  font-weight: 700;
+  text-align: center;
+  color: #fbbf24;
+  background: rgba(245, 158, 11, 0.14);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  border-radius: 6px;
+  padding: 5px 6px;
+  margin-top: 2px;
+}
+.ds-demo-ptr {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 5;
+  pointer-events: none;
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.45));
+  will-change: transform;
+}
+
 /* Covers 12-slot uploader (Faza 2) */
 .ds-phase-banner { background: var(--bg-panel); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 14px 16px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
 .ds-phase-banner small { display: block; margin-top: 2px; }
