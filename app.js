@@ -286,6 +286,7 @@
   function openFormModal(title, fields, onSubmit) {
     const modal = document.getElementById('formModal');
     const form = document.getElementById('formModalBody');
+    modal.querySelector('.modal-dialog')?.classList.remove('pm-task-dialog');
     document.getElementById('formModalTitle').textContent = title;
 
     form.innerHTML = fields.map((f, idx) => {
@@ -505,7 +506,8 @@
       p.canWriteArticles && { title: '+ Articol nou de blog', group: 'Acțiune', run: () => { editingArticleId = 'NEW'; switchTab('write'); } },
       p.canAccessReview && { title: 'Deschide Review Queue', group: 'Navigare', run: () => switchTab('review') },
       p.canWriteArticles && { title: 'Deschide Files & WebP Media', group: 'Navigare', run: () => switchTab('files') },
-      { title: 'Deschide Browser (Site Live)', group: 'Navigare', run: () => switchTab('browser') },
+      { title: 'Deschide Home (Site Live)', group: 'Navigare', run: () => switchTab('browser') },
+      { title: 'Deschide Management (Taskuri BN)', group: 'Navigare', run: () => switchTab('projects') },
       { title: 'Setări & Conectare Google', group: 'Setări', run: () => openAdminModal('api') },
       { title: 'Backup-uri & Restaurare', group: 'Setări', run: () => openAdminModal('backups') },
       canAccessCollection('projects') && { title: 'Project Cards', group: 'Modul', run: () => jumpToCollection('projects') },
