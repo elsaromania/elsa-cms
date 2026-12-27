@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,600;0,700;0,800;1,400;1,700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=86" />
+  <link rel="stylesheet" href="styles.css?v=88" />
 </head>
 <body class="is-locked">
   <script>
@@ -49,6 +49,10 @@
         <button class="tab-btn is-active" role="tab" aria-selected="true" data-tab="browser" type="button">
           <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h4.5v-6h3v6H18a1 1 0 0 0 1-1V9.5"/></svg>
           <span>Home</span>
+        </button>
+        <button class="tab-btn" role="tab" aria-selected="false" data-tab="docs" type="button">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+          <span>Documente</span>
         </button>
         <button class="tab-btn" role="tab" aria-selected="false" data-tab="cms" type="button">
           <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/></svg>
@@ -100,14 +104,14 @@
   <!-- ================= MAIN WORKSPACE ================= -->
   <main class="workspace" id="mainWorkspace">
 
-    <!-- ---------- VIEW 1: BROWSER (TOOLS + PREVIEW) ---------- -->
-    <section class="view is-active" id="view-browser" aria-label="Browser și scurtături">
+    <!-- ---------- VIEW 1: HOME HUB (+ SITE PREVIEW / EASY EDITORS) ---------- -->
+    <section class="view is-active" id="view-browser" aria-label="Home și scurtături">
       <div class="split-layout">
         <aside class="sidebar sidebar-tools" aria-label="Scurtături rapide">
           <div id="browserSidebarDefault" class="sidebar-default-wrap">
           <div class="sidebar-intro">
-            <h2>Acțiuni rapide</h2>
-            <p class="muted small">Publică articole sau actualizează paginile site-ului fără cod.</p>
+            <h2>Spațiu de lucru</h2>
+            <p class="muted small" id="homeSidebarSubtitle">Activitatea ariei tale dintr-un singur loc.</p>
           </div>
 
           <div class="tool-group">
@@ -118,7 +122,7 @@
               </span>
               <span class="shortcut-copy">
                 <strong>Articol nou</strong>
-                <small>Editor vizual, WebP, Hero &amp; Taguri</small>
+                <small>Editor vizual, Hero &amp; Taguri</small>
               </span>
             </button>
             <button class="shortcut-btn" id="scNewPage" type="button">
@@ -127,7 +131,7 @@
               </span>
               <span class="shortcut-copy">
                 <strong>Pagină nouă</strong>
-                <small>Preview Builder cu blocuri modulare</small>
+                <small>Builder cu blocuri modulare</small>
               </span>
             </button>
             <button class="shortcut-btn" id="scNewDocument" type="button">
@@ -146,7 +150,7 @@
             <div class="frequent-list" id="frequentSectionsList"></div>
           </div>
 
-          <div class="tool-group">
+          <div class="tool-group" id="homeReviewGroup">
             <div class="group-label">Flux de aprobare</div>
             <button class="shortcut-btn" id="scOpenReview" type="button">
               <span class="shortcut-icon" aria-hidden="true">
@@ -159,49 +163,65 @@
             </button>
           </div>
 
-          <div class="sidebar-footer">
+          <div class="sidebar-footer" style="display:flex;flex-direction:column;gap:8px;">
+            <button class="btn-secondary btn-full" id="toggleSitePreviewBtn" type="button">Previzualizează site ↗</button>
             <a class="btn-secondary btn-full mobile-live-site-btn" id="mobileLiveSiteBtn" href="https://elsaromania.blogspot.com/" target="_blank" rel="noopener">Deschide site-ul live ↗</a>
-            <button class="btn-secondary btn-full" id="scConnectGoogle" type="button">Setări Blogger &amp; Drive</button>
+            <button class="btn-secondary btn-full" id="scConnectGoogle" type="button">Setări conexiune</button>
           </div>
           </div>
           <div id="browserSidebarContextual" class="sidebar-contextual-wrap is-hidden"></div>
         </aside>
 
-        <section class="preview-pane" aria-label="Previzualizare site live">
-          <div class="browser-bar">
-            <div class="browser-nav">
-              <button class="mini-icon-btn" id="previewReloadBtn" type="button" aria-label="Reîncarcă site-ul" title="Reîncarcă">↻</button>
-              <div class="url-bar">
-                <span class="url-lock" aria-hidden="true">●</span>
-                <input id="previewUrlInput" type="url" value="https://elsaromania.blogspot.com/" aria-label="Adresă site live" />
+        <section class="preview-pane" aria-label="Spațiu Home și editor contextual">
+          <div class="home-hub-canvas" id="homeHubCanvas"></div>
+
+          <div class="live-site-shell is-hidden" id="liveSiteShell">
+            <div class="browser-bar">
+              <div class="browser-nav">
+                <button class="btn-secondary btn-sm" id="backToHubFromSiteBtn" type="button">← Hub</button>
+                <button class="mini-icon-btn" id="previewReloadBtn" type="button" aria-label="Reîncarcă site-ul" title="Reîncarcă">↻</button>
+                <div class="url-bar">
+                  <span class="url-lock" aria-hidden="true">●</span>
+                  <input id="previewUrlInput" type="url" value="https://elsaromania.blogspot.com/" aria-label="Adresă site live" />
+                </div>
+                <a class="mini-icon-btn" id="openExternalSiteBtn" href="https://elsaromania.blogspot.com/" target="_blank" rel="noopener" aria-label="Deschide în tab nou" title="Deschide în tab nou">↗</a>
               </div>
-              <a class="mini-icon-btn" id="openExternalSiteBtn" href="https://elsaromania.blogspot.com/" target="_blank" rel="noopener" aria-label="Deschide în tab nou" title="Deschide în tab nou">↗</a>
+
+              <div class="segmented" role="group" aria-label="Dimensiune ecran">
+                <button class="seg-btn is-active" data-vp="desktop" type="button">Desktop</button>
+                <button class="seg-btn" data-vp="tablet" type="button">Tabletă</button>
+                <button class="seg-btn" data-vp="mobile" type="button">Mobil</button>
+              </div>
             </div>
 
-            <div class="segmented" role="group" aria-label="Dimensiune ecran">
-              <button class="seg-btn is-active" data-vp="desktop" type="button">Desktop</button>
-              <button class="seg-btn" data-vp="tablet" type="button">Tabletă</button>
-              <button class="seg-btn" data-vp="mobile" type="button">Mobil</button>
+            <div class="route-strip" aria-label="Scurtături pagini live">
+              <button class="route-pill is-active" data-site-route="/" type="button">Acasă</button>
+              <button class="route-pill" data-site-route="/p/blog.html" type="button">Blog</button>
+              <button class="route-pill" data-site-route="/p/about-us.html" type="button">About Us</button>
+              <button class="route-pill" data-site-route="/p/elsa-romania.html" type="button">ELSA România</button>
+              <button class="route-pill" data-site-route="/p/istoric-membrii-bn.html" type="button">Former Board</button>
+              <button class="route-pill" data-site-route="/p/local-groups.html" type="button">Local Groups</button>
+              <button class="route-pill" data-site-route="/p/national-documents.html" type="button">National Documents</button>
+              <button class="route-pill" data-site-route="/p/contact.html" type="button">Contact</button>
+            </div>
+
+            <div class="preview-canvas" id="previewCanvas">
+              <iframe class="preview-frame preview-frame-live" id="livePreviewIframe" title="Site Live ELSA România" data-src="https://elsaromania.blogspot.com/" sandbox="allow-same-origin allow-scripts allow-popups allow-forms"></iframe>
             </div>
           </div>
 
-          <div class="route-strip" aria-label="Scurtături pagini live">
-            <button class="route-pill is-active" data-site-route="/" type="button">Acasă</button>
-            <button class="route-pill" data-site-route="/p/blog.html" type="button">Blog</button>
-            <button class="route-pill" data-site-route="/p/about-us.html" type="button">About Us</button>
-            <button class="route-pill" data-site-route="/p/elsa-romania.html" type="button">ELSA România</button>
-            <button class="route-pill" data-site-route="/p/istoric-membrii-bn.html" type="button">Former Board</button>
-            <button class="route-pill" data-site-route="/p/local-groups.html" type="button">Local Groups</button>
-            <button class="route-pill" data-site-route="/p/national-documents.html" type="button">National Documents</button>
-            <button class="route-pill" data-site-route="/p/contact.html" type="button">Contact</button>
-          </div>
+          <div class="page-builder-canvas is-hidden" id="pageBuilderCanvas"></div>
+          <div class="easy-article-canvas is-hidden" id="easyArticleCanvas"></div>
+        </section>
+      </div>
+    </section>
 
-          <div class="preview-canvas" id="previewCanvas">
-            <iframe class="preview-frame preview-frame-live" id="livePreviewIframe" title="Site Live ELSA România" data-src="https://elsaromania.blogspot.com/" sandbox="allow-same-origin allow-scripts allow-popups allow-forms"></iframe>
-            <div class="page-builder-canvas is-hidden" id="pageBuilderCanvas"></div>
-            <div class="easy-article-canvas is-hidden" id="easyArticleCanvas"></div>
-            <div class="doc-studio-canvas is-hidden" id="docStudioCanvas"></div>
-          </div>
+    <!-- ---------- VIEW 1.5: DOCUMENTE (DEDICATED DOCUMENT STUDIO TAB) ---------- -->
+    <section class="view" id="view-docs" aria-label="Documente și Materiale de lucru">
+      <div class="split-layout">
+        <aside class="sidebar sidebar-tools" id="docsSidebar" aria-label="Navigare document"></aside>
+        <section class="preview-pane" aria-label="Editor A4 colaborativ">
+          <div class="doc-studio-canvas" id="docStudioCanvas"></div>
         </section>
       </div>
     </section>
@@ -510,9 +530,9 @@
   <script src="webp.js?v=62"></script>
   <script src="api.js?v=76"></script>
   <script src="editors.js?v=62"></script>
-  <script src="app.js?v=82"></script>
-  <script src="pm.js?v=87"></script>
-  <script src="docs.js?v=87"></script>
+  <script src="app.js?v=88"></script>
+  <script src="pm.js?v=88"></script>
+  <script src="docs.js?v=88"></script>
   <script src="jam.js?v=62"></script>
   <script src="motion.js?v=86"></script>
   <script src="themes.js?v=62"></script>
