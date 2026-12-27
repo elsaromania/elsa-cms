@@ -557,10 +557,10 @@ window.ELSA_SEED_DATA = {
   folders: ['Articole 2026', 'Campanii Naționale', 'Grupuri Locale', 'Documente Legale'],
 
   media: [
-    { id: 'm-1', name: 'hero-blog-law.webp', folder: 'Articole 2026', size: '112 KB', url: 'https://placehold.co/640x360/0A3087/FFFFFF?text=ELSA+Law' },
-    { id: 'm-2', name: 'helga-pedersen-cover.webp', folder: 'Campanii Naționale', size: '148 KB', url: 'https://placehold.co/640x360/1B69EE/FFFFFF?text=MCC+Cover' },
-    { id: 'm-3', name: 'gdpr-guide-thumb.webp', folder: 'Articole 2026', size: '94 KB', url: 'https://placehold.co/640x360/FF7400/FFFFFF?text=GDPR+Guide' },
-    { id: 'm-4', name: 'join-banner.webp', folder: 'Campanii Naționale', size: '136 KB', url: 'https://placehold.co/640x360/07215F/FFFFFF?text=Join+ELSA' }
+    { id: 'm-1', name: 'hero-blog-law.webp', folder: 'Articole 2026', size: '112 KB', alt: 'ELSA Law editorial cover', caption: 'Foto: Arhiva ELSA România', url: 'https://placehold.co/640x360/0A3087/FFFFFF?text=ELSA+Law' },
+    { id: 'm-2', name: 'helga-pedersen-cover.webp', folder: 'Campanii Naționale', size: '148 KB', alt: 'Helga Pedersen Moot Court cover', caption: 'Foto: ELSA România · Competitions', url: 'https://placehold.co/640x360/1B69EE/FFFFFF?text=MCC+Cover' },
+    { id: 'm-3', name: 'gdpr-guide-thumb.webp', folder: 'Articole 2026', size: '94 KB', alt: 'Ghid GDPR ELSA România', caption: '', url: 'https://placehold.co/640x360/FF7400/FFFFFF?text=GDPR+Guide' },
+    { id: 'm-4', name: 'join-banner.webp', folder: 'Campanii Naționale', size: '136 KB', alt: 'Banner recrutare ELSA România', caption: 'Foto: Marketing ELSA România', url: 'https://placehold.co/640x360/07215F/FFFFFF?text=Join+ELSA' }
   ],
 
   users: [
