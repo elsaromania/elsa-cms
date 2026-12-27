@@ -178,10 +178,18 @@
 
     let raf = 0;
     const schedule = () => {
-      if (raf) return;
+      if (raf || document.hidden) return;
       raf = requestAnimationFrame(() => { raf = 0; refresh(); });
     };
-    const obs = new MutationObserver(schedule);
+    const obs = new MutationObserver(muts => {
+      // Skip noise mutations inside large schedule grids, A4 pages, text editors, or our own indicator pill
+      for (const m of muts) {
+        const t = m.target;
+        if (t && t.closest && t.closest('.ds-sched-grid, .ds-a4-text, .ds-pages-stack, .motion-tab-indicator')) continue;
+        schedule();
+        return;
+      }
+    });
     obs.observe(document.body, {
       subtree: true,
       childList: true,
@@ -189,7 +197,11 @@
       attributeFilter: ['class']
     });
     window.addEventListener('resize', schedule, { passive: true });
-    document.addEventListener('click', () => setTimeout(schedule, 24), true);
+    document.addEventListener('click', e => {
+      if (e.target?.closest?.('.tab-btn, .seg-btn, .route-pill, .cms-subtab, .side-item, .pm-list-head, [data-tab], [data-collection]')) {
+        setTimeout(schedule, 24);
+      }
+    }, true);
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
