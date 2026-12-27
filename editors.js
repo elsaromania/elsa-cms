@@ -444,51 +444,91 @@
   }
 
   // ===================== 5. FORMER BOARD HISTORY =====================
+  const fbExpandedTerms = new Set();
+  let fbInitDone = false;
+
   function renderFormerBoard(container, ctx) {
     const { state } = ctx;
+    if (!fbInitDone && state.formerBoards.length) {
+      fbExpandedTerms.add(0);
+      fbInitDone = true;
+    }
     const htmlOut = api.compileFormerBoardsHtml(state.formerBoards);
     container.innerHTML = `
       <div class="cms-header-row">
         <div>
           <h1>Former Board History</h1>
-          <p class="muted small">Mandatele anterioare ale Biroului Național (<code>/p/istoric-membrii-bn.html</code>).</p>
+          <p class="muted small">Mandatele anterioare ale Biroului Național (<code>/p/istoric-membrii-bn.html</code>) · ${state.formerBoards.length} mandate.</p>
         </div>
         <div class="head-actions">
+          <button class="btn-secondary btn-sm" id="fbExpandAllBtn" type="button">Extinde toate</button>
+          <button class="btn-secondary btn-sm" id="fbCollapseAllBtn" type="button">Restrânge toate</button>
           <button class="btn-secondary" id="pushFbBloggerBtn" type="button">Publish</button>
           <button class="btn-primary" id="btnAddTerm" type="button">+ Adaugă mandat</button>
         </div>
       </div>
-      <div style="display:flex;flex-direction:column;gap:14px;">
-        ${state.formerBoards.map((b, bi) => `
-          <div class="panel-card">
-            <div class="card-head">
-              <h3>Mandat ${esc(b.year)}</h3>
+      <div class="fb-accordion-list">
+        ${state.formerBoards.map((b, bi) => {
+          const isOpen = fbExpandedTerms.has(bi);
+          const count = (b.members || []).length;
+          return `
+          <div class="panel-card fb-term-card ${isOpen ? 'is-open' : 'is-collapsed'}">
+            <div class="fb-term-head" data-toggle-fb="${bi}" role="button" tabindex="0" aria-expanded="${isOpen}">
+              <div class="fb-term-title">
+                <svg class="fb-chev" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="9 18 15 12 9 6"/></svg>
+                <h3>Mandat ${esc(b.year)}</h3>
+                <span class="badge-soft">${count} ${count === 1 ? 'membru' : 'membri'}</span>
+              </div>
               <button class="btn-secondary btn-sm" data-add-fm="${bi}" type="button">+ Adaugă membru</button>
             </div>
-            <table class="list-table">
-              <thead><tr><th>Funcție</th><th>Nume</th><th>LinkedIn</th><th></th></tr></thead>
-              <tbody>
-                ${(b.members || []).map((m, mi) => `
-                  <tr><td>${esc(m.role)}</td><td><strong>${esc(m.name)}</strong></td><td class="muted small">${m.linkedin ? esc(m.linkedin) : '—'}</td><td><button class="btn-danger btn-sm" data-del-fm="${bi}:${mi}" type="button">Șterge</button></td></tr>
-                `).join('') || '<tr><td colspan="4" class="muted">Niciun membru adăugat.</td></tr>'}
-              </tbody>
-            </table>
-          </div>
-        `).join('')}
+            <div class="fb-term-body">
+              <table class="list-table">
+                <thead><tr><th>Funcție</th><th>Nume</th><th>LinkedIn</th><th></th></tr></thead>
+                <tbody>
+                  ${(b.members || []).map((m, mi) => `
+                    <tr><td>${esc(m.role)}</td><td><strong>${esc(m.name)}</strong></td><td class="muted small">${m.linkedin ? esc(m.linkedin) : '—'}</td><td><button class="btn-danger btn-sm" data-del-fm="${bi}:${mi}" type="button">Șterge</button></td></tr>
+                  `).join('') || '<tr><td colspan="4" class="muted">Niciun membru adăugat.</td></tr>'}
+                </tbody>
+              </table>
+            </div>
+          </div>`;
+        }).join('')}
       </div>
       ${htmlAccordion('/p/istoric-membrii-bn.html', htmlOut, 'copyFbHtmlBtn')}
     `;
 
+    container.querySelectorAll('[data-toggle-fb]').forEach(head => {
+      const toggle = e => {
+        if (e.target.closest('[data-add-fm]')) return;
+        const bi = Number(head.dataset.toggleFb);
+        if (fbExpandedTerms.has(bi)) fbExpandedTerms.delete(bi);
+        else fbExpandedTerms.add(bi);
+        renderFormerBoard(container, ctx);
+      };
+      head.addEventListener('click', toggle);
+      head.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(e); } });
+    });
+    container.querySelector('#fbExpandAllBtn').addEventListener('click', () => {
+      state.formerBoards.forEach((_, i) => fbExpandedTerms.add(i));
+      renderFormerBoard(container, ctx);
+    });
+    container.querySelector('#fbCollapseAllBtn').addEventListener('click', () => {
+      fbExpandedTerms.clear();
+      renderFormerBoard(container, ctx);
+    });
     container.querySelector('#btnAddTerm').addEventListener('click', () => {
       ctx.openFormModal('Mandat nou', [
         { name: 'year', label: 'Perioadă mandat', required: true, placeholder: 'Ex: 2026-2027' }
       ], vals => {
         state.formerBoards.unshift({ year: vals.year, members: [] });
+        fbExpandedTerms.clear();
+        fbExpandedTerms.add(0);
         ctx.persist();
         renderFormerBoard(container, ctx);
       });
     });
-    container.querySelectorAll('[data-add-fm]').forEach(b => b.addEventListener('click', () => {
+    container.querySelectorAll('[data-add-fm]').forEach(b => b.addEventListener('click', e => {
+      e.stopPropagation();
       const bi = Number(b.dataset.addFm);
       ctx.openFormModal(`Membru mandat ${state.formerBoards[bi].year}`, [
         { name: 'role', label: 'Funcție', required: true },
@@ -496,6 +536,7 @@
         { name: 'linkedin', label: 'LinkedIn (opțional)', type: 'url' }
       ], vals => {
         state.formerBoards[bi].members.push(vals);
+        fbExpandedTerms.add(bi);
         ctx.addBackup(`Former Board ${state.formerBoards[bi].year}`);
         ctx.persist();
         renderFormerBoard(container, ctx);
@@ -890,53 +931,102 @@
       <div class="cms-header-row">
         <div>
           <h1>Home Banner (<code>/p/home-banner.html</code>)</h1>
-          <p class="muted small">Bannerul evidențiat de pe prima pagină (imagine convertită automat în <strong>WebP</strong>).</p>
+          <p class="muted small">Bannerul evidențiat de pe prima pagină. Previzualizarea completă (Desktop &amp; Mobil) este afișată jos.</p>
         </div>
         <div class="head-actions">
           <button class="btn-secondary" id="pushBannerBtn" type="button">Publish</button>
           <button class="btn-primary" id="saveBannerBtn" type="button">Salvează</button>
         </div>
       </div>
-      <div class="editor-layout">
-        <div class="editor-card">
+
+      <div class="editor-card" style="margin-bottom:18px;">
+        <div class="form-grid-2">
           <label class="field"><span>Titlu</span><input type="text" id="hbTitle" value="${esc(b.title)}" /></label>
           <label class="field"><span>Descriere</span><input type="text" id="hbDesc" value="${esc(b.desc)}" /></label>
-          <div class="form-grid-2">
-            <label class="field"><span>Text buton</span><input type="text" id="hbBtnText" value="${esc(b.btnText)}" /></label>
-            <label class="field"><span>Link buton</span><input type="text" id="hbBtnLink" value="${esc(b.btnLink)}" /></label>
-          </div>
-          <div class="form-grid-2">
-            <label class="field"><span>Culoare fundal</span><div class="color-input-row"><input type="color" id="hbBgPick" value="${/^#[0-9a-f]{6}$/i.test(b.boxBg) ? b.boxBg : '#0A3087'}" /><input type="text" id="hbBg" value="${esc(b.boxBg)}" /></div></label>
-            <label class="field"><span>Culoare buton</span><div class="color-input-row"><input type="color" id="hbBtnBgPick" value="${/^#[0-9a-f]{6}$/i.test(b.btnBg) ? b.btnBg : '#FF7400'}" /><input type="text" id="hbBtnBg" value="${esc(b.btnBg)}" /></div></label>
-          </div>
-          <label class="field">
-            <span>Imagine Banner (URL sau upload WebP)</span>
-            <div class="input-with-upload">
-              <input type="text" id="hbImg" value="${esc(b.imgUrl)}" />
-              <label class="btn-secondary btn-sm file-upload-label">↑ WebP<input type="file" id="hbImgFile" accept="image/*" hidden /></label>
-            </div>
-          </label>
         </div>
-        <div class="panel-card">
-          <h3>Preview live</h3>
-          <div id="hbLiveBox" style="background:${esc(b.boxBg)};padding:22px;border-radius:12px;color:#fff;">
-            <h2 style="font-size:21px;font-style:italic;margin-bottom:6px;">${esc(b.title)}</h2>
-            <p style="font-size:13px;color:#b3c8f9;margin-bottom:16px;">${esc(b.desc)}</p>
-            <span style="display:inline-block;background:${esc(b.btnBg)};color:${esc(b.btnTextColor)};padding:8px 16px;border-radius:8px;font-weight:700;font-size:12.5px;">${esc(b.btnText)}</span>
-          </div>
+        <div class="form-grid-2">
+          <label class="field"><span>Text buton</span><input type="text" id="hbBtnText" value="${esc(b.btnText)}" /></label>
+          <label class="field"><span>Link buton</span><input type="text" id="hbBtnLink" value="${esc(b.btnLink)}" /></label>
         </div>
+        <div class="form-grid-2">
+          <label class="field"><span>Culoare fundal</span><div class="color-input-row"><input type="color" id="hbBgPick" value="${/^#[0-9a-f]{6}$/i.test(b.boxBg) ? b.boxBg : '#0A3087'}" /><input type="text" id="hbBg" value="${esc(b.boxBg)}" /></div></label>
+          <label class="field"><span>Culoare buton</span><div class="color-input-row"><input type="color" id="hbBtnBgPick" value="${/^#[0-9a-f]{6}$/i.test(b.btnBg) ? b.btnBg : '#FF7400'}" /><input type="text" id="hbBtnBg" value="${esc(b.btnBg)}" /></div></label>
+        </div>
+        <label class="field">
+          <span>Imagine Banner (URL sau upload)</span>
+          <div class="input-with-upload">
+            <input type="text" id="hbImg" value="${esc(b.imgUrl)}" />
+            <label class="btn-secondary btn-sm file-upload-label">↑ Încarcă<input type="file" id="hbImgFile" accept="image/*" hidden /></label>
+          </div>
+        </label>
       </div>
+
+      <div class="panel-card">
+        <div class="card-head">
+          <h3>Preview live (Desktop &amp; Mobil)</h3>
+          <span class="badge-soft">Actualizat în timp real</span>
+        </div>
+        <div class="hb-preview-split" id="hbPreviewSplit"></div>
+      </div>
+
       ${htmlAccordion('/p/home-banner.html', htmlOut, 'copyHbHtmlBtn')}
     `;
 
-    container.querySelector('#hbBgPick').addEventListener('input', e => { container.querySelector('#hbBg').value = e.target.value.toUpperCase(); });
-    container.querySelector('#hbBtnBgPick').addEventListener('input', e => { container.querySelector('#hbBtnBg').value = e.target.value.toUpperCase(); });
+    function updateLivePreviews() {
+      const title = container.querySelector('#hbTitle').value;
+      const desc = container.querySelector('#hbDesc').value;
+      const btnText = container.querySelector('#hbBtnText').value;
+      const boxBg = container.querySelector('#hbBg').value.trim() || '#0A3087';
+      const btnBg = container.querySelector('#hbBtnBg').value.trim() || '#FF7400';
+      const imgUrl = container.querySelector('#hbImg').value.trim();
+      const btnColor = b.btnTextColor || '#FFFFFF';
+
+      container.querySelector('#hbPreviewSplit').innerHTML = `
+        <div class="hb-device-wrap">
+          <div class="hb-device-label">Desktop</div>
+          <div class="hb-desktop-banner" style="background:${esc(boxBg)};">
+            <div class="hb-desk-copy">
+              <h2>${esc(title || 'Titlu banner')}</h2>
+              <p>${esc(desc || 'Descrierea bannerului de pe prima pagină.')}</p>
+              <span class="hb-cta-btn" style="background:${esc(btnBg)};color:${esc(btnColor)};">${esc(btnText || 'Button')}</span>
+            </div>
+            <div class="hb-desk-media">
+              ${imgUrl ? `<img src="${esc(imgUrl)}" alt="${esc(title)}" />` : '<span>Fără imagine</span>'}
+            </div>
+          </div>
+        </div>
+        <div class="hb-device-wrap is-mobile-col">
+          <div class="hb-device-label">Mobil</div>
+          <div class="hb-mobile-phone">
+            <div class="hb-mobile-notch"></div>
+            <div class="hb-mobile-banner" style="background:${esc(boxBg)};">
+              ${imgUrl ? `<div class="hb-mob-media"><img src="${esc(imgUrl)}" alt="${esc(title)}" /></div>` : ''}
+              <div class="hb-mob-copy">
+                <h4>${esc(title || 'Titlu banner')}</h4>
+                <p>${esc(desc || 'Descriere...')}</p>
+                <span class="hb-cta-btn is-sm" style="background:${esc(btnBg)};color:${esc(btnColor)};">${esc(btnText || 'Button')}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    container.querySelector('#hbBgPick').addEventListener('input', e => { container.querySelector('#hbBg').value = e.target.value.toUpperCase(); updateLivePreviews(); });
+    container.querySelector('#hbBtnBgPick').addEventListener('input', e => { container.querySelector('#hbBtnBg').value = e.target.value.toUpperCase(); updateLivePreviews(); });
+    ['#hbTitle', '#hbDesc', '#hbBtnText', '#hbBg', '#hbBtnBg', '#hbImg'].forEach(sel => {
+      container.querySelector(sel).addEventListener('input', updateLivePreviews);
+    });
     container.querySelector('#hbImgFile').addEventListener('change', async e => {
       const f = e.target.files?.[0];
       if (!f) return;
-      try { container.querySelector('#hbImg').value = await handleWebpFile(f, ctx, { maxWidth: 1200 }); }
-      catch (err) { ctx.toast(err.message, 'warn'); }
+      try {
+        container.querySelector('#hbImg').value = await handleWebpFile(f, ctx, { maxWidth: 1200 });
+        updateLivePreviews();
+      } catch (err) { ctx.toast(err.message, 'warn'); }
     });
+    updateLivePreviews();
+
     container.querySelector('#saveBannerBtn').addEventListener('click', () => {
       b.title = container.querySelector('#hbTitle').value.trim();
       b.desc = container.querySelector('#hbDesc').value.trim();
