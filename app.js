@@ -259,6 +259,7 @@
   function refreshCounters() {
     const reviewCount = state.articles.filter(a => a.status === 'review').length;
     document.getElementById('reviewCountBadge').textContent = reviewCount;
+    applySavedTabOrder();
     const scRevSum = document.getElementById('scReviewSummary');
     if (scRevSum) scRevSum.textContent = String(reviewCount);
     document.getElementById('cntArticles').textContent = state.articles.length;
@@ -781,7 +782,109 @@
     switchTab('cms');
   }
 
+  const TAB_ORDER_PREFIX = 'elsa_tab_order_v1_';
+  const DEFAULT_TAB_ORDER = ['browser', 'docs', 'cms', 'projects', 'write', 'review'];
+
+  function getTabOrderKey() {
+    const em = (getActiveUser()?.email || 'anon').toLowerCase().trim();
+    return TAB_ORDER_PREFIX + em;
+  }
+
+  function applySavedTabOrder() {
+    const nav = document.querySelector('.primary-tabs');
+    if (!nav) return;
+    let saved = null;
+    try { saved = JSON.parse(localStorage.getItem(getTabOrderKey()) || 'null'); } catch (_) {}
+    const order = Array.isArray(saved) && saved.length ? saved : DEFAULT_TAB_ORDER;
+    const btns = Array.from(nav.querySelectorAll('.tab-btn'));
+    const byTab = new Map(btns.map(b => [b.dataset.tab, b]));
+    const placed = new Set();
+    order.forEach(key => {
+      const btn = byTab.get(key);
+      if (btn) { nav.appendChild(btn); placed.add(key); }
+    });
+    btns.forEach(b => { if (!placed.has(b.dataset.tab)) nav.appendChild(b); });
+    requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
+  }
+
+  function initTopTabReorder() {
+    const nav = document.querySelector('.primary-tabs');
+    if (!nav || nav.dataset.reorderInit === '1') return;
+    nav.dataset.reorderInit = '1';
+
+    let holdTimer = 0;
+    let dragBtn = null;
+    let dragging = false;
+    let suppressClick = false;
+    let startX = 0;
+
+    const clearDrag = saveOrder => {
+      clearTimeout(holdTimer);
+      if (dragBtn) dragBtn.classList.remove('is-tab-dragging');
+      nav.classList.remove('is-reordering');
+      if (dragging && saveOrder) {
+        const order = Array.from(nav.querySelectorAll('.tab-btn')).map(b => b.dataset.tab);
+        try { localStorage.setItem(getTabOrderKey(), JSON.stringify(order)); } catch (_) {}
+        suppressClick = true;
+        setTimeout(() => { suppressClick = false; }, 120);
+        requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
+      }
+      dragBtn = null;
+      dragging = false;
+    };
+
+    nav.addEventListener('pointerdown', e => {
+      if (e.button !== 0 && e.pointerType === 'mouse') return;
+      const btn = e.target.closest('.tab-btn');
+      if (!btn || !nav.contains(btn)) return;
+      dragBtn = btn;
+      startX = e.clientX;
+      holdTimer = setTimeout(() => {
+        if (!dragBtn) return;
+        dragging = true;
+        dragBtn.classList.add('is-tab-dragging');
+        nav.classList.add('is-reordering');
+      }, 220);
+    });
+
+    window.addEventListener('pointermove', e => {
+      if (!dragBtn) return;
+      if (!dragging && Math.abs(e.clientX - startX) > 10) {
+        clearTimeout(holdTimer);
+        dragging = true;
+        dragBtn.classList.add('is-tab-dragging');
+        nav.classList.add('is-reordering');
+      }
+      if (!dragging) return;
+      e.preventDefault();
+      const siblings = Array.from(nav.querySelectorAll('.tab-btn:not(.is-hidden)'));
+      for (const sib of siblings) {
+        if (sib === dragBtn) continue;
+        const r = sib.getBoundingClientRect();
+        const mid = r.left + r.width / 2;
+        if (e.clientX >= r.left && e.clientX <= r.right) {
+          if (e.clientX < mid) nav.insertBefore(dragBtn, sib);
+          else nav.insertBefore(dragBtn, sib.nextSibling);
+          break;
+        }
+      }
+    });
+
+    window.addEventListener('pointerup', () => clearDrag(true));
+    window.addEventListener('pointercancel', () => clearDrag(false));
+
+    nav.addEventListener('click', e => {
+      if (suppressClick) {
+        e.preventDefault();
+        e.stopPropagation();
+        suppressClick = false;
+      }
+    }, true);
+  }
+
   document.querySelectorAll('.tab-btn').forEach(btn => btn.addEventListener('click', () => switchTab(btn.dataset.tab)));
+  initTopTabReorder();
+  applySavedTabOrder();
 
   // Click anywhere outside modal dialog (on backdrop) behaves like Escape
   document.addEventListener('click', e => {
