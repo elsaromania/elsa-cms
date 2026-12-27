@@ -345,6 +345,41 @@ kbd {
   border-radius: 8px !important;
   animation: onbPulse 2s ease-in-out infinite;
 }
+tr.onb-highlight {
+  animation: none !important;
+  outline: 2px solid var(--elsa-blue) !important;
+  outline-offset: -2px !important;
+  background: rgba(13, 153, 255, 0.08) !important;
+}
+.coach-card p { white-space: pre-line; }
+
+.floating-help-btn {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: var(--bg-card);
+  border: 1px solid var(--border-strong);
+  color: var(--text-primary);
+  font-size: 16px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 850;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  transition: background 0.15s, border-color 0.15s, transform 0.15s;
+}
+.floating-help-btn:hover {
+  background: var(--elsa-blue);
+  border-color: var(--elsa-blue);
+  color: #fff;
+  transform: translateY(-1px);
+}
+body.is-locked .floating-help-btn { display: none !important; }
+.toast-container { right: 66px !important; }
 .coach-backdrop {
   position: fixed;
   inset: 0;
