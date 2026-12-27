@@ -74,48 +74,48 @@
 
   const WELCOME_BY_EMAIL = {
     'president@ro.elsa.org': {
-      title: 'Bun venit în Management, President!',
-      body: 'Din contul president@ro.elsa.org urmărești activitatea întregului Birou Național (inclusiv aria BEE), jaloanele strategice și calendarul comun.'
+      title: 'Ești președinte, dar acum și project manager!',
+      body: 'Din president@ro.elsa.org urmărești dintr-un singur loc activitatea întregului Birou Național, deadline-uri setate și calendarul de organizare sincronizat cu Google Calendars.'
     },
     'marketing@ro.elsa.org': {
-      title: 'Bun venit în Management, Marketing!',
-      body: 'Din contul marketing@ro.elsa.org coordonezi campaniile vizuale, livrabilele MKT, calendarul de postări și sincronizarea comună a BN.'
+      title: 'Ești marketeer',
+      body: 'Din marketing@ro.elsa.org coordonezi campaniile vizuale, urmărești activitatea întregului Birou Național, deadline-uri importante și calendarul de organizare sincronizat cu Google Calendars.'
     },
     'publicrelations@ro.elsa.org': {
-      title: 'Bun venit în Management, Public Relations!',
-      body: 'Din contul publicrelations@ro.elsa.org urmărești campaniile PR, comunicatele, articolele programate și termenele limită ale întregii echipe.'
+      title: 'Ești PR-ist',
+      body: 'Din publicrelations@ro.elsa.org urmărești dintr-un singur loc activitatea întregului Birou Național, planifici campanii, programezi articole, vizualizezi deadline-uri importante și calendarul de organizare sincronizat cu Google Calendars.'
     },
     'academicactivities@ro.elsa.org': {
-      title: 'Bun venit în Management, Academic Activities!',
-      body: 'Din contul academicactivities@ro.elsa.org planifici proiectele AA, cercetările, articolele academice și deadline-urile dedicate ariei tale.'
+      title: 'A.A. (those who know)',
+      body: 'Din academicactivities@ro.elsa.org gestionezi proiectele ariei, articolele și urmărești dintr-un singur loc activitatea întregului Birou Național, deadline-uri importante și calendarul comun sincronizat cu Google Calendar.'
     },
     'competitions@ro.elsa.org': {
-      title: 'Bun venit în Management, Competitions!',
-      body: 'Din contul competitions@ro.elsa.org gestionezi etapele NSCE, MCC, termenele de înscriere și activitățile grupurilor locale din aria C.'
+      title: 'Ești la Competitions, dar acum și project manager!',
+      body: 'Din competitions@ro.elsa.org gestionezi și planifici etapele competițiilor, urmărești activitatea întregului Birou Național, deadline-uri importante și calendarul de organizare sincronizat cu Google Calendar.'
     },
     'seminarsconferences@ro.elsa.org': {
-      title: 'Bun venit în Management, Seminars & Conferences!',
-      body: 'Din contul seminarsconferences@ro.elsa.org organizezi conferințe, traininguri, speakeri și logistica evenimentelor S&C.'
+      title: 'Ești la S&C, dar acum și project manager!',
+      body: 'Din seminarsconferences@ro.elsa.org gestionezi și planifici activitatea ariei, urmărești activitatea întregului Birou Național, deadline-uri importante și calendarul de organizare sincronizat cu Google Calendar.'
     },
     'professionaldevelopment@ro.elsa.org': {
-      title: 'Bun venit în Management, Professional Development!',
-      body: 'Din contul professionaldevelopment@ro.elsa.org coordonezi oportunitățile PD, stagiile, apelurile de aplicații și termenele cheie.'
+      title: 'Ești PD-ist',
+      body: 'Din professionaldevelopment@ro.elsa.org coordonezi stagiile și activitatea ariei, urmărești activitatea întregului Birou Național, deadline-uri importante și calendarul de organizare sincronizat cu Google Calendar.'
     },
     'humanresources@ro.elsa.org': {
-      title: 'Bun venit în Management, Human Resources!',
-      body: 'Din contul humanresources@ro.elsa.org urmărești recrutările, sesiunile de training intern, evaluările și implicarea membrilor HR.'
+      title: 'Ești capul Resurselor Umane',
+      body: 'Din humanresources@ro.elsa.org gestionezi și planifici training-uri, activitatea ariei, urmărești activitatea întregului Birou Național, deadline-uri importante și calendarul de organizare sincronizat cu Google Calendar.'
     },
     'fundraising@ro.elsa.org': {
-      title: 'Bun venit în Management, Fundraising!',
-      body: 'Din contul fundraising@ro.elsa.org monitorizezi contactarea partenerilor, propunerile de sponsorizare și termenele de follow-up FR.'
+      title: 'Ești la FR, dar acum și project manager!',
+      body: 'Din fundraising@ro.elsa.org gestionezi activitatea ariei, organizezi contactarea de parteneri, urmărești activitatea întregului Birou Național, deadline-uri importante și calendarul de organizare sincronizat cu Google Calendar.'
     },
     'treasurer@ro.elsa.org': {
-      title: 'Bun venit în Management, Treasurer!',
-      body: 'Din contul treasurer@ro.elsa.org gestionezi termenele financiare FM, rapoartele, bugetele aprobate și verificările administrative.'
+      title: 'Ești trezo',
+      body: 'Din treasurer@ro.elsa.org gestionezi și planifici activitatea ariei, monitorizezi termene fiscale, urmărești activitatea întregului Birou Național, deadline-uri importante și calendarul de organizare sincronizat cu Google Calendar.'
     },
     'secgen@ro.elsa.org': {
-      title: 'Bun venit în Management, Secretary General!',
-      body: 'Din contul secgen@ro.elsa.org coordonezi documentele oficiale SG, ședințele de Birou Național, termenele legale și comunicarea cu grupurile locale.'
+      title: 'Ești Sec Gen........(nu ești sec, gen)',
+      body: 'Din secgen@ro.elsa.org gestionezi, planifici și urmărești activitatea întregului Birou Național, deadline-uri importante (precum materialele de lucru) și calendarul de organizare sincronizat cu Google Calendar.'
     }
   };
 
@@ -1482,44 +1482,50 @@
     }
   }
 
-  // ===================== PERSONALIZED PM ONBOARDING TUTORIAL =====================
+  // ===================== PERSONALIZED PM ONBOARDING TUTORIAL (1/6 CENTERED) =====================
   function buildTutorialSteps() {
     const u = getActiveUserSafe();
     const em = (u.email || '').toLowerCase();
     const custom = WELCOME_BY_EMAIL[em];
-    const welcomeTitle = custom ? custom.title : `Bun venit în Management, ${u.name || 'Coleg'}!`;
+    const welcomeTitle = custom ? custom.title : 'Ești în Echipa Națională, felicitări!\nAcum, uite cum stă treaba:';
     const welcomeBody = custom
       ? custom.body
-      : `Din contul ${em || 'ELSA Studio'} poți urmări taskurile Biroului Național și comuta între Listă (grupată smart), Kanban, Calendar și Timeline.`;
+      : 'Din contul tău urmărești taskurile pentru care ești responsabil, și documentele atașate.';
 
     return [
       {
-        badge: 'Management · 1/5',
+        badge: 'Management · 1/6',
         title: welcomeTitle,
         body: welcomeBody,
+        selector: null
+      },
+      {
+        badge: 'Management · 2/6',
+        title: '4 moduri de a-ți vedea munca',
+        body: 'Comută oricând între Listă (grupată smart + drag & drop), Kanban, Calendar (Lună / Săptămână) și Timeline. Ședințele recurente stau doar în Listă și Calendar ca să nu aglomereze restul.',
         selector: '#pmViewSwitch'
       },
       {
-        badge: 'Management · 2/5',
-        title: 'Vedere comună sau doar Aria ta',
-        body: 'Schimbă rapid între „Toate BN” (transparență completă), „Aria mea” sau „Taskurile mele” pentru a rămâne concentrat pe ce ai de făcut.',
+        badge: 'Management · 3/6',
+        title: 'Începe cu aria ta',
+        body: 'Implicit vezi Aria mea. Poți trece rapid la Taskurile mele sau la Toate BN pentru transparență completă asupra echipei.',
         selector: '#pmScopeSwitch'
       },
       {
-        badge: 'Management · 3/5',
+        badge: 'Management · 4/6',
         title: 'Taskuri & Documente atașate',
-        body: 'Apasă „+ Task nou” pentru a seta responsabilul, prioritatea, datele și linkurile directe către Google Docs, Sheets sau Slides.',
+        body: 'Apasă „+ Task nou” pentru a seta responsabilul, prioritatea, datele și linkurile directe către Google Docs, Sheets sau Slides (accesibile cu un click direct din listă).',
         selector: '#pmNewTaskBtn'
       },
       {
-        badge: 'Management · 4/5',
-        title: 'Template-uri de proiect',
-        body: 'Cu un click generezi tot planul de taskuri pentru o Campanie, o Conferință sau o Recrutare, cu deadline-uri calculate automat față de data evenimentului.',
+        badge: 'Management · 5/6',
+        title: 'Template-urile tale personalizate',
+        body: 'Creează-ți propriile șabloane de proiect (pași cu zile relative T±X) și generează-le instant pentru orice eveniment viitor.',
         selector: '#pmTemplateBtn'
       },
       {
-        badge: 'Management · 5/5',
-        title: 'Sincronizare bidirecțională Google Calendar',
+        badge: 'Management · 6/6',
+        title: 'Sincronizare cu Google Calendar',
         body: 'Setează ID-ul calendarului comun al BN din „Calendar BN” și apasă „↻ Sync Calendar” pentru a sincroniza modificările în ambele sensuri.',
         selector: '#pmSyncCalBtn'
       }
