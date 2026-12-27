@@ -3530,9 +3530,38 @@ html[data-theme-mode="light"] .code, html[data-theme-mode="light"] code {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  overflow-x: hidden;
+  overflow-x: auto;
   padding: 20px 24px 24px;
 }
+.ds-zoom-ctrl {
+  display: inline-flex;
+  align-items: center;
+  background: var(--bg-input);
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  overflow: hidden;
+  height: 30px;
+}
+.ds-zoom-btn, .ds-zoom-pct, .ds-zoom-fit {
+  background: transparent;
+  border: none;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  height: 100%;
+  padding: 0 8px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.12s, color 0.12s;
+  font-variant-numeric: tabular-nums;
+}
+.ds-zoom-btn { width: 26px; padding: 0; font-size: 14px; }
+.ds-zoom-pct { min-width: 44px; border-left: 1px solid var(--border); border-right: 1px solid var(--border); }
+.ds-zoom-fit { border-left: 1px solid var(--border); padding: 0 10px; }
+.ds-zoom-btn:hover, .ds-zoom-pct:hover, .ds-zoom-fit:hover { background: var(--bg-hover); color: var(--text-primary); }
+.ds-zoom-fit.is-active { background: rgba(13, 153, 255, 0.18); color: var(--elsa-blue); }
 .ds-area-pills { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
 .ds-pill-divider { width: 1px; height: 18px; background: var(--border-strong); margin: 0 3px; flex-shrink: 0; }
 .ds-pill-cnt { font-size: 10px; opacity: 0.78; margin-left: 3px; font-variant-numeric: tabular-nums; }
@@ -3671,7 +3700,7 @@ html[data-theme-mode="light"] .code, html[data-theme-mode="light"] code {
   .ds-covers-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ds-a4 { padding: 24px 20px; min-height: 600px; }
 }
-.ds-pages-stack.is-wide { max-width: 1160px; }
+.ds-pages-stack.is-wide { max-width: none; width: fit-content; min-width: 100%; }
 
 /* Unified layout: A4 fit-to-desktop left + sticky inspector right */
 .ds-sg-layout {
