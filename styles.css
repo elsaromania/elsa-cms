@@ -3677,6 +3677,7 @@ html[data-theme-mode="light"] .code, html[data-theme-mode="light"] code {
 .ds-as-cell.is-free-slot:hover { background: rgba(13, 153, 255, 0.08); }
 .ds-ws-insp-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .ds-joint-note { font-size: 11px; color: var(--text-primary); background: rgba(255, 116, 0, 0.14); border: 1px solid rgba(255, 116, 0, 0.34); border-radius: 6px; padding: 6px 8px; margin: 0; line-height: 1.35; }
+.ds-conflict-note { font-size: 11px; color: var(--text-primary); background: rgba(239, 68, 68, 0.15); border: 1px solid rgba(239, 68, 68, 0.48); border-radius: 6px; padding: 6px 8px; margin: 0; line-height: 1.35; }
 .ds-joint-box { display: flex; flex-direction: column; gap: 6px; }
 .ds-joint-label { display: flex; justify-content: space-between; align-items: center; font-size: 11.5px; color: var(--text-secondary); }
 .ds-joint-chips { display: flex; flex-wrap: wrap; gap: 4px; }
