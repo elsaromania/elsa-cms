@@ -63,10 +63,6 @@
           <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="4" width="6" height="16" rx="1.5"/><rect x="10.5" y="4" width="5" height="10" rx="1.5"/><rect x="17" y="4" width="4" height="13" rx="1.5"/></svg>
           <span>Management</span>
         </button>
-        <button class="tab-btn" role="tab" aria-selected="false" data-tab="files" type="button">
-          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/></svg>
-          <span>Files</span>
-        </button>
         <button class="tab-btn tab-write" role="tab" aria-selected="false" data-tab="write" type="button">
           <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
           <span>Articol nou</span>
@@ -261,6 +257,7 @@
             <button class="side-item" data-collection="error404" type="button"><span>Pagina 404</span></button>
 
             <div class="group-label">Identitate</div>
+            <button class="side-item" data-collection="files" type="button"><span>Files &amp; Media</span></button>
             <button class="side-item" data-collection="branding" type="button"><span>Branding &amp; Proiecte</span></button>
           </div>
 
@@ -276,57 +273,55 @@
         </aside>
 
         <section class="cms-main" id="cmsMainContent" aria-live="polite"></section>
+        <section class="cms-main is-hidden" id="cmsFilesPanel" aria-label="Fișiere și media">
+          <div class="files-shell" style="padding:0;max-width:none;">
+            <div class="page-head">
+              <div>
+                <h1>Files &amp; Media Library</h1>
+                <p class="muted small">Toate imaginile încărcate sunt convertite automat în format <strong>WebP</strong> optimizat pentru viteză.</p>
+              </div>
+              <div class="head-actions">
+                <label class="btn-primary btn-sm file-upload-label">
+                  + Încarcă imagine (WebP)
+                  <input id="mediaUploadInput" type="file" accept="image/*" hidden />
+                </label>
+              </div>
+            </div>
+
+            <div class="files-body" id="filesEasyView">
+              <div class="files-grid-layout">
+                <div class="panel-card">
+                  <div class="card-head">
+                    <div>
+                      <h3>Import text curat din Google Docs</h3>
+                      <p class="muted small">Lipește textul unui articol și elimină automat stilurile inutile.</p>
+                    </div>
+                  </div>
+                  <textarea class="import-textarea" id="docsImportInput" placeholder="Primul rând = Titlul articolului&#10;&#10;Restul paragrafelor..."></textarea>
+                  <div class="panel-actions">
+                    <button class="btn-secondary btn-sm" id="cleanImportBtn" type="button">Previzualizează HTML</button>
+                    <button class="btn-primary btn-sm" id="sendImportToArticleBtn" type="button">Deschide ca Draft Articol</button>
+                  </div>
+                  <pre class="import-output is-hidden" id="importOutputBox"></pre>
+                </div>
+
+                <div class="panel-card">
+                  <div class="card-head">
+                    <h3>Bibliotecă Media</h3>
+                    <span class="badge-soft" id="mediaCountBadge">0 fișiere</span>
+                  </div>
+                  <div class="media-grid" id="mediaLibraryGrid"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
       </div>
     </section>
 
     <!-- ---------- VIEW 2.5: PROJECT MANAGEMENT ---------- -->
     <section class="view" id="view-projects" aria-label="Project Management">
       <div class="pm-shell" id="pmRoot"></div>
-    </section>
-
-    <!-- ---------- VIEW 3: FILES (MEDIA WEBP + IMPORT + ADVANCED) ---------- -->
-    <section class="view" id="view-files" aria-label="Fișiere și media">
-      <div class="files-shell">
-        <div class="page-head">
-          <div>
-            <h1>Files &amp; Media Library</h1>
-            <p class="muted small">Toate imaginile încărcate sunt convertite automat în format <strong>WebP</strong> optimizat pentru viteză.</p>
-          </div>
-          <div class="head-actions">
-            <label class="btn-primary btn-sm file-upload-label">
-              + Încarcă imagine (WebP)
-              <input id="mediaUploadInput" type="file" accept="image/*" hidden />
-            </label>
-          </div>
-        </div>
-
-        <div class="files-body" id="filesEasyView">
-          <div class="files-grid-layout">
-            <div class="panel-card">
-              <div class="card-head">
-                <div>
-                  <h3>Import text curat din Google Docs</h3>
-                  <p class="muted small">Lipește textul unui articol și elimină automat stilurile inutile.</p>
-                </div>
-              </div>
-              <textarea class="import-textarea" id="docsImportInput" placeholder="Primul rând = Titlul articolului&#10;&#10;Restul paragrafelor..."></textarea>
-              <div class="panel-actions">
-                <button class="btn-secondary btn-sm" id="cleanImportBtn" type="button">Previzualizează HTML</button>
-                <button class="btn-primary btn-sm" id="sendImportToArticleBtn" type="button">Deschide ca Draft Articol</button>
-              </div>
-              <pre class="import-output is-hidden" id="importOutputBox"></pre>
-            </div>
-
-            <div class="panel-card">
-              <div class="card-head">
-                <h3>Bibliotecă Media</h3>
-                <span class="badge-soft" id="mediaCountBadge">0 fișiere</span>
-              </div>
-              <div class="media-grid" id="mediaLibraryGrid"></div>
-            </div>
-          </div>
-        </div>
-      </div>
     </section>
 
     <!-- ---------- VIEW 3.5: ARTICOL NOU (WRITER STUDIO) ---------- -->
@@ -525,7 +520,7 @@
   <script src="webp.js?v=62"></script>
   <script src="api.js?v=96"></script>
   <script src="editors.js?v=62"></script>
-  <script src="app.js?v=96"></script>
+  <script src="app.js?v=97"></script>
   <script src="pm.js?v=92"></script>
   <script src="docs.js?v=96"></script>
   <script src="jam.js?v=62"></script>
