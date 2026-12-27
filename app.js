@@ -3658,7 +3658,14 @@
 
     // Update text content
     document.getElementById('onbRoleBadge').textContent = step.badge || 'Setup';
-    document.getElementById('onbStepCounter').textContent = `${onbIdx + 1} / ${onbSteps.length}`;
+    const counterEl = document.getElementById('onbStepCounter');
+    if (onbSteps.length <= 1) {
+      counterEl.textContent = '';
+      counterEl.classList.add('is-hidden');
+    } else {
+      counterEl.textContent = `${onbIdx + 1} / ${onbSteps.length}`;
+      counterEl.classList.remove('is-hidden');
+    }
     document.getElementById('onbTitle').innerHTML = esc(step.title).replace(/\n/g, '<br/>');
     document.getElementById('onbBody').textContent = step.body;
 
