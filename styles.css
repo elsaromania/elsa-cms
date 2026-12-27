@@ -4183,32 +4183,23 @@ html[data-theme-mode="light"] .code, html[data-theme-mode="light"] code {
 }
 .ds-sched-grid thead th { background: #f8fafc; font-weight: 700; font-size: 12.5px; height: 28px; }
 .ds-sg-time { width: 88px; font-size: 10.5px !important; font-weight: 600; color: #1e293b; background: #ffffff; white-space: nowrap; }
-.ds-sg-day-btn {
-  width: 100%;
-  border: none;
-  background: transparent;
-  text-align: center;
-  font-family: 'EB Garamond', 'Times New Roman', serif;
-  font-weight: 700;
-  font-size: 12.5px;
-  color: #000000;
-  cursor: pointer;
-  padding: 2px 4px;
-  border-radius: 3px;
-  transition: background 0.14s ease, color 0.14s ease;
-}
-.ds-sg-day-btn:hover { background: rgba(9, 47, 135, 0.12); color: #092F87; }
-.ds-day-picker-grid { display: grid; grid-template-columns: 1.2fr 0.7fr 1.1fr; gap: 10px; }
-.ds-day-preview {
-  margin-top: 10px;
-  padding: 8px 10px;
-  border-radius: 8px;
+.ds-day-preview-range {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+  padding: 6px 9px;
+  border-radius: 7px;
   background: var(--bg-input);
   border: 1px solid var(--border);
-  font-size: 12.5px;
-  color: var(--text-muted);
+  text-align: center;
 }
-.ds-day-preview strong { color: var(--text-primary); }
+.ds-sg-card.is-pulse-focus {
+  animation: dsDatePulse 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes dsDatePulse {
+  0% { box-shadow: 0 0 0 0 rgba(13, 153, 255, 0.55); border-color: var(--elsa-blue); }
+  100% { box-shadow: 0 0 0 10px rgba(13, 153, 255, 0); }
+}
 
 /* Joint zoomed-in demo inside .ds-demo-stage */
 .ds-demo-count { font-size: 11px; font-weight: 700; color: var(--text-muted); font-variant-numeric: tabular-nums; }
