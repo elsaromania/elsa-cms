@@ -415,6 +415,39 @@ kbd {
   border-top: 1px solid var(--border);
 }
 
+.coach-card button:focus,
+.coach-card button:focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
+}
+
+@keyframes ghostDragDemo {
+  0% { transform: translate(0, 0) scale(1); opacity: 0; }
+  15% { opacity: 1; }
+  45% { transform: translate(110px, 0) scale(0.96); opacity: 1; }
+  75% { transform: translate(0, 0) scale(1); opacity: 1; }
+  100% { transform: translate(0, 0) scale(1); opacity: 0; }
+}
+.ghost-cursor-demo {
+  position: fixed;
+  z-index: 1510;
+  pointer-events: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  animation: ghostDragDemo 2.6s ease-in-out infinite;
+}
+.ghost-cursor-demo span {
+  background: var(--elsa-blue);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 999px;
+  white-space: nowrap;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+}
+
 .cal-color-palette { display: flex; align-items: center; gap: 8px; }
 .cal-color-swatch {
   width: 24px;
