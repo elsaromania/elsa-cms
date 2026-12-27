@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=23" />
+  <link rel="stylesheet" href="styles.css?v=24" />
 </head>
 <body class="is-locked">
   <script>
@@ -458,23 +458,24 @@
     </div>
   </div>
 
-  <!-- ================= ONBOARDING SETUP OVERLAY ================= -->
-  <div class="onboarding-overlay is-hidden" id="onboardingOverlay" role="dialog" aria-modal="true" aria-labelledby="onbTitle">
-    <div class="onboarding-card">
-      <div class="onb-head">
-        <span class="onb-role-badge" id="onbRoleBadge">Setup</span>
-        <span class="onb-step-counter" id="onbStepCounter">1 / 4</span>
-      </div>
-      <h2 id="onbTitle">Bun venit în ELSA Studio</h2>
-      <p id="onbBody" class="muted"></p>
-      <div class="onb-tip is-hidden" id="onbTip"></div>
-      <div class="onb-dots" id="onbDots"></div>
-      <div class="onb-actions">
-        <button class="btn-secondary btn-sm" id="onbSkipBtn" type="button">Sari peste</button>
-        <div class="panel-actions" style="gap:8px;">
-          <button class="btn-secondary btn-sm" id="onbPrevBtn" type="button">Înapoi</button>
-          <button class="btn-primary btn-sm" id="onbNextBtn" type="button">Înainte</button>
-        </div>
+  <!-- ================= ANCHORED COACHMARK TUTORIAL ================= -->
+  <div class="coach-backdrop is-hidden" id="onboardingOverlay" aria-hidden="true"></div>
+  <div class="coach-card is-hidden" id="coachCard" role="dialog" aria-modal="true" aria-labelledby="onbTitle">
+    <div class="coach-arrow" id="coachArrow" aria-hidden="true"></div>
+    <div class="onb-head">
+      <span class="onb-role-badge" id="onbRoleBadge">Setup</span>
+      <span class="onb-step-counter" id="onbStepCounter">1 / 4</span>
+    </div>
+    <h2 id="onbTitle">Bun venit în ELSA Studio</h2>
+    <p id="onbBody" class="muted"></p>
+    <p id="onbDisclaimer" class="onb-disclaimer is-hidden"></p>
+    <div class="onb-tip is-hidden" id="onbTip"></div>
+    <div class="onb-dots" id="onbDots"></div>
+    <div class="onb-actions">
+      <button class="btn-secondary btn-sm" id="onbSkipBtn" type="button">Sari peste</button>
+      <div class="panel-actions" style="gap:8px;">
+        <button class="btn-secondary btn-sm" id="onbPrevBtn" type="button">Înapoi</button>
+        <button class="btn-primary btn-sm" id="onbNextBtn" type="button">Înainte</button>
       </div>
     </div>
   </div>
@@ -482,10 +483,10 @@
   <!-- ================= TOASTS ================= -->
   <div class="toast-container" id="toastContainer" role="status" aria-live="polite"></div>
 
-  <script src="data.js?v=22"></script>
-  <script src="webp.js?v=22"></script>
-  <script src="api.js?v=22"></script>
-  <script src="editors.js?v=23"></script>
-  <script src="app.js?v=23"></script>
+  <script src="data.js?v=24"></script>
+  <script src="webp.js?v=24"></script>
+  <script src="api.js?v=24"></script>
+  <script src="editors.js?v=24"></script>
+  <script src="app.js?v=24"></script>
 </body>
 </html>
