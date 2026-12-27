@@ -1,11 +1,31 @@
-/* ELSA Studio — Motion Layer (13 microinteractions, interruptible, GPU-accelerated)
+/* ELSA Studio — Motion Layer (13 microinteractions, sub-pixel centered, interruptible)
    Respects prefers-reduced-motion automatically. */
 (function () {
   const REDUCED = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const FINE_POINTER = window.matchMedia && window.matchMedia('(pointer: fine)').matches;
 
-  // ---------------- #2: SLIDING TAB INDICATOR ----------------
+  // ---------------- #2: SLIDING TAB INDICATOR (BORDER-BOX SAFE) ----------------
   const indicatorGroups = new WeakMap();
+
+  function positionPill(container, active, pill) {
+    if (!active || active.offsetParent === null) {
+      pill.style.opacity = '0';
+      return;
+    }
+    const cRect = container.getBoundingClientRect();
+    const aRect = active.getBoundingClientRect();
+    if (aRect.width === 0 || aRect.height === 0) {
+      pill.style.opacity = '0';
+      return;
+    }
+    // Subtract clientLeft/clientTop (container border width) so position:absolute aligns dead center inside padding box
+    const x = aRect.left - cRect.left - container.clientLeft + container.scrollLeft;
+    const y = aRect.top - cRect.top - container.clientTop + container.scrollTop;
+    pill.style.opacity = '1';
+    pill.style.width = `${aRect.width}px`;
+    pill.style.height = `${aRect.height}px`;
+    pill.style.transform = `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, 0)`;
+  }
 
   function ensureIndicator(container, activeSelector) {
     if (!container || REDUCED) return;
@@ -20,32 +40,12 @@
       container.classList.add('has-motion-indicator');
       container.prepend(pill);
       indicatorGroups.set(container, pill);
-      // Snap on first mount without animating from 0,0
       pill.style.transition = 'none';
       positionPill(container, active, pill);
       requestAnimationFrame(() => { pill.style.transition = ''; });
       return;
     }
     positionPill(container, active, pill);
-  }
-
-  function positionPill(container, active, pill) {
-    if (!active || active.offsetParent === null) {
-      pill.style.opacity = '0';
-      return;
-    }
-    const cRect = container.getBoundingClientRect();
-    const aRect = active.getBoundingClientRect();
-    if (aRect.width === 0 || aRect.height === 0) {
-      pill.style.opacity = '0';
-      return;
-    }
-    const x = aRect.left - cRect.left + container.scrollLeft;
-    const y = aRect.top - cRect.top + container.scrollTop;
-    pill.style.opacity = '1';
-    pill.style.width = `${aRect.width}px`;
-    pill.style.height = `${aRect.height}px`;
-    pill.style.transform = `translate3d(${x}px, ${y}px, 0)`;
   }
 
   function syncAllIndicators() {
@@ -74,7 +74,7 @@
     if (Math.abs(target - startVal) < 1) return;
 
     const startTime = performance.now();
-    const dur = 420;
+    const dur = 400;
     const tick = now => {
       const t = Math.min(1, (now - startTime) / dur);
       const eased = 1 - Math.pow(1 - t, 3);
@@ -90,7 +90,7 @@
     document.querySelectorAll('.stat-card strong, .stat-value').forEach(animateNumber);
   }
 
-  // ---------------- #5: MAGNETIC BUTTONS (desktop only, subtle max 6px) ----------------
+  // ---------------- #5: MAGNETIC BUTTONS (desktop only, subtle max 5px) ----------------
   function attachMagnetic(selector) {
     if (REDUCED || !FINE_POINTER) return;
     document.querySelectorAll(selector).forEach(btn => {
@@ -98,21 +98,19 @@
       btn.dataset.motionMag = '1';
       btn.addEventListener('pointermove', e => {
         const r = btn.getBoundingClientRect();
-        const dx = ((e.clientX - (r.left + r.width / 2)) / (r.width / 2)) * 5;
-        const dy = ((e.clientY - (r.top + r.height / 2)) / (r.height / 2)) * 5;
+        const dx = ((e.clientX - (r.left + r.width / 2)) / (r.width / 2)) * 4.5;
+        const dy = ((e.clientY - (r.top + r.height / 2)) / (r.height / 2)) * 4.5;
         btn.style.transform = `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0)`;
       });
-      btn.addEventListener('pointerleave', () => {
-        btn.style.transform = '';
-      });
+      btn.addEventListener('pointerleave', () => { btn.style.transform = ''; });
     });
   }
 
-  // ---------------- #6: MOUSE SPOTLIGHT ON CARDS ----------------
+  // ---------------- #6: UNIFORM MOUSE SPOTLIGHT ----------------
   function initSpotlight() {
     if (REDUCED || !FINE_POINTER) return;
     document.addEventListener('pointermove', e => {
-      const card = e.target.closest('.shortcut-btn, .pm-card, .stat-card, .cms-card, .panel-card.pm-list-group .pm-list-head');
+      const card = e.target.closest('.shortcut-btn, .pm-card, .stat-card, .cms-card, .theme-preset-card, .panel-card.pm-list-group .pm-list-head');
       if (!card) return;
       const r = card.getBoundingClientRect();
       const x = ((e.clientX - r.left) / r.width) * 100;
@@ -164,7 +162,6 @@
     }, durationMs);
   };
 
-  // ---------------- BOOT & OBSERVER ----------------
   function refresh() {
     syncAllIndicators();
     scanCounters();
@@ -175,8 +172,10 @@
     initSpotlight();
     initCoachDirection();
     refresh();
+    if (document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(refresh);
+    }
 
-    // Update sliding indicators whenever active class changes anywhere in DOM
     let raf = 0;
     const schedule = () => {
       if (raf) return;
@@ -190,7 +189,7 @@
       attributeFilter: ['class']
     });
     window.addEventListener('resize', schedule, { passive: true });
-    document.addEventListener('click', () => setTimeout(schedule, 20), true);
+    document.addEventListener('click', () => setTimeout(schedule, 24), true);
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
