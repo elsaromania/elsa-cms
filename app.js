@@ -4307,6 +4307,7 @@
   });
   window.elsaToast = toast;
   window.elsaSwitchTab = switchTab;
+  window.elsaRefreshHomeHub = () => { if (activeTab === 'browser' && homeViewMode === 'hub') renderHomeHub(); };
   window.getElsaActiveUser = () => getActiveUser();
   window.getElsaBrands = () => (Array.isArray(state.brands) ? state.brands : []);
   window.exitElsaDocStudio = () => {
@@ -4570,6 +4571,7 @@
 
     setGateMsg('Se încarcă datele ELSA România...', true);
     await syncBloggerAndDriveQuietly();
+    window.ELSA_DOCS?.startCustomDocsSync?.();
 
     document.body.classList.remove('is-locked');
     refreshCounters();
@@ -4635,6 +4637,7 @@
       }
       if (api.accessToken) {
         syncBloggerAndDriveQuietly();
+        window.ELSA_DOCS?.startCustomDocsSync?.();
         // Actualizăm poza Google și în sesiunile deja salvate (fără relogin)
         if (!session.picture) {
           api.fetchGoogleUserInfo().then(gUser => {
