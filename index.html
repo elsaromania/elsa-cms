@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=16" />
+  <link rel="stylesheet" href="styles.css?v=21" />
 </head>
 <body class="is-locked">
   <script>
@@ -77,16 +77,12 @@
         <kbd>Ctrl K</kbd>
       </button>
 
-      <button class="status-pill" id="connectionPill" type="button" title="Stare conexiune Google Blogger &amp; Drive">
-        <span class="status-dot" aria-hidden="true"></span>
-        <span id="connectionLabel">Demo Local</span>
-      </button>
-
-      <button class="avatar-btn" id="openAccountBtn" type="button" aria-label="Schimbă contul sau rolul activ">
-        <span class="avatar-circle" id="activeUserAvatar">RB</span>
+      <button class="avatar-btn" id="openAccountBtn" type="button" aria-label="Cont activ și stare conexiune" title="Cont activ">
+        <span class="avatar-circle" id="activeUserAvatar">MK</span>
         <span class="avatar-meta">
-          <span class="avatar-role" id="activeUserRole">Admin</span>
+          <span class="avatar-role" id="activeUserRole">Marketing</span>
         </span>
+        <span class="status-dot account-status-dot" id="accountStatusDot" aria-hidden="true"></span>
       </button>
 
       <button class="icon-btn" id="openAdminBtn" type="button" aria-label="Admin Console și Setări" title="Admin Console &amp; Setări">
@@ -94,7 +90,6 @@
       </button>
 
       <button class="btn-secondary btn-sm" id="sharePreviewBtn" type="button">Share</button>
-      <button class="btn-primary btn-sm" id="globalPublishBtn" type="button">Publish</button>
     </div>
   </header>
 
@@ -350,6 +345,7 @@
       <div class="modal-tabs" role="tablist">
         <button class="modal-tab is-active" role="tab" data-admin-tab="users" type="button">Useri &amp; Roluri</button>
         <button class="modal-tab" role="tab" data-admin-tab="api" type="button">Conexiune Blogger &amp; Drive API</button>
+        <button class="modal-tab" role="tab" data-admin-tab="mandate" type="button">Mandat &amp; Reset</button>
         <button class="modal-tab" role="tab" data-admin-tab="backups" type="button">Backup-uri</button>
       </div>
 
@@ -381,6 +377,39 @@
             <button class="btn-secondary" id="saveApiConfigBtn" type="button">Salvează setările</button>
             <button class="btn-secondary" id="syncDriveNowBtn" type="button">Sincronizează Drive</button>
             <button class="btn-primary" id="connectGoogleOAuthBtn" type="button">Conectează-te cu Google</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-body is-hidden" id="adminTab-mandate">
+        <div class="mandate-card">
+          <div>
+            <h3>Tutorial &amp; Setup inițial</h3>
+            <p class="muted small">Resetează statusul tutorialului pentru toți utilizatorii (ex: la schimbarea mandatului, fiecare persoană va trece din nou prin ghidul rolului ei).</p>
+          </div>
+          <div class="panel-actions">
+            <button class="btn-secondary btn-sm" id="previewTutorialNowBtn" type="button">Preview tutorialul meu</button>
+            <button class="btn-primary btn-sm" id="resetTutorialAllBtn" type="button">Reset tutorial pentru toți</button>
+          </div>
+        </div>
+
+        <div class="mandate-card is-danger">
+          <div>
+            <h3>Arhivare Mandat BN &amp; Reset Total</h3>
+            <p class="muted small">La predarea mandatului: salvează automat un backup, mută toți membrii actuali din <strong>National Board</strong> în <strong>Former Board History</strong> sub anul ales (ex: <code>26/27</code>), golește datele personale (poze, nume, LinkedIn) păstrând toate funcțiile, și reactivează tutorialul de setup pentru noua echipă.</p>
+          </div>
+          <div class="form-grid-2" style="margin-top:4px;">
+            <label class="field">
+              <span>Anul mandatului care se încheie</span>
+              <input type="text" id="mandateArchiveLabel" value="26/27" placeholder="Ex: 26/27 sau 2026–2027" />
+            </label>
+            <label class="field">
+              <span>Scrie <code>RESET</code> pentru confirmare</span>
+              <input type="text" id="mandateConfirmInput" placeholder="RESET" autocomplete="off" />
+            </label>
+          </div>
+          <div class="panel-actions" style="justify-content:flex-end;">
+            <button class="btn-danger" id="executeMandateResetBtn" type="button">Arhivează în Former Board &amp; Resetează Mandatul</button>
           </div>
         </div>
       </div>
@@ -429,13 +458,34 @@
     </div>
   </div>
 
+  <!-- ================= ONBOARDING SETUP OVERLAY ================= -->
+  <div class="onboarding-overlay is-hidden" id="onboardingOverlay" role="dialog" aria-modal="true" aria-labelledby="onbTitle">
+    <div class="onboarding-card">
+      <div class="onb-head">
+        <span class="onb-role-badge" id="onbRoleBadge">Setup</span>
+        <span class="onb-step-counter" id="onbStepCounter">1 / 4</span>
+      </div>
+      <h2 id="onbTitle">Bun venit în ELSA Studio</h2>
+      <p id="onbBody" class="muted"></p>
+      <div class="onb-tip is-hidden" id="onbTip"></div>
+      <div class="onb-dots" id="onbDots"></div>
+      <div class="onb-actions">
+        <button class="btn-secondary btn-sm" id="onbSkipBtn" type="button">Sari peste</button>
+        <div class="panel-actions" style="gap:8px;">
+          <button class="btn-secondary btn-sm" id="onbPrevBtn" type="button">Înapoi</button>
+          <button class="btn-primary btn-sm" id="onbNextBtn" type="button">Înainte</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- ================= TOASTS ================= -->
   <div class="toast-container" id="toastContainer" role="status" aria-live="polite"></div>
 
-  <script src="data.js?v=16"></script>
-  <script src="webp.js?v=16"></script>
-  <script src="api.js?v=19"></script>
-  <script src="editors.js?v=16"></script>
-  <script src="app.js?v=20"></script>
+  <script src="data.js?v=21"></script>
+  <script src="webp.js?v=21"></script>
+  <script src="api.js?v=21"></script>
+  <script src="editors.js?v=21"></script>
+  <script src="app.js?v=21"></script>
 </body>
 </html>
