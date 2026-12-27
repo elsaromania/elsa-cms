@@ -581,17 +581,28 @@
   });
 
   // ---------------- BROWSER (LIVE SITE ONLY) ----------------
-  function loadLiveSiteUrl(url) {
+  function normalizeUrl(u) {
+    return String(u || '').trim().replace(/\/+$/, '').toLowerCase();
+  }
+
+  function loadLiveSiteUrl(url, forceReload = false) {
     const cleanUrl = (url || config.blogUrl || 'https://elsaromania.blogspot.com/').trim();
     const input = document.getElementById('previewUrlInput');
     const frame = document.getElementById('livePreviewIframe');
     const extBtn = document.getElementById('openExternalSiteBtn');
     input.value = cleanUrl;
     if (extBtn) extBtn.href = cleanUrl;
-    if (frame && frame.src !== cleanUrl) frame.src = cleanUrl;
+    if (frame && (forceReload || normalizeUrl(frame.getAttribute('src')) !== normalizeUrl(cleanUrl))) {
+      frame.src = cleanUrl;
+    }
   }
 
   function renderBrowserPreview() {
+    const frame = document.getElementById('livePreviewIframe');
+    // Nu reîncărcăm iframe-ul la simpla revenire pe tabul Browser dacă are deja un site încărcat
+    if (frame && frame.getAttribute('src') && !pageBuilderActive && !easyArticleDraft) {
+      return;
+    }
     const input = document.getElementById('previewUrlInput');
     loadLiveSiteUrl(input.value || config.blogUrl);
   }
@@ -1494,7 +1505,6 @@
     const reviewItems = state.articles.filter(a => a.status === 'review');
     const recent = state.backups.slice(0, 6);
     wrap.innerHTML = `
-      <button class="btn-primary btn-sm btn-full" id="sideOpenCalBtn" type="button" style="margin-bottom:8px;">Deschide Calendar Editorial</button>
       ${reviewItems.length ? `
         <div class="side-activity-card">
           <strong>${reviewItems.length} ${reviewItems.length === 1 ? 'articol' : 'articole'} în Review</strong>
@@ -1517,10 +1527,6 @@
         </div>
       `).join('') || '<p class="muted small">Nicio activitate recentă.</p>'}
     `;
-    wrap.querySelector('#sideOpenCalBtn')?.addEventListener('click', () => {
-      activeCollection = 'calendar';
-      renderEditorialCalendar(document.getElementById('cmsMainContent'));
-    });
     wrap.querySelector('#sideJumpReviewBtn')?.addEventListener('click', () => switchTab('review'));
   }
 
@@ -3302,6 +3308,17 @@
       }
       if (api.accessToken) {
         syncBloggerAndDriveQuietly();
+        // Actualizăm poza Google și în sesiunile deja salvate (fără relogin)
+        if (!session.picture) {
+          api.fetchGoogleUserInfo().then(gUser => {
+            if (gUser && gUser.picture) {
+              const u = state.users.find(x => (x.email || '').toLowerCase() === session.email);
+              if (u) u.picture = gUser.picture;
+              api.saveStoredSession(session.email, Object.assign({}, session, { picture: gUser.picture }));
+              persist();
+            }
+          }).catch(() => {});
+        }
       }
       return;
     }
