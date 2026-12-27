@@ -266,6 +266,455 @@
     return defaultState();
   }
 
+  // ---------------- FAZA 6: MULTI-DEVICE DRIVE SYNC, PRESENCE, PDF & GOOGLE DOCS EXPORT ----------------
+  let syncStatus = { mode: 'local', label: 'Mod local (conectează Google)', lastModTime: '', busy: false, pendingPull: false };
+  let onlinePeers = [];
+  let drivePushTimer = 0;
+  let drivePollTimer = 0;
+  let presenceTimer = 0;
+  let syncStarted = false;
+
+  function ensureSyncMeta() {
+    if (!docState.icn.fieldTs || typeof docState.icn.fieldTs !== 'object') docState.icn.fieldTs = {};
+    if (!docState.icn.deletedWsIds || typeof docState.icn.deletedWsIds !== 'object') docState.icn.deletedWsIds = {};
+    if (!docState.icn.resolvedReqIds || typeof docState.icn.resolvedReqIds !== 'object') docState.icn.resolvedReqIds = {};
+  }
+
+  function touchField(key) {
+    ensureSyncMeta();
+    docState.icn.fieldTs[key] = Date.now();
+  }
+
+  function touchWorkshop(w) {
+    if (w) w.updatedAt = Date.now();
+  }
+
+  function buildSyncPayload() {
+    ensureSyncMeta();
+    const clean = JSON.parse(JSON.stringify(docState.icn));
+    // Never bloat shared Drive JSON with giant inline base64 strings (>180KB)
+    ['covers', 'signatures'].forEach(mapKey => {
+      if (!clean[mapKey]) return;
+      Object.keys(clean[mapKey]).forEach(k => {
+        const v = clean[mapKey][k];
+        if (typeof v === 'string' && v.startsWith('data:') && v.length > 180000) {
+          delete clean[mapKey][k];
+        }
+      });
+    });
+    clean.updatedAt = Date.now();
+    clean.updatedBy = window.getElsaActiveUser?.()?.email || '';
+    return clean;
+  }
+
+  function mergeRemoteDocIcn(remote) {
+    if (!remote || typeof remote !== 'object') return false;
+    ensureSyncMeta();
+    const rTs = remote.fieldTs || {};
+    const lTs = docState.icn.fieldTs;
+    let changed = false;
+
+    const scalarKeys = ['eventName', 'edition', 'location', 'term', 'days', 'colorScheme', 'scheduleBlocks', 'openingLetterHtml', 'openingSignName', 'openingSignRole', 'infoIcnHtml', 'infoSpiritHtml'];
+    scalarKeys.forEach(k => {
+      if (remote[k] === undefined) return;
+      const rt = Number(rTs[k] || 0);
+      const lt = Number(lTs[k] || 0);
+      if (rt > lt) {
+        docState.icn[k] = remote[k];
+        lTs[k] = rt;
+        changed = true;
+      }
+    });
+
+    ['covers', 'signatures', 'areaLettersHtml', 'areaSignRoles', 'areaNames', 'areaSplits'].forEach(mapKey => {
+      if (!remote[mapKey] || typeof remote[mapKey] !== 'object') return;
+      if (!docState.icn[mapKey]) docState.icn[mapKey] = {};
+      Object.keys(remote[mapKey]).forEach(subKey => {
+        const fKey = `${mapKey}:${subKey}`;
+        const rt = Number(rTs[fKey] || 0);
+        const lt = Number(lTs[fKey] || 0);
+        if (rt > lt) {
+          docState.icn[mapKey][subKey] = remote[mapKey][subKey];
+          lTs[fKey] = rt;
+          changed = true;
+        }
+      });
+    });
+
+    // Merge tombstones for deleted workshops & resolved Joint requests
+    const cutoff = Date.now() - 30 * 86400000;
+    const delWs = Object.assign({}, remote.deletedWsIds || {}, docState.icn.deletedWsIds || {});
+    Object.keys(delWs).forEach(id => { if (Number(delWs[id]) < cutoff) delete delWs[id]; });
+    docState.icn.deletedWsIds = delWs;
+
+    const resReqs = Object.assign({}, remote.resolvedReqIds || {}, docState.icn.resolvedReqIds || {});
+    Object.keys(resReqs).forEach(id => { if (Number(resReqs[id]) < cutoff) delete resReqs[id]; });
+    docState.icn.resolvedReqIds = resReqs;
+
+    // Per-workshop ID merge (newest updatedAt wins, never resurrects deleted!)
+    const wsMap = new Map();
+    (docState.icn.workshops || []).forEach(w => {
+      if (!delWs[w.id]) wsMap.set(w.id, w);
+      else changed = true;
+    });
+    (remote.workshops || []).forEach(rw => {
+      if (!rw?.id || delWs[rw.id]) return;
+      const lw = wsMap.get(rw.id);
+      if (!lw || Number(rw.updatedAt || 0) > Number(lw.updatedAt || 0)) {
+        wsMap.set(rw.id, rw);
+        changed = true;
+      }
+    });
+    docState.icn.workshops = Array.from(wsMap.values());
+
+    // Per-request ID merge (honors resolved tombstones)
+    const reqMap = new Map();
+    (docState.icn.jointRequests || []).forEach(r => {
+      if (!resReqs[r.id]) reqMap.set(r.id, r);
+      else changed = true;
+    });
+    (remote.jointRequests || []).forEach(rr => {
+      if (!rr?.id || resReqs[rr.id]) return;
+      if (!reqMap.has(rr.id)) {
+        reqMap.set(rr.id, rr);
+        changed = true;
+      }
+    });
+    docState.icn.jointRequests = Array.from(reqMap.values());
+
+    return changed;
+  }
+
+  function updateSyncStripDom() {
+    const el = document.getElementById('dsSyncStatusWrap');
+    if (!el) return;
+    const dotCls = syncStatus.busy ? 'is-busy' : (syncStatus.mode === 'drive' ? 'is-ok' : 'is-off');
+    const peersHtml = onlinePeers.length
+      ? `<div class="ds-peers-line"><span class="ds-peer-dot"></span>Online: ${esc(onlinePeers.map(p => `${p.area === 'GENERAL' ? 'Gen' : p.area} (${p.name})`).join(', '))}</div>`
+      : '';
+    el.innerHTML = `
+      <div class="ds-sync-row">
+        <span class="ds-sync-ind ${dotCls}" title="${esc(syncStatus.label)}"><i></i><span>${esc(syncStatus.label)}</span></span>
+        <button class="ds-sync-btn" id="dsManualSyncBtn" type="button" title="Sincronizează acum cu echipa (Google Drive)">↻</button>
+      </div>
+      ${peersHtml}`;
+    el.querySelector('#dsManualSyncBtn')?.addEventListener('click', () => syncWithDriveNow(true));
+  }
+
+  function isUserActivelyEditingText() {
+    const ae = document.activeElement;
+    if (!ae) return false;
+    const canvas = document.getElementById('docStudioCanvas');
+    if (!canvas || !canvas.contains(ae)) return false;
+    return ae.isContentEditable || ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA';
+  }
+
+  function fmtNowTime() {
+    const d = new Date();
+    return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  }
+
+  async function syncWithDriveNow(manual = false) {
+    if (!window.ELSA_API?.accessToken) {
+      syncStatus = { ...syncStatus, mode: 'local', label: 'Mod local (conectează Google)', busy: false };
+      updateSyncStripDom();
+      if (manual) toast('Conectează-te cu Google pentru sincronizare între dispozitive.', 'info');
+      return;
+    }
+    if (syncStatus.busy) return;
+    syncStatus.busy = true;
+    syncStatus.label = 'Se sincronizează...';
+    updateSyncStripDom();
+    try {
+      const cfg = window.ELSA_API.loadConfig();
+      const remoteObj = await window.ELSA_API.loadDocStudioFromDrive(cfg);
+      if (remoteObj?.data) {
+        const changed = mergeRemoteDocIcn(remoteObj.data);
+        syncStatus.lastModTime = remoteObj.modifiedTime || '';
+        localStorage.setItem(DOCS_KEY, JSON.stringify(docState));
+        if (changed) {
+          if (isUserActivelyEditingText() && !manual) {
+            syncStatus.pendingPull = true;
+          } else {
+            renderAll();
+          }
+        }
+      }
+      const saved = await window.ELSA_API.saveDocStudioToDrive(cfg, buildSyncPayload());
+      syncStatus.mode = 'drive';
+      syncStatus.lastModTime = saved?.modifiedTime || syncStatus.lastModTime;
+      syncStatus.label = `Salvat Drive · ${fmtNowTime()}`;
+      if (manual) toast('Sincronizat cu întreaga echipă (Google Drive)!', 'success');
+    } catch (err) {
+      syncStatus.label = 'Eroare sync Drive';
+      if (manual) toast(`Sync Drive: ${err.message}`, 'warn');
+    } finally {
+      syncStatus.busy = false;
+      updateSyncStripDom();
+    }
+  }
+
+  function scheduleDrivePush() {
+    if (!window.ELSA_API?.accessToken) return;
+    clearTimeout(drivePushTimer);
+    drivePushTimer = setTimeout(() => { syncWithDriveNow(false); }, 1500);
+  }
+
+  async function pollDriveChanges() {
+    if (document.hidden || !window.ELSA_API?.accessToken || syncStatus.busy) return;
+    const canvas = document.getElementById('docStudioCanvas');
+    if (!canvas || canvas.classList.contains('is-hidden')) return;
+    try {
+      const cfg = window.ELSA_API.loadConfig();
+      const meta = await window.ELSA_API.getDocStudioMetaFromDrive(cfg);
+      if (meta?.modifiedTime && meta.modifiedTime !== syncStatus.lastModTime) {
+        const remoteObj = await window.ELSA_API.loadDocStudioFromDrive(cfg);
+        if (remoteObj?.data) {
+          syncStatus.lastModTime = remoteObj.modifiedTime || meta.modifiedTime;
+          const changed = mergeRemoteDocIcn(remoteObj.data);
+          localStorage.setItem(DOCS_KEY, JSON.stringify(docState));
+          syncStatus.mode = 'drive';
+          syncStatus.label = `Actualizat · ${fmtNowTime()}`;
+          if (changed) {
+            if (isUserActivelyEditingText()) syncStatus.pendingPull = true;
+            else renderAll();
+          }
+          updateSyncStripDom();
+        }
+      }
+    } catch (_) {}
+  }
+
+  async function heartbeatPresence() {
+    if (document.hidden || !window.ELSA_API?.accessToken) return;
+    const canvas = document.getElementById('docStudioCanvas');
+    if (!canvas || canvas.classList.contains('is-hidden')) return;
+    try {
+      const user = window.getElsaActiveUser?.() || {};
+      const email = (user.email || '').toLowerCase();
+      if (!email) return;
+      const cfg = window.ELSA_API.loadConfig();
+      const cur = (await window.ELSA_API.loadDocPresenceFromDrive(cfg)) || {};
+      const now = Date.now();
+      cur[email] = {
+        name: user.name || email.split('@')[0],
+        area: docState.activeScope === 'GENERAL' ? 'GENERAL' : docState.activeArea,
+        page: docState.activeIcnPage,
+        ts: now
+      };
+      // Prune stale entries > 2 min
+      Object.keys(cur).forEach(k => { if (!cur[k]?.ts || now - cur[k].ts > 120000) delete cur[k]; });
+      await window.ELSA_API.saveDocPresenceToDrive(cfg, cur);
+      onlinePeers = Object.keys(cur)
+        .filter(k => k !== email && now - cur[k].ts < 90000)
+        .map(k => cur[k]);
+      updateSyncStripDom();
+    } catch (_) {}
+  }
+
+  function startCollabSync() {
+    if (!syncStarted) {
+      syncStarted = true;
+      drivePollTimer = setInterval(pollDriveChanges, 12000);
+      presenceTimer = setInterval(heartbeatPresence, 28000);
+      document.addEventListener('focusout', () => {
+        if (syncStatus.pendingPull) {
+          syncStatus.pendingPull = false;
+          setTimeout(() => { if (!isUserActivelyEditingText()) renderAll(); }, 100);
+        }
+      });
+    }
+    if (window.ELSA_API?.accessToken) {
+      syncWithDriveNow(false);
+      setTimeout(heartbeatPresence, 2000);
+    } else {
+      syncStatus = { ...syncStatus, mode: 'local', label: 'Mod local (conectează Google)', busy: false };
+      updateSyncStripDom();
+    }
+  }
+
+  // ---------------- FULL EXPORT: PRINT / PDF A4 + CLEAN GOOGLE DOCS (NO `Geo` FONT!) ----------------
+  function buildScheduleTableHtmlForExport(areaCode = null, forDocs = false) {
+    const cs = docState.icn.colorScheme || DEFAULT_COLOR_SCHEME;
+    const dayTimelines = [0, 1, 2, 3].map(d => {
+      const dayName = docState.icn.days[d];
+      const genBlocks = docState.icn.scheduleBlocks[d] || [];
+      const slots = Array.from({ length: 32 }, () => ({ type: 'free' }));
+      for (const b of genBlocks) {
+        for (let r = b.start; r < Math.min(32, b.start + b.span); r++) {
+          slots[r] = areaCode && b.cat === 'workshops' ? { type: 'ws-empty' } : { type: 'blk', blk: b };
+        }
+      }
+      if (areaCode) {
+        getAreaWorkshops(areaCode).filter(w => w.day === dayName).forEach(w => {
+          const tr = parseTimeRangeToSlots(w.time);
+          if (!tr) return;
+          for (let r = tr.start; r < tr.end; r++) slots[r] = { type: 'ws', ws: w };
+        });
+      }
+      return slots;
+    });
+
+    const fontWrap = txt => forDocs ? `<font face="Times New Roman">${txt}</font>` : txt;
+    const rows = TIME_SLOTS.map((slot, r) => {
+      const tds = [0, 1, 2, 3].map(d => {
+        const cur = dayTimelines[d][r];
+        const prev = r > 0 ? dayTimelines[d][r - 1] : null;
+        const samePrev = prev && prev.type === cur.type && (
+          (cur.type === 'blk' && prev.blk === cur.blk) ||
+          (cur.type === 'ws' && prev.ws.id === cur.ws.id) ||
+          cur.type === 'ws-empty' || cur.type === 'free'
+        );
+        if (samePrev) return '';
+        let endR = r + 1;
+        while (endR < 32) {
+          const nxt = dayTimelines[d][endR];
+          const same = nxt.type === cur.type && (
+            (cur.type === 'blk' && nxt.blk === cur.blk) ||
+            (cur.type === 'ws' && nxt.ws.id === cur.ws.id) ||
+            cur.type === 'ws-empty' || cur.type === 'free'
+          );
+          if (!same) break;
+          endR++;
+        }
+        const span = endR - r;
+        if (cur.type === 'blk') {
+          const bg = cs[cur.blk.cat || 'free'] || '#FFFFFF';
+          return `<td rowspan="${span}" style="background:${bg};color:${contrastText(bg)};border:1px solid #334155;text-align:center;vertical-align:middle;font-size:10px;padding:2px;">${fontWrap(esc(cur.blk.label || ''))}</td>`;
+        }
+        if (cur.type === 'ws') {
+          const bg = cs.workshops || '#FFBC85';
+          const jList = Array.isArray(cur.ws.jointAreas) ? cur.ws.jointAreas.filter(Boolean) : [];
+          const jLine = jList.length ? `<br><i style="font-size:9px;">joint ${esc([cur.ws.ownerArea, ...jList].join(' × '))}</i>` : '';
+          return `<td rowspan="${span}" style="background:${bg};color:${contrastText(bg)};border:1px solid #334155;text-align:center;vertical-align:middle;font-size:10px;font-weight:bold;padding:2px;">${fontWrap(esc(cur.ws.title || 'Atelier') + jLine)}</td>`;
+        }
+        return `<td rowspan="${span}" style="background:#FFFFFF;border:1px solid #334155;padding:2px;">&nbsp;</td>`;
+      }).join('');
+      return `<tr style="height:22px;"><th style="border:1px solid #334155;font-size:9.5px;width:82px;background:#FFFFFF;padding:1px 3px;white-space:nowrap;">${fontWrap(slot)}</th>${tds}</tr>`;
+    }).join('');
+
+    return `<table style="width:100%;border-collapse:collapse;table-layout:fixed;"><thead><tr><th style="border:1px solid #334155;background:#f8fafc;width:82px;font-size:10.5px;padding:4px;">${fontWrap('Ora')}</th>${docState.icn.days.map(d => `<th style="border:1px solid #334155;background:#f8fafc;font-size:10.5px;padding:4px;">${fontWrap(esc(d))}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table>`;
+  }
+
+  function buildFullPrintDocumentHtml() {
+    const icn = docState.icn;
+    const headTop = `<div class="p-top"><div>${esc(icn.eventName)} ${esc(icn.edition)}</div><div>${esc(icn.location)}</div></div>`;
+    const footLogo = `<div class="p-foot"><img src="${ELSA_LOGO_URL}" alt="ELSA România" /></div>`;
+    const page = (body, cls = '') => `<section class="p-a4 ${cls}">${headTop}<div class="p-body">${body}</div>${footLogo}</section>`;
+    const coverPage = url => url ? `<section class="p-a4 p-cover"><img src="${esc(url)}" alt="Copertă" /></section>` : '';
+
+    const pages = [];
+    pages.push(coverPage(icn.covers?.main));
+    pages.push(page(`<h2 class="p-h-center">PROGRAM GENERAL</h2>${buildScheduleTableHtmlForExport(null, false)}`, 'p-sched'));
+    pages.push(page(`
+      <div class="p-text">${icn.openingLetterHtml || defaultOpeningLetterHtml()}</div>
+      <div class="p-sign">
+        ${icn.signatures?.main ? `<img src="${esc(icn.signatures.main)}" alt="Semnătură" />` : ''}
+        <div><strong>${esc(icn.openingSignName || '')}</strong></div>
+        <div><em>${esc(icn.openingSignRole || '')}</em></div>
+      </div>`));
+    pages.push(page(`<div class="p-text">${icn.infoIcnHtml || defaultInfoIcnHtml(icn.edition)}</div>`));
+    pages.push(page(`<div class="p-text">${icn.infoSpiritHtml || defaultInfoSpiritHtml()}</div>`));
+    const names = icn.areaNames || defaultAreaNames();
+    pages.push(page(`
+      <h2 class="ds-sec-title">Următoarele Ateliere de Lucru vor fi susținute la această Întrunire a Consiliului Național ELSA România:</h2>
+      <ul class="ds-a4-ul ds-areas-ul">${AREAS.map(a => `<li><strong>${esc(a.label)}:</strong> Susținut de ${esc(a.roRole)}, ${esc(names[a.code] || a.defName)}, la care vor participa ${esc(a.members)}.</li>`).join('')}</ul>`));
+
+    AREAS.forEach(a => {
+      pages.push(coverPage(icn.covers?.[a.code]));
+      pages.push(page(`<h2 class="p-h-center">PROGRAM ${esc(a.code)}</h2>${buildScheduleTableHtmlForExport(a.code, false)}`, 'p-sched'));
+      pages.push(page(`
+        <div class="p-text">${getAreaLetterHtml(a)}</div>
+        <div class="p-sign">
+          ${icn.signatures?.[a.code] ? `<img src="${esc(icn.signatures[a.code])}" alt="Semnătură" />` : ''}
+          <div><strong>${esc(names[a.code] || a.defName)},</strong></div>
+          <div><em>${esc(icn.areaSignRoles?.[a.code] || `${a.roRole} ${icn.term}`)}</em></div>
+        </div>`));
+      paginateWorkshops(getAreaWorkshops(a.code)).forEach(pObj => {
+        pages.push(page(pObj.items.map(w => `
+          <div style="margin-bottom:40px;">
+            <div style="text-align:right;font-size:15.5px;line-height:1.45;"><strong>${esc(w.day)}</strong><br><em><strong>${esc(workshopDisplayTitle(w))}</strong>, ${esc(w.time)}</em></div>
+            <div style="height:1px;background:#092F87;margin:10px 0 18px;"></div>
+            <p class="ds-a4-p"><strong>Scop:</strong> ${esc(w.scope || '')}</p>
+            <p class="ds-a4-p" style="margin-bottom:4px;"><strong>Mijloace:</strong></p>
+            <ul class="ds-a4-ul">${(w.means || []).map(m => `<li>${esc(m)}</li>`).join('')}</ul>
+          </div>`).join('')));
+      });
+    });
+
+    return `<!DOCTYPE html><html lang="ro"><head><meta charset="utf-8"><title>Materiale ICN ${esc(icn.edition)} — ${esc(icn.location)}</title>
+<link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,600;0,700;0,800;1,400;1,700&display=swap" rel="stylesheet">
+<style>
+@page { size: A4 portrait; margin: 0; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #1e293b; font-family: 'EB Garamond', 'Times New Roman', serif; color: #000; }
+.p-a4 { width: 210mm; height: 297mm; margin: 10mm auto; background: #fff; padding: 12mm 18mm 10mm; display: flex; flex-direction: column; justify-content: space-between; page-break-after: always; overflow: hidden; }
+.p-a4.p-sched { padding: 9mm 11mm 8mm; }
+.p-a4.p-cover { padding: 0; }
+.p-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.p-top { text-align: center; font-size: 9pt; letter-spacing: 0.04em; margin-bottom: 16mm; }
+.p-sched .p-top { margin-bottom: 4mm; }
+.p-body { flex: 1; }
+.p-foot { text-align: center; margin-top: 6mm; }
+.p-foot img { height: 17mm; object-fit: contain; }
+.p-sched .p-foot img { height: 13mm; }
+.p-h-center { font-weight: 800; font-size: 21pt; text-align: center; margin: 0 0 4mm; }
+.ds-sec-title { font-weight: 800; font-size: 14pt; color: #092F87; margin: 0 0 5mm; }
+.ds-a4-p, .p-text p { font-size: 11.5pt; line-height: 1.5; margin: 0 0 4mm; }
+.ds-a4-ul { padding-left: 8mm; font-size: 11.5pt; line-height: 1.5; margin: 0; }
+.ds-areas-ul li { margin-bottom: 4.5mm; }
+.ds-finger-rules p { margin: 0 0 1mm; font-size: 11.5pt; }
+.p-sign { text-align: right; margin-top: 8mm; font-size: 11.5pt; }
+.p-sign img { max-height: 20mm; display: inline-block; margin-bottom: 2mm; }
+@media print { body { background: #fff; } .p-a4 { margin: 0; } }
+</style></head><body>${pages.filter(Boolean).join('')}
+<script>window.addEventListener('load', () => { setTimeout(() => window.print(), 350); });<\/script></body></html>`;
+  }
+
+  function openFullPrintPdf() {
+    const win = window.open('', '_blank');
+    if (!win) return toast('Permite ferestrele pop-up pentru a genera PDF-ul A4.', 'warn');
+    win.document.open();
+    win.document.write(buildFullPrintDocumentHtml());
+    win.document.close();
+  }
+
+  // Google Docs export using native Times New Roman (NEVER Georgia -> prevents blocky `Geo` font bug!)
+  function buildCleanGoogleDocsHtml(title, deadline) {
+    const icn = docState.icn;
+    const names = icn.areaNames || defaultAreaNames();
+    const areaSections = AREAS.map(a => {
+      const wsHtml = getAreaWorkshops(a.code).map(w => `
+        <p align="right"><font face="Times New Roman"><b>${esc(w.day)}</b><br><i><b>${esc(workshopDisplayTitle(w))}</b>, ${esc(w.time)}</i></font></p>
+        <hr color="#092F87">
+        <p><font face="Times New Roman"><b>Scop:</b> ${esc(w.scope || '')}</font></p>
+        <p><font face="Times New Roman"><b>Mijloace:</b></font></p>
+        <ul>${(w.means || []).map(m => `<li><font face="Times New Roman">${esc(m)}</font></li>`).join('')}</ul>`).join('');
+      return `
+        <h2><font face="Times New Roman" color="#092F87">${esc(a.label)}</font></h2>
+        ${buildScheduleTableHtmlForExport(a.code, true)}
+        <br><div><font face="Times New Roman">${getAreaLetterHtml(a)}</font></div>
+        <p align="right"><font face="Times New Roman"><b>${esc(names[a.code] || a.defName)},</b><br><i>${esc(icn.areaSignRoles?.[a.code] || `${a.roRole} ${icn.term}`)}</i></font></p>
+        ${wsHtml}`;
+    }).join('<br><hr><br>');
+
+    return `<!DOCTYPE html><html><head><meta charset="utf-8"></head>
+<body style="font-family: Times New Roman; color: #000000;">
+<h1 align="center"><font face="Times New Roman" color="#092F87">${esc(title)}</font></h1>
+<p align="center"><font face="Times New Roman">Deadline completare Birou Național: <b>${esc(deadline)}</b></font></p>
+<h2><font face="Times New Roman" color="#092F87">Program General</font></h2>
+${buildScheduleTableHtmlForExport(null, true)}
+<h2><font face="Times New Roman" color="#092F87">Scrisoare de deschidere</font></h2>
+<div><font face="Times New Roman">${icn.openingLetterHtml || defaultOpeningLetterHtml()}</font></div>
+<p align="right"><font face="Times New Roman"><b>${esc(icn.openingSignName || '')}</b><br><i>${esc(icn.openingSignRole || '')}</i></font></p>
+<div><font face="Times New Roman">${icn.infoIcnHtml || defaultInfoIcnHtml(icn.edition)}</font></div>
+<div><font face="Times New Roman">${icn.infoSpiritHtml || defaultInfoSpiritHtml()}</font></div>
+<h2><font face="Times New Roman" color="#092F87">Lista Atelierelor</font></h2>
+<ul>${AREAS.map(a => `<li><font face="Times New Roman"><b>${esc(a.label)}:</b> Susținut de ${esc(a.roRole)}, ${esc(names[a.code] || a.defName)}, la care vor participa ${esc(a.members)}.</font></li>`).join('')}</ul>
+${areaSections}
+</body></html>`;
+  }
+
   let saveTimer = 0;
   let saveDirty = false;
   function save(immediate = false) {
@@ -276,8 +725,9 @@
       try {
         localStorage.setItem(DOCS_KEY, JSON.stringify(docState));
       } catch (_) {
-        toast('Spațiul local al browserului este plin pentru imagini atât de mari. Coperta rămâne activă în sesiunea curentă până la sincronizarea pe Drive (Faza 6).', 'warn');
+        toast('Spațiul local al browserului este plin pentru poze atât de mari. Conectează Google pentru salvare nelimitată în Drive.', 'warn');
       }
+      scheduleDrivePush();
     };
     clearTimeout(saveTimer);
     if (immediate) flush();
@@ -513,6 +963,7 @@
         const val = spanEl.textContent || '';
         blk.label = val;
         if (txtInp) txtInp.value = val;
+        touchField('scheduleBlocks');
         save();
       };
       const finish = (restore = false) => {
@@ -525,6 +976,7 @@
         spanEl.textContent = finalVal;
         blk.label = finalVal;
         if (txtInp) txtInp.value = finalVal;
+        touchField('scheduleBlocks');
         save(true);
       };
       const onKey = e => {
@@ -544,8 +996,9 @@
         const newDay = inp.value.trim() || oldDay;
         if (newDay !== oldDay) {
           docState.icn.days[di] = newDay;
+          touchField('days');
           // Migrate all workshops on oldDay so none silently vanish from Orar arie or Breakdown!
-          (docState.icn.workshops || []).forEach(ws => { if (ws.day === oldDay) ws.day = newDay; });
+          (docState.icn.workshops || []).forEach(ws => { if (ws.day === oldDay) { ws.day = newDay; touchWorkshop(ws); } });
         }
         save(true);
         syncInspectorFromSelection(canvas);
@@ -557,6 +1010,7 @@
         const cat = inp.dataset.dsColor;
         const val = inp.value;
         docState.icn.colorScheme[cat] = val;
+        touchField('colorScheme');
         const fg = contrastText(val);
         // Patch matching cells in place so dragging the native color picker never tears down the DOM
         canvas.querySelectorAll(`.ds-sg-cell[data-sg-cat="${cat}"]`).forEach(td => {
@@ -634,6 +1088,7 @@
       list.push({ id: `b-${rng.lo}-${Date.now().toString(36)}`, start: rng.lo, span: rng.span, label, cat });
       list.sort((a, b) => a.start - b.start);
       docState.icn.scheduleBlocks[rng.dayIdx] = list;
+      touchField('scheduleBlocks');
       save(true);
       renderCanvas();
     };
@@ -646,12 +1101,14 @@
       const exact = findExactBlock(rng.dayIdx, rng.lo, rng.hi);
       if (exact) {
         exact.label = val;
+        touchField('scheduleBlocks');
         const txtEl = canvas.querySelector(`.ds-sg-cell[data-sg-d="${rng.dayIdx}"][data-sg-r="${exact.start}"] .ds-sg-txt`);
         if (txtEl) txtEl.textContent = val;
         save();
       } else if (rng.span === 1) {
         const blk = ensureSingleBlock(rng.dayIdx, rng.lo, catSel?.value || 'free');
         blk.label = val;
+        touchField('scheduleBlocks');
         const td = canvas.querySelector(`.ds-sg-cell[data-sg-d="${rng.dayIdx}"][data-sg-r="${rng.lo}"]`);
         const txtEl = td?.querySelector('.ds-sg-txt');
         if (txtEl) txtEl.textContent = val;
@@ -676,6 +1133,7 @@
       const exact = findExactBlock(rng.dayIdx, rng.lo, rng.hi);
       if (exact) {
         exact.cat = catSel.value;
+        touchField('scheduleBlocks');
         const td = canvas.querySelector(`.ds-sg-cell[data-sg-d="${rng.dayIdx}"][data-sg-r="${exact.start}"]`);
         if (td) {
           const bg = (docState.icn.colorScheme || DEFAULT_COLOR_SCHEME)[catSel.value] || '#FFFFFF';
@@ -712,6 +1170,7 @@
       list.sort((a, b) => a.start - b.start);
       docState.icn.scheduleBlocks[rng.dayIdx] = list;
       selState.endRow = rng.lo;
+      touchField('scheduleBlocks');
       save(true);
       renderCanvas();
       toast('Celule separate (Unmerge)!', 'info');
@@ -906,6 +1365,7 @@
       </div>
 
       <div class="ds-side-footer">
+        <div id="dsSyncStatusWrap" class="ds-sync-wrap"></div>
         ${docUrl
           ? `<a class="btn-primary btn-full btn-sm" href="${esc(docUrl)}" target="_blank" rel="noopener" style="text-decoration:none;">Google Docs Live ↗</a>`
           : `<button class="btn-primary btn-full btn-sm" id="dsNewDocBtn" type="button">+ Creează Google Docs ↗</button>`}
@@ -914,6 +1374,7 @@
       </div>
     `;
 
+    updateSyncStripDom();
     side.querySelectorAll('[data-ds-page]').forEach(b => b.addEventListener('click', () => {
       const key = b.dataset.dsPage;
       docState.activeIcnPage = key;
@@ -923,12 +1384,12 @@
       renderAll();
       document.getElementById('dsPagesScroll')?.scrollTo({ top: 0, behavior: 'auto' });
     }));
-    side.querySelector('#dsEdition')?.addEventListener('input', e => { docState.icn.edition = e.target.value; save(); renderCanvas(); });
-    side.querySelector('#dsLocation')?.addEventListener('input', e => { docState.icn.location = e.target.value; save(); renderCanvas(); });
+    side.querySelector('#dsEdition')?.addEventListener('input', e => { docState.icn.edition = e.target.value; touchField('edition'); save(); renderCanvas(); });
+    side.querySelector('#dsLocation')?.addEventListener('input', e => { docState.icn.location = e.target.value; touchField('location'); save(); renderCanvas(); });
     side.querySelector('#dsRepEd')?.addEventListener('input', e => { docState.report.edition = e.target.value; save(); renderCanvas(); });
     side.querySelector('#dsRepTerm')?.addEventListener('input', e => { docState.report.term = e.target.value; save(); renderCanvas(); });
     side.querySelector('#dsNewDocBtn')?.addEventListener('click', openNewDocSetup);
-    side.querySelector('#dsOpenPrintTab')?.addEventListener('click', () => toast('Exportul complet PDF A4 se activează în Faza 6.', 'info'));
+    side.querySelector('#dsOpenPrintTab')?.addEventListener('click', openFullPrintPdf);
     side.querySelector('#dsExitBtn')?.addEventListener('click', () => window.exitElsaDocStudio?.());
   }
 
@@ -1169,6 +1630,7 @@
     addRows.forEach(r => set.add(r));
     removeRows.forEach(r => set.delete(r));
     docState.icn.areaSplits[areaCode][dayIdx] = Array.from(set).sort((a, b) => a - b);
+    touchField(`areaSplits:${areaCode}`);
   }
 
   function isGeneralLockedRow(dayIdx, row) {
@@ -1224,7 +1686,8 @@
       time: timeStr || '10:00-12:00',
       title: 'Atelier nou',
       scope: 'Descrie pe scurt obiectivul și rezultatul așteptat al atelierului.',
-      means: ['Prezentare interactivă;', 'Discuții libere;', 'Brainstorming.']
+      means: ['Prezentare interactivă;', 'Discuții libere;', 'Brainstorming.'],
+      updatedAt: Date.now()
     };
     if (!Array.isArray(docState.icn.workshops)) docState.icn.workshops = [];
     docState.icn.workshops.push(ws);
@@ -1614,14 +2077,18 @@
           });
         }
         const removedIds = new Set(removedOwned.map(x => x.id));
+        ensureSyncMeta();
+        removedIds.forEach(id => { docState.icn.deletedWsIds[id] = Date.now(); });
+        docState.icn.resolvedReqIds[reqId] = Date.now();
         docState.icn.workshops = docState.icn.workshops.filter(x => !removedIds.has(x.id));
         removedIds.forEach(pruneJointRequestsForWorkshop);
         detachedJoints.forEach(oid => {
           const ow = findWorkshopById(oid);
-          if (ow) ow.jointAreas = (ow.jointAreas || []).filter(c => c !== toArea);
+          if (ow) { ow.jointAreas = (ow.jointAreas || []).filter(c => c !== toArea); touchWorkshop(ow); }
         });
 
         if (!senderWs.jointAreas.includes(toArea)) senderWs.jointAreas.push(toArea);
+        touchWorkshop(senderWs);
         docState.icn.jointRequests = (docState.icn.jointRequests || []).filter(r => r.id !== reqId);
         activeWsId = senderWs.id;
         syncSelectionToWorkshop(senderWs);
@@ -1631,11 +2098,14 @@
 
         if (typeof window.elsaUndoToast === 'function' && (removedOwned.length || detachedJoints.length)) {
           window.elsaUndoToast(`Cerere Joint acceptată — sincronizat cu ${senderWs.ownerArea}`, () => {
+            ensureSyncMeta();
             senderWs.jointAreas = (senderWs.jointAreas || []).filter(c => c !== toArea);
+            touchWorkshop(senderWs);
+            removedOwned.forEach(ro => { delete docState.icn.deletedWsIds[ro.id]; touchWorkshop(ro); });
             docState.icn.workshops.push(...removedOwned);
             detachedJoints.forEach(oid => {
               const ow = findWorkshopById(oid);
-              if (ow && !(ow.jointAreas || []).includes(toArea)) ow.jointAreas.push(toArea);
+              if (ow && !(ow.jointAreas || []).includes(toArea)) { ow.jointAreas.push(toArea); touchWorkshop(ow); }
             });
             save(true);
             renderCanvas();
@@ -1651,6 +2121,8 @@
       btn.addEventListener('click', () => {
         clearHover();
         const reqId = btn.dataset.jrDecline;
+        ensureSyncMeta();
+        docState.icn.resolvedReqIds[reqId] = Date.now();
         docState.icn.jointRequests = (docState.icn.jointRequests || []).filter(r => r.id !== reqId);
         save(true);
         renderCanvas();
@@ -1695,6 +2167,7 @@
     const titleInp = canvas.querySelector('#dsWsTitleInp');
     titleInp?.addEventListener('input', () => {
       w.title = titleInp.value;
+      touchWorkshop(w);
       syncJointRequestsForWorkshop(w);
       // Live update title in both Orar arie and Breakdown paper!
       canvas.querySelectorAll(`[data-as-ws="${w.id}"] .ds-sg-txt`).forEach(el => { el.textContent = w.title || 'Atelier'; });
@@ -1711,6 +2184,7 @@
         return toast(check.reason, 'warn');
       }
       w.day = nextDay;
+      touchWorkshop(w);
       syncJointRequestsForWorkshop(w);
       syncSelectionToWorkshop(w);
       save(true);
@@ -1733,6 +2207,7 @@
         return toast(check.reason, 'warn');
       }
       w.time = nextTime;
+      touchWorkshop(w);
       syncJointRequestsForWorkshop(w);
       syncSelectionToWorkshop(w);
       save(true);
@@ -1749,10 +2224,13 @@
         const idx = w.jointAreas.indexOf(code);
         if (idx >= 0) {
           w.jointAreas.splice(idx, 1);
+          touchWorkshop(w);
           toast(`Eliminat ${code} din joint.`, 'info');
         } else {
           const existingReq = findPendingJointRequest(w.id, code);
           if (existingReq) {
+            ensureSyncMeta();
+            docState.icn.resolvedReqIds[existingReq.id] = Date.now();
             docState.icn.jointRequests = docState.icn.jointRequests.filter(r => r.id !== existingReq.id);
             toast(`Cerere Joint anulată pentru ${code}.`, 'info');
             save(true);
@@ -1781,6 +2259,7 @@
             return toast(`Cerere de Joint trimisă către ${code} (${w.day.split(',')[0]}, ${w.time}).`, 'info');
           }
           w.jointAreas.push(code);
+          touchWorkshop(w);
           toast(`Sincronizat Joint cu ${code}!`, 'success');
         }
         save(true);
@@ -1791,6 +2270,8 @@
 
     canvas.querySelector('#dsDelWsBtn')?.addEventListener('click', () => {
       const snapshot = JSON.parse(JSON.stringify(w));
+      ensureSyncMeta();
+      docState.icn.deletedWsIds[w.id] = Date.now();
       const idx = docState.icn.workshops.findIndex(x => x.id === w.id);
       if (idx >= 0) docState.icn.workshops.splice(idx, 1);
       pruneJointRequestsForWorkshop(w.id);
@@ -1801,6 +2282,8 @@
       refreshAreaPillCounts(canvas);
       if (typeof window.elsaUndoToast === 'function') {
         window.elsaUndoToast(`Atelier „${snapshot.title}” șters`, () => {
+          delete docState.icn.deletedWsIds[snapshot.id];
+          touchWorkshop(snapshot);
           docState.icn.workshops.push(snapshot);
           activeWsId = snapshot.id;
           save(true);
@@ -1892,12 +2375,17 @@
         }
         updateAreaSplits(areaObj.code, d, [], removeRows);
         primary.time = rngStr;
+        touchWorkshop(primary);
+        syncJointRequestsForWorkshop(primary);
         activeWsId = primary.id;
         if (removed.length) {
           const snap = JSON.parse(JSON.stringify(removed));
+          ensureSyncMeta();
+          removedIds.forEach(id => { docState.icn.deletedWsIds[id] = Date.now(); pruneJointRequestsForWorkshop(id); });
           docState.icn.workshops = docState.icn.workshops.filter(x => !removedIds.has(x.id));
           if (typeof window.elsaUndoToast === 'function') {
             window.elsaUndoToast(`${removed.length} atelier(e) unite în „${primary.title}”`, () => {
+              snap.forEach(s => { delete docState.icn.deletedWsIds[s.id]; touchWorkshop(s); });
               docState.icn.workshops.push(...snap);
               save(true);
               renderCanvas();
@@ -1928,6 +2416,8 @@
       });
       if (exactWs) {
         exactWs.time = slotsToTimeRange(asSel.lo, asSel.lo + 1);
+        touchWorkshop(exactWs);
+        syncJointRequestsForWorkshop(exactWs);
         activeWsId = exactWs.id;
       }
       asSel.hi = asSel.lo;
@@ -2024,6 +2514,7 @@
           span.focus();
           const onIn = () => {
             ws.title = span.textContent || '';
+            touchWorkshop(ws);
             const ti = canvas.querySelector('#dsWsTitleInp');
             if (ti) ti.value = ws.title;
             save();
@@ -2034,6 +2525,7 @@
             span.contentEditable = 'false';
             td.classList.remove('is-editing');
             ws.title = (span.textContent || '').trim() || 'Atelier';
+            touchWorkshop(ws);
             span.textContent = ws.title;
             save(true);
           };
@@ -2082,6 +2574,7 @@
           const ws = findWorkshopById(el.dataset.bdTitle);
           if (!ws) return;
           ws.title = (el.textContent || '').replace(/\s*\(joint [^)]+\)\s*/i, '').trim();
+          touchWorkshop(ws);
           const ti = canvas.querySelector('#dsWsTitleInp');
           if (ti && activeWsId === ws.id) ti.value = ws.title;
           save();
@@ -2093,6 +2586,7 @@
           const ws = findWorkshopById(el.dataset.bdScope);
           if (!ws) return;
           ws.scope = el.textContent || '';
+          touchWorkshop(ws);
           save();
         });
       });
@@ -2103,6 +2597,7 @@
           if (!ws) return;
           const items = Array.from(ul.querySelectorAll('li')).map(li => (li.textContent || '').trim()).filter(Boolean);
           ws.means = items.length ? items : [ul.textContent.trim()].filter(Boolean);
+          touchWorkshop(ws);
           save();
         });
       });
@@ -2248,9 +2743,9 @@
     if (editBody) {
       let lastH = editBody.closest('.ds-a4')?.scrollHeight || 1060;
       editBody.addEventListener('input', () => {
-        if (pg === 'letter') docState.icn.openingLetterHtml = editBody.innerHTML;
-        else if (pg === 'info-icn') docState.icn.infoIcnHtml = editBody.innerHTML;
-        else if (pg === 'info-spirit') docState.icn.infoSpiritHtml = editBody.innerHTML;
+        if (pg === 'letter') { docState.icn.openingLetterHtml = editBody.innerHTML; touchField('openingLetterHtml'); }
+        else if (pg === 'info-icn') { docState.icn.infoIcnHtml = editBody.innerHTML; touchField('infoIcnHtml'); }
+        else if (pg === 'info-spirit') { docState.icn.infoSpiritHtml = editBody.innerHTML; touchField('infoSpiritHtml'); }
         save();
         const curH = editBody.closest('.ds-a4')?.scrollHeight || lastH;
         if (Math.abs(curH - lastH) > 18) { lastH = curH; fitA4Frames(); }
@@ -2258,15 +2753,18 @@
     }
     canvas.querySelector('#dsSignName')?.addEventListener('input', e => {
       docState.icn.openingSignName = e.target.textContent || '';
+      touchField('openingSignName');
       save();
     });
     canvas.querySelector('#dsSignRole')?.addEventListener('input', e => {
       docState.icn.openingSignRole = e.target.textContent || '';
+      touchField('openingSignRole');
       save();
     });
     canvas.querySelectorAll('[data-ds-area-name]').forEach(el => {
       el.addEventListener('input', () => {
         docState.icn.areaNames[el.dataset.dsAreaName] = el.textContent || '';
+        touchField(`areaNames:${el.dataset.dsAreaName}`);
         save();
       });
     });
@@ -2282,6 +2780,7 @@
       let lastH = areaLetterBody.closest('.ds-a4')?.scrollHeight || 1123;
       areaLetterBody.addEventListener('input', () => {
         docState.icn.areaLettersHtml[areaObj.code] = areaLetterBody.innerHTML;
+        touchField(`areaLettersHtml:${areaObj.code}`);
         save();
         const curH = areaLetterBody.closest('.ds-a4')?.scrollHeight || lastH;
         if (Math.abs(curH - lastH) > 18) { lastH = curH; fitA4Frames(); }
@@ -2289,23 +2788,33 @@
     }
     canvas.querySelector('#dsAreaSignName')?.addEventListener('input', e => {
       docState.icn.areaNames[areaObj.code] = (e.target.textContent || '').replace(/,\s*$/, '').trim();
+      touchField(`areaNames:${areaObj.code}`);
       save();
     });
     canvas.querySelector('#dsAreaSignRole')?.addEventListener('input', e => {
       docState.icn.areaSignRoles[areaObj.code] = e.target.textContent || '';
+      touchField(`areaSignRoles:${areaObj.code}`);
       save();
     });
     canvas.querySelectorAll('[data-ds-sig-upload]').forEach(inp => {
       inp.addEventListener('change', async () => {
         const f = inp.files?.[0];
         if (!f || !f.type.startsWith('image/')) return;
+        const key = inp.dataset.dsSigUpload;
         try {
-          const dataUrl = await readFileOriginalDataUrl(f);
+          let finalUrl = '';
+          if (window.ELSA_API?.accessToken) {
+            toast(`Se încarcă semnătura în Drive (${f.name})...`, 'info');
+            const uploaded = await window.ELSA_API.uploadOriginalAssetToDrive(f, window.ELSA_API.loadConfig(), 'covers');
+            finalUrl = uploaded?.url || '';
+          }
+          if (!finalUrl) finalUrl = await readFileOriginalDataUrl(f);
           if (!docState.icn.signatures) docState.icn.signatures = { main: '' };
-          docState.icn.signatures[inp.dataset.dsSigUpload] = dataUrl;
+          docState.icn.signatures[key] = finalUrl;
+          touchField(`signatures:${key}`);
           save(true);
           renderCanvas();
-          toast(`Semnătură încărcată (${f.name}) la calitate originală!`, 'success');
+          toast(`Semnătură salvată la calitate originală${finalUrl.startsWith('http') ? ' (Drive — vizibilă tuturor)' : ''}!`, 'success');
         } catch (_) {
           toast('Nu s-a putut citi fișierul semnăturii.', 'warn');
         }
@@ -2313,7 +2822,9 @@
     });
     canvas.querySelectorAll('[data-ds-sig-del]').forEach(btn => {
       btn.addEventListener('click', () => {
-        if (docState.icn.signatures) docState.icn.signatures[btn.dataset.dsSigDel] = '';
+        const key = btn.dataset.dsSigDel;
+        if (docState.icn.signatures) docState.icn.signatures[key] = '';
+        touchField(`signatures:${key}`);
         save(true);
         renderCanvas();
       });
@@ -2322,33 +2833,43 @@
       const fromCms = readBoardNamesFromCms();
       const count = Object.keys(fromCms).length;
       if (!count) return toast('Nu există nume completate încă în National Board (CMS).', 'info');
-      Object.assign(docState.icn.areaNames, fromCms);
+      Object.keys(fromCms).forEach(code => {
+        docState.icn.areaNames[code] = fromCms[code];
+        touchField(`areaNames:${code}`);
+      });
       save(true);
       renderCanvas();
       toast(`${count} nume preluate din National Board!`, 'success');
     });
     canvas.querySelector('[data-ds-reset-page]')?.addEventListener('click', () => {
-      if (pg === 'letter') docState.icn.openingLetterHtml = defaultOpeningLetterHtml();
-      else if (pg === 'info-icn') docState.icn.infoIcnHtml = defaultInfoIcnHtml(docState.icn.edition);
-      else if (pg === 'info-spirit') docState.icn.infoSpiritHtml = defaultInfoSpiritHtml();
-      else if (pg === 'areas-list') docState.icn.areaNames = defaultAreaNames();
-      else if (pg === 'area-letter') docState.icn.areaLettersHtml[areaObj.code] = defaultAreaLetterHtml(areaObj);
+      if (pg === 'letter') { docState.icn.openingLetterHtml = defaultOpeningLetterHtml(); touchField('openingLetterHtml'); }
+      else if (pg === 'info-icn') { docState.icn.infoIcnHtml = defaultInfoIcnHtml(docState.icn.edition); touchField('infoIcnHtml'); }
+      else if (pg === 'info-spirit') { docState.icn.infoSpiritHtml = defaultInfoSpiritHtml(); touchField('infoSpiritHtml'); }
+      else if (pg === 'areas-list') { docState.icn.areaNames = defaultAreaNames(); AREAS.forEach(a => touchField(`areaNames:${a.code}`)); }
+      else if (pg === 'area-letter') { docState.icn.areaLettersHtml[areaObj.code] = defaultAreaLetterHtml(areaObj); touchField(`areaLettersHtml:${areaObj.code}`); }
       save(true);
       renderCanvas();
       toast('Textul paginii a fost restabilit din template.', 'info');
     });
 
-    // Bind Faza 2: Covers upload + drag & drop + delete
+    // Bind Faza 2 + 6: Covers upload (original binary -> Drive ELSA_CMS_DATA/covers) + drag & drop + delete
     const applyCoverFile = async (key, file) => {
       if (!file || !file.type.startsWith('image/')) return;
       try {
-        const dataUrl = await readFileOriginalDataUrl(file);
-        docState.icn.covers[key] = dataUrl;
-        save();
+        let finalUrl = '';
+        if (window.ELSA_API?.accessToken) {
+          toast(`Se urcă coperta ${key === 'main' ? 'principală' : key} în Google Drive...`, 'info');
+          const uploaded = await window.ELSA_API.uploadOriginalAssetToDrive(file, window.ELSA_API.loadConfig(), 'covers');
+          finalUrl = uploaded?.url || '';
+        }
+        if (!finalUrl) finalUrl = await readFileOriginalDataUrl(file);
+        docState.icn.covers[key] = finalUrl;
+        touchField(`covers:${key}`);
+        save(true);
         renderCanvas();
-        toast(`Coperta ${key === 'main' ? 'principală' : key} încărcată la calitate originală (${file.name})!`, 'success');
+        toast(`Coperta ${key === 'main' ? 'principală' : key} salvată la calitate originală${finalUrl.startsWith('http') ? ' (Drive — vizibilă tuturor)' : ''}!`, 'success');
       } catch (err) {
-        toast('Nu s-a putut citi fișierul.', 'warn');
+        toast(`Copertă: ${err.message || 'Nu s-a putut încărca.'}`, 'warn');
       }
     };
     canvas.querySelectorAll('[data-cover-upload]').forEach(inp => {
@@ -2356,8 +2877,10 @@
     });
     canvas.querySelectorAll('[data-cover-del]').forEach(btn => {
       btn.addEventListener('click', () => {
-        docState.icn.covers[btn.dataset.coverDel] = '';
-        save();
+        const key = btn.dataset.coverDel;
+        docState.icn.covers[key] = '';
+        touchField(`covers:${key}`);
+        save(true);
         renderCanvas();
       });
     });
@@ -2373,7 +2896,8 @@
     });
     canvas.querySelector('#dsClearCoversBtn')?.addEventListener('click', () => {
       docState.icn.covers = { main: '' };
-      AREAS.forEach(a => { docState.icn.covers[a.code] = ''; });
+      touchField('covers:main');
+      AREAS.forEach(a => { docState.icn.covers[a.code] = ''; touchField(`covers:${a.code}`); });
       save(true);
       renderCanvas();
       toast('Coperțile au fost golite.', 'info');
@@ -2447,14 +2971,16 @@
       if (window.ELSA_API?.accessToken) {
         try {
           const cfg = window.ELSA_API.loadConfig();
-          const html = `<!DOCTYPE html><html><head><meta charset="utf-8"></head><body><h1>${esc(title)}</h1><p>Deadline BN: ${esc(deadline)}</p></body></html>`;
+          const html = tpl === 'report'
+            ? `<!DOCTYPE html><html><head><meta charset="utf-8"></head><body style="font-family: Times New Roman;"><h1 align="center"><font face="Times New Roman" color="#092F87">${esc(title)}</font></h1><p><font face="Times New Roman">Deadline BN: ${esc(deadline)}</font></p></body></html>`
+            : buildCleanGoogleDocsHtml(title, deadline);
           const gdoc = await window.ELSA_API.createGoogleDocFromHtml(cfg, title, html);
           docState.liveDocs.unshift({ id: gdoc.id, title: gdoc.name, url: gdoc.url, deadline });
           save();
           window.ELSA_API.saveGeneratedDocsToDrive(cfg, docState.liveDocs).catch(() => {});
           window.ELSA_PM?.addTask?.({ title: `[Document] ${title}`, area: 'BN', priority: 'high', dueDate: deadline, links: [{ id: 'lnk-' + Date.now(), type: 'docs', label: 'Google Doc Live', url: gdoc.url }] });
           window.open(gdoc.url, '_blank', 'noopener');
-          toast('Google Doc creat în tab nou + task adăugat în Management!', 'success');
+          toast('Google Doc creat în tab nou (fără font Geo!) + task adăugat în Management!', 'success');
         } catch (err) {
           toast(`Google Doc: ${err.message}`, 'warn');
         }
@@ -2484,7 +3010,8 @@
     document.getElementById('docStudioCanvas')?.classList.remove('is-hidden');
     try { localStorage.setItem('elsa_home_mode_v1', 'docs'); } catch (_) {}
     renderAll();
+    startCollabSync();
   }
 
-  window.ELSA_DOCS = { open: openStudio, openStudio, renderAll, openNewDocSetup, hasActiveDocument };
+  window.ELSA_DOCS = { open: openStudio, openStudio, renderAll, openNewDocSetup, hasActiveDocument, syncWithDriveNow };
 })();
