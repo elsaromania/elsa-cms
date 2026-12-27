@@ -207,12 +207,14 @@ body:not(.is-locked) .auth-gate {
 
 .primary-tabs { display: flex; align-items: center; gap: 4px; }
 .primary-tabs.is-reordering { user-select: none; cursor: grabbing; }
-.primary-tabs .tab-btn { touch-action: none; }
+.primary-tabs.is-reordering .motion-tab-indicator { opacity: 0 !important; transition: opacity 0.1s ease !important; }
+.primary-tabs .tab-btn { touch-action: none; transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), background 0.16s, color 0.16s, box-shadow 0.18s; }
 .primary-tabs .tab-btn.is-tab-dragging {
-  opacity: 0.92;
+  transform: scale(1.045) translateY(-1px);
+  opacity: 0.96;
   background: var(--bg-card) !important;
   border-color: var(--elsa-blue) !important;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35), 0 0 0 2px rgba(13, 153, 255, 0.35);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.38), 0 0 0 2px rgba(13, 153, 255, 0.38);
   z-index: 5;
   cursor: grabbing;
 }
@@ -3106,13 +3108,53 @@ select {
 }
 .view.is-active { animation: elsaViewIn 0.2s cubic-bezier(0.22, 1, 0.36, 1); }
 
+@keyframes elsaBackdropIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes elsaBackdropOut {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
 @keyframes elsaModalPop {
-  from { opacity: 0; transform: scale(0.96) translate3d(0, 8px, 0); }
+  from { opacity: 0; transform: scale(0.955) translate3d(0, 10px, 0); }
   to { opacity: 1; transform: scale(1) translate3d(0, 0, 0); }
 }
-.modal-backdrop:not(.is-hidden) .modal-dialog {
-  animation: elsaModalPop 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+@keyframes elsaModalOut {
+  from { opacity: 1; transform: scale(1) translate3d(0, 0, 0); }
+  to { opacity: 0; transform: scale(0.96) translate3d(0, 8px, 0); }
 }
+@keyframes elsaCmdPop {
+  from { opacity: 0; transform: scale(0.965) translate3d(0, -12px, 0); }
+  to { opacity: 1; transform: scale(1) translate3d(0, 0, 0); }
+}
+@keyframes elsaCmdOut {
+  from { opacity: 1; transform: scale(1) translate3d(0, 0, 0); }
+  to { opacity: 0; transform: scale(0.97) translate3d(0, -8px, 0); }
+}
+.modal-backdrop:not(.is-hidden) {
+  animation: elsaBackdropIn 0.16s ease forwards;
+}
+.modal-backdrop:not(.is-hidden) .modal-dialog {
+  animation: elsaModalPop 0.22s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+.modal-backdrop#cmdModal:not(.is-hidden) .modal-dialog {
+  animation: elsaCmdPop 0.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+.modal-backdrop.is-closing {
+  pointer-events: none;
+  animation: elsaBackdropOut 0.17s ease forwards !important;
+}
+.modal-backdrop.is-closing .modal-dialog {
+  animation: elsaModalOut 0.17s cubic-bezier(0.4, 0, 1, 1) forwards !important;
+}
+.modal-backdrop#cmdModal.is-closing .modal-dialog {
+  animation: elsaCmdOut 0.16s cubic-bezier(0.4, 0, 1, 1) forwards !important;
+}
+.cmd-trigger, #openFeedbackBtn {
+  transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+.cmd-trigger:active, #openFeedbackBtn:active { transform: scale(0.94); }
 
 /* #2: Sliding tab indicator (position + width animate smoothly together) */
 .has-motion-indicator { position: relative; }
