@@ -689,7 +689,12 @@
     }));
   }
 
+  function isMeetingTask(t) {
+    return classifyTaskGroup(t.title).key === 'meetings';
+  }
+
   function renderKanban(body, tasks) {
+    tasks = tasks.filter(t => !isMeetingTask(t));
     body.innerHTML = `<div class="pm-kanban">
       ${STATUSES.map(st => {
         const col = tasks.filter(t => t.status === st.key);
@@ -898,6 +903,7 @@
   }
 
   function renderTimeline(body, tasks) {
+    tasks = tasks.filter(t => !isMeetingTask(t));
     const start = addDays(todayIso(), -3);
     const totalDays = 28;
     const days = Array.from({ length: totalDays }, (_, i) => addDays(start, i));
