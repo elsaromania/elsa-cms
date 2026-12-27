@@ -538,7 +538,14 @@
 
     canvas.querySelectorAll('[data-sg-day-lbl]').forEach(inp => {
       inp.addEventListener('change', () => {
-        docState.icn.days[Number(inp.dataset.sgDayLbl)] = inp.value.trim() || docState.icn.days[Number(inp.dataset.sgDayLbl)];
+        const di = Number(inp.dataset.sgDayLbl);
+        const oldDay = docState.icn.days[di];
+        const newDay = inp.value.trim() || oldDay;
+        if (newDay !== oldDay) {
+          docState.icn.days[di] = newDay;
+          // Migrate all workshops on oldDay so none silently vanish from Orar arie or Breakdown!
+          (docState.icn.workshops || []).forEach(ws => { if (ws.day === oldDay) ws.day = newDay; });
+        }
         save(true);
         syncInspectorFromSelection(canvas);
       });
@@ -1066,28 +1073,74 @@
     return null;
   }
 
+  function findGeneralBlockAt(dayIdx, row) {
+    const genBlocks = docState.icn.scheduleBlocks[dayIdx] || [];
+    return genBlocks.find(b => row >= b.start && row < b.start + b.span) || null;
+  }
+
+  function isWorkshopAllowedRow(dayIdx, row) {
+    const b = findGeneralBlockAt(dayIdx, row);
+    return !!(b && b.cat === 'workshops');
+  }
+
+  function dayHasWorkshopWindow(dayIdx) {
+    return (docState.icn.scheduleBlocks[dayIdx] || []).some(b => b.cat === 'workshops' && b.span > 0);
+  }
+
+  function checkGeneralWorkshopWindow(day, timeStr) {
+    const dIdx = docState.icn.days.indexOf(day);
+    if (dIdx < 0) return { ok: false, reason: 'Zi invalidă.' };
+    const tr = parseTimeRangeToSlots(timeStr);
+    if (!tr) return { ok: false, reason: 'Interval orar invalid.' };
+    for (let r = tr.start; r < tr.end; r++) {
+      const b = findGeneralBlockAt(dIdx, r);
+      if (!b || b.cat !== 'workshops') {
+        const blkName = b?.label ? `„${b.label}”` : 'un slot care nu este Ateliere';
+        return {
+          ok: false,
+          blockLabel: blkName,
+          reason: `Nu poți pune atelier peste ${blkName} (${day.split(',')[0]}, ${slotsToTimeRange(r, r + 1)}).`
+        };
+      }
+    }
+    return { ok: true };
+  }
+
+  function checkWorkshopSlotAllowed(day, timeStr, areaCodes, excludeWsId = '') {
+    const genCheck = checkGeneralWorkshopWindow(day, timeStr);
+    if (!genCheck.ok) return genCheck;
+    const clash = findScheduleConflict(day, timeStr, areaCodes, excludeWsId);
+    if (clash) {
+      return {
+        ok: false,
+        reason: `Conflict de orar: ${clash.area} are deja „${clash.ws.title}” (${clash.ws.time}).`
+      };
+    }
+    return { ok: true };
+  }
+
+  function syncSelectionToWorkshop(w) {
+    if (!w) { asSel = { dayIdx: -1, lo: -1, hi: -1 }; return; }
+    const dIdx = docState.icn.days.indexOf(w.day);
+    const tr = parseTimeRangeToSlots(w.time);
+    if (dIdx >= 0 && tr) asSel = { dayIdx: dIdx, lo: tr.start, hi: tr.end - 1 };
+    else asSel = { dayIdx: -1, lo: -1, hi: -1 };
+  }
+
   function findNextFreeWorkshopSlot(areaCode) {
-    // Prefer open general Ateliere windows (2 slots = 1h), then any non-locked 2-slot window
-    for (const pass of ['workshops', 'any']) {
+    // Strictly only inside open general Ateliere windows (never overwrite Trezire/Plenare/Plecare!)
+    for (const minLen of [2, 1]) {
       for (let d = 0; d < docState.icn.days.length; d++) {
         const dayName = docState.icn.days[d];
-        const genBlocks = docState.icn.scheduleBlocks[d] || [];
-        for (let r = 0; r <= 30; r++) {
-          const ok0 = pass === 'workshops'
-            ? genBlocks.some(b => b.cat === 'workshops' && r >= b.start && r < b.start + b.span)
-            : !isGeneralLockedRow(d, r);
-          const ok1 = pass === 'workshops'
-            ? genBlocks.some(b => b.cat === 'workshops' && r + 1 >= b.start && r + 1 < b.start + b.span)
-            : !isGeneralLockedRow(d, r + 1);
-          if (!ok0 || !ok1) continue;
-          const timeStr = slotsToTimeRange(r, r + 2);
-          if (!findScheduleConflict(dayName, timeStr, [areaCode])) {
+        for (let r = 0; r <= 32 - minLen; r++) {
+          const timeStr = slotsToTimeRange(r, r + minLen);
+          if (checkWorkshopSlotAllowed(dayName, timeStr, [areaCode]).ok) {
             return { day: dayName, time: timeStr };
           }
         }
       }
     }
-    return { day: docState.icn.days[1] || docState.icn.days[0], time: '10:00-11:00' };
+    return null;
   }
 
   function workshopDisplayTitle(w) {
@@ -1117,8 +1170,7 @@
   }
 
   function isGeneralLockedRow(dayIdx, row) {
-    const genBlocks = docState.icn.scheduleBlocks[dayIdx] || [];
-    return genBlocks.some(b => b.cat !== 'workshops' && row >= b.start && row < b.start + b.span);
+    return !isWorkshopAllowedRow(dayIdx, row);
   }
 
   function computeAreaMergeState(areaCode) {
@@ -1133,18 +1185,19 @@
     });
     const splitSet = getAreaSplitSet(areaCode, asSel.dayIdx);
     let allEmpty = true;
+    let allAllowed = true;
     for (let r = asSel.lo; r <= asSel.hi; r++) {
+      if (!isWorkshopAllowedRow(asSel.dayIdx, r)) allAllowed = false;
       if (areaWs.some(w => { const tr = parseTimeRangeToSlots(w.time); return tr && r >= tr.start && r < tr.end; })) {
         allEmpty = false;
-        break;
       }
     }
     const isSingleEmptyMerged = allEmpty && span > 1 && !Array.from({ length: span }, (_, i) => asSel.lo + i).some(r => splitSet.has(r));
     return {
       label: `${dayShort} · ${rngStr}`,
-      canMerge: span > 1 && !exactWs && !isSingleEmptyMerged,
-      canUnmerge: (exactWs && span > 1) || isSingleEmptyMerged,
-      canAdd: allEmpty
+      canMerge: allAllowed && span > 1 && !exactWs && !isSingleEmptyMerged,
+      canUnmerge: (exactWs && span > 1) || (allAllowed && isSingleEmptyMerged),
+      canAdd: allAllowed && allEmpty
     };
   }
 
@@ -1212,10 +1265,13 @@
         </div>`;
     }
     const tr = parseTimeRangeToSlots(w.time) || { start: 4, end: 8 };
+    const dIdx = docState.icn.days.indexOf(w.day);
     const jointSet = new Set(Array.isArray(w.jointAreas) ? w.jointAreas : []);
     const isJointForeign = w.ownerArea !== areaCode;
     const totalJoint = 1 + jointSet.size;
     const otherAreas = AREAS.filter(a => a.code !== w.ownerArea);
+    const allParticip = [w.ownerArea, ...Array.from(jointSet)];
+    const curCheck = checkGeneralWorkshopWindow(w.day, w.time);
 
     return `${mergeHtml}
       <div class="ds-sg-card">
@@ -1223,6 +1279,7 @@
           <span class="group-label" style="margin:0;">${isJointForeign ? `Joint · coord. ${esc(w.ownerArea)}` : `Atelier ${esc(w.ownerArea)}`}</span>
           ${opts.showAdd ? '<button class="btn-secondary btn-sm" type="button" id="dsAddWsBtn" style="padding:3px 8px;">+ Nou</button>' : ''}
         </div>
+        ${!curCheck.ok ? `<p class="ds-conflict-note">⚠ ${esc(curCheck.reason)} Mută-l într-un slot portocaliu de <strong>Ateliere</strong>.</p>` : ''}
         ${isJointForeign ? `<p class="ds-joint-note">Coordonat de <strong>${esc(w.ownerArea)}</strong> — orice editare se sincronizează în toate ariile incluse.</p>` : ''}
         <label class="field">
           <span>Titlu atelier (live)</span>
@@ -1231,20 +1288,34 @@
         <label class="field">
           <span>Zi</span>
           <select id="dsWsDaySel">
-            ${docState.icn.days.map(d => `<option value="${esc(d)}" ${w.day === d ? 'selected' : ''}>${esc(d)}</option>`).join('')}
+            ${docState.icn.days.map((d, di) => {
+              const hasWin = dayHasWorkshopWindow(di);
+              const dis = !hasWin && w.day !== d;
+              return `<option value="${esc(d)}" ${w.day === d ? 'selected' : ''} ${dis ? 'disabled' : ''}>${esc(d)}${!hasWin ? ' (fără ateliere)' : ''}</option>`;
+            }).join('')}
           </select>
         </label>
         <div class="ds-sg-merge-row">
           <label class="field">
             <span>De la</span>
             <select id="dsWsStartSel">
-              ${SLOT_TIMES.slice(0, 32).map((t, i) => `<option value="${i}" ${tr.start === i ? 'selected' : ''}>${t}</option>`).join('')}
+              ${SLOT_TIMES.slice(0, 32).map((t, i) => {
+                const ok = dIdx >= 0 && isWorkshopAllowedRow(dIdx, i);
+                const clash = ok ? findScheduleConflict(w.day, slotsToTimeRange(i, i + 1), allParticip, w.id) : null;
+                const dis = (!ok || !!clash) && tr.start !== i;
+                return `<option value="${i}" ${tr.start === i ? 'selected' : ''} ${dis ? 'disabled' : ''}>${t}${!ok ? ' (blocat)' : (clash ? ` (${clash.area})` : '')}</option>`;
+              }).join('')}
             </select>
           </label>
           <label class="field">
             <span>Până la</span>
             <select id="dsWsEndSel">
-              ${SLOT_TIMES.slice(1, 33).map((t, i) => `<option value="${i + 1}" ${tr.end === i + 1 ? 'selected' : ''}>${t}</option>`).join('')}
+              ${SLOT_TIMES.slice(1, 33).map((t, i) => {
+                const endIdx = i + 1;
+                const ok = endIdx > tr.start && dIdx >= 0 && checkWorkshopSlotAllowed(w.day, slotsToTimeRange(tr.start, endIdx), allParticip, w.id).ok;
+                const dis = !ok && tr.end !== endIdx;
+                return `<option value="${endIdx}" ${tr.end === endIdx ? 'selected' : ''} ${dis ? 'disabled' : ''}>${t}</option>`;
+              }).join('')}
             </select>
           </label>
         </div>
@@ -1345,7 +1416,7 @@
           const txt = span > 1 ? `+ Atelier (${rangeStr})` : '+';
           return `<td rowspan="${span}" class="ds-as-cell is-ws-empty ${isRangeSel ? 'is-sel' : ''}" data-as-d="${d}" data-as-r="${r}" data-as-span="${span}" data-as-add-d="${d}" data-as-add-range="${rangeStr}" title="Click/trage = selectează (Unmerge/Merge) · Dublu-click = creează atelier">${txt}</td>`;
         }
-        return `<td rowspan="${span}" class="ds-as-cell is-free-slot ${isRangeSel ? 'is-sel' : ''}" data-as-d="${d}" data-as-r="${r}" data-as-span="${span}" data-as-add-d="${d}" data-as-add-range="${rangeStr}" title="Click/trage = selectează · Dublu-click = adaugă atelier"></td>`;
+        return `<td rowspan="${span}" class="ds-as-cell is-locked" style="background:#ffffff;" title="Interval liber din Program General (nu este Ateliere)"></td>`;
       }).join('');
       return `<tr><th class="ds-sg-time">${slot}</th>${cells}</tr>`;
     }).join('');
@@ -1412,7 +1483,11 @@
 
     canvas.querySelector('#dsAddWsBtn')?.addEventListener('click', () => {
       const slot = findNextFreeWorkshopSlot(areaObj.code);
-      createWorkshopForArea(areaObj.code, slot.day, slot.time);
+      if (!slot) {
+        return toast('Nu mai există niciun slot liber de „Ateliere” în Program General. Adaugă mai întâi un interval Ateliere în tab-ul General.', 'warn');
+      }
+      const ws = createWorkshopForArea(areaObj.code, slot.day, slot.time);
+      syncSelectionToWorkshop(ws);
       renderCanvas();
       refreshAreaPillCounts(canvas);
       toast(`Atelier adăugat în ${areaObj.code} (${slot.day.split(',')[0]}, ${slot.time}).`, 'success');
@@ -1425,6 +1500,7 @@
       renderAll();
     });
     canvas.querySelector('#dsJumpAreaSchedBtn')?.addEventListener('click', () => {
+      syncSelectionToWorkshop(findWorkshopById(activeWsId));
       docState.activeIcnPage = 'area-schedule';
       docState.lastAreaPage = 'area-schedule';
       save();
@@ -1445,12 +1521,13 @@
     canvas.querySelector('#dsWsDaySel')?.addEventListener('change', e => {
       const nextDay = e.target.value;
       const allAreas = [w.ownerArea, ...(w.jointAreas || [])];
-      const clash = findScheduleConflict(nextDay, w.time, allAreas, w.id);
-      if (clash) {
+      const check = checkWorkshopSlotAllowed(nextDay, w.time, allAreas, w.id);
+      if (!check.ok) {
         e.target.value = w.day;
-        return toast(`Nu se poate muta pe ${nextDay.split(',')[0]}: ${clash.area} are deja „${clash.ws.title}” (${clash.ws.time}).`, 'warn');
+        return toast(check.reason, 'warn');
       }
       w.day = nextDay;
+      syncSelectionToWorkshop(w);
       save(true);
       renderCanvas();
     });
@@ -1458,19 +1535,20 @@
     const syncTime = () => {
       const sSel = canvas.querySelector('#dsWsStartSel');
       const eSel = canvas.querySelector('#dsWsEndSel');
-      const s = Number(sSel?.value ?? 4);
-      let e = Number(eSel?.value ?? 8);
+      const curTr = parseTimeRangeToSlots(w.time) || { start: 4, end: 8 };
+      const s = Number(sSel?.value ?? curTr.start);
+      let e = Number(eSel?.value ?? curTr.end);
       if (e <= s) e = Math.min(32, s + 1);
       const nextTime = slotsToTimeRange(s, e);
       const allAreas = [w.ownerArea, ...(w.jointAreas || [])];
-      const clash = findScheduleConflict(w.day, nextTime, allAreas, w.id);
-      if (clash) {
-        const curTr = parseTimeRangeToSlots(w.time) || { start: 4, end: 8 };
+      const check = checkWorkshopSlotAllowed(w.day, nextTime, allAreas, w.id);
+      if (!check.ok) {
         if (sSel) sSel.value = String(curTr.start);
         if (eSel) eSel.value = String(curTr.end);
-        return toast(`Conflict de orar: ${clash.area} are deja „${clash.ws.title}” (${clash.ws.time}).`, 'warn');
+        return toast(check.reason, 'warn');
       }
       w.time = nextTime;
+      syncSelectionToWorkshop(w);
       save(true);
       renderCanvas();
     };
@@ -1507,6 +1585,7 @@
       const idx = docState.icn.workshops.findIndex(x => x.id === w.id);
       if (idx >= 0) docState.icn.workshops.splice(idx, 1);
       activeWsId = '';
+      asSel = { dayIdx: -1, lo: -1, hi: -1 };
       save(true);
       renderCanvas();
       refreshAreaPillCounts(canvas);
@@ -1561,6 +1640,10 @@
       const removeRows = [];
       for (let r = asSel.lo; r <= asSel.hi; r++) removeRows.push(r);
       const rngStr = slotsToTimeRange(asSel.lo, asSel.hi + 1);
+      const genCheck = checkGeneralWorkshopWindow(dayName, rngStr);
+      if (!genCheck.ok) {
+        return toast(genCheck.reason, 'warn');
+      }
       const overlapping = getAreaWorkshops(areaObj.code).filter(w => {
         if (w.day !== dayName) return false;
         const tr = parseTimeRangeToSlots(w.time);
@@ -1647,7 +1730,10 @@
       if (asSel.dayIdx < 0) return;
       const day = docState.icn.days[asSel.dayIdx];
       const rngStr = slotsToTimeRange(asSel.lo, asSel.hi + 1);
-      createWorkshopForArea(areaObj.code, day, rngStr);
+      const check = checkWorkshopSlotAllowed(day, rngStr, [areaObj.code]);
+      if (!check.ok) return toast(check.reason, 'warn');
+      const ws = createWorkshopForArea(areaObj.code, day, rngStr);
+      syncSelectionToWorkshop(ws);
       renderCanvas();
       refreshAreaPillCounts(canvas);
       canvas.querySelector('#dsWsTitleInp')?.focus();
@@ -1752,7 +1838,10 @@
         td.addEventListener('dblclick', () => {
           const day = docState.icn.days[Number(td.dataset.asAddD)];
           const rngStr = td.dataset.asAddRange || '10:00-12:00';
-          createWorkshopForArea(areaObj.code, day, rngStr);
+          const check = checkWorkshopSlotAllowed(day, rngStr, [areaObj.code]);
+          if (!check.ok) return toast(check.reason, 'warn');
+          const ws = createWorkshopForArea(areaObj.code, day, rngStr);
+          syncSelectionToWorkshop(ws);
           renderCanvas();
           refreshAreaPillCounts(canvas);
           canvas.querySelector('#dsWsTitleInp')?.focus();
