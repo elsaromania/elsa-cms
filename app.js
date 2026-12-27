@@ -3112,6 +3112,7 @@
       refreshCounters();
       if (activeTab === 'cms') renderCmsMain();
       if (activeTab === 'review') renderReview();
+      if (!document.getElementById('docStudioCanvas')?.classList.contains('is-hidden')) window.ELSA_DOCS?.renderAll?.();
       toast(`Previzualizare dashboard: ${getActiveUser().name}`, 'success');
     }));
     document.querySelectorAll('[data-del-user]').forEach(b => b.addEventListener('click', () => {
@@ -3274,6 +3275,7 @@
       refreshCounters();
       if (activeTab === 'cms') renderCmsMain();
       if (activeTab === 'review') renderReview();
+      if (!document.getElementById('docStudioCanvas')?.classList.contains('is-hidden')) window.ELSA_DOCS?.renderAll?.();
       toast(`Previzualizare: ${getActiveUser().name} (${getActiveUser().role})`);
     }));
 
