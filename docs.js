@@ -195,6 +195,8 @@
         infoIcnHtml: defaultInfoIcnHtml('LVIII'),
         infoSpiritHtml: defaultInfoSpiritHtml(),
         areaLetters,
+        areaLettersHtml: {},
+        areaSignRoles: {},
         areaNames: defaultAreaNames(),
         workshops: [
           {
@@ -249,6 +251,10 @@
         if (!raw.icn.areaNames || !Object.keys(raw.icn.areaNames).length) {
           raw.icn.areaNames = defaultAreaNames();
         }
+        if (!raw.icn.areaLettersHtml) raw.icn.areaLettersHtml = {};
+        if (!raw.icn.areaSignRoles) raw.icn.areaSignRoles = {};
+        // Ensure default sample workshop aligns inside default Joi Ateliere slot (19:00-20:30)
+        if (!Array.isArray(raw.icn.workshops)) raw.icn.workshops = [];
         return raw;
       }
     } catch (_) {}
@@ -1000,6 +1006,486 @@
     });
   }
 
+  const SLOT_TIMES = Array.from({ length: 33 }, (_, i) => {
+    const mins = 8 * 60 + i * 30;
+    return `${String(Math.floor(mins / 60) % 24).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}`;
+  });
+
+  function parseTimeRangeToSlots(timeStr) {
+    const m = String(timeStr || '').match(/(\d{1,2}):(\d{2})\s*[-–—]\s*(\d{1,2}):(\d{2})/);
+    if (!m) return null;
+    const sm = Number(m[1]) * 60 + Number(m[2]);
+    let em = Number(m[3]) * 60 + Number(m[4]);
+    if (em === 0 || em <= sm) em = 24 * 60;
+    const start = Math.max(0, Math.min(31, Math.floor((sm - 480) / 30)));
+    const end = Math.max(start + 1, Math.min(32, Math.ceil((em - 480) / 30)));
+    return { start, end, span: end - start };
+  }
+
+  function slotsToTimeRange(start, end) {
+    const s = Math.max(0, Math.min(31, start));
+    const e = Math.max(s + 1, Math.min(32, end));
+    return `${SLOT_TIMES[s]}-${SLOT_TIMES[e]}`;
+  }
+
+  function defaultAreaLetterHtml(areaObj) {
+    const greeting = areaObj.label.split(' (')[0];
+    return `<p><em>Dragi ${esc(greeting)},</em></p>
+<p>Abia aștept să ne revedem în cadrul Întrunirii Consiliului Național ${esc(docState.icn.edition)}! Scrie aici mesajul tău de întâmpinare pentru participanții ariei tale.</p>
+<p>Veniți cu deschidere, idei noi și energie pentru ateliere. Ne vedem la ICN!</p>
+<p><em>Cu aleasă considerație,</em></p>`;
+  }
+
+  function getAreaLetterHtml(areaObj) {
+    const stored = docState.icn.areaLettersHtml?.[areaObj.code];
+    if (stored) return stored;
+    const legacy = docState.icn.areaLetters?.[areaObj.code];
+    if (legacy && !legacy.includes('Scrie aici mesajul tău către participanți.')) {
+      return legacy.split('\n').map(l => `<p>${esc(l) || '&nbsp;'}</p>`).join('');
+    }
+    return defaultAreaLetterHtml(areaObj);
+  }
+
+  function workshopDisplayTitle(w) {
+    const base = (w.title || 'Atelier fără titlu').trim();
+    const joints = Array.isArray(w.jointAreas) ? w.jointAreas.filter(Boolean) : [];
+    if (!joints.length || /joint/i.test(base)) return base;
+    const all = [w.ownerArea, ...joints].filter(Boolean);
+    return `${base} (joint ${all.join(' x ')})`;
+  }
+
+  let activeWsId = '';
+
+  function ensureActiveWorkshop(areaCode) {
+    const list = getAreaWorkshops(areaCode);
+    if (!list.length) { activeWsId = ''; return null; }
+    let found = list.find(w => w.id === activeWsId);
+    if (!found) { found = list[0]; activeWsId = found.id; }
+    return found;
+  }
+
+  function findWorkshopById(id) {
+    return (docState.icn.workshops || []).find(w => w.id === id) || null;
+  }
+
+  function createWorkshopForArea(areaCode, day, timeStr) {
+    const ws = {
+      id: `ws-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
+      ownerArea: areaCode,
+      jointAreas: [],
+      day: day || docState.icn.days[1] || docState.icn.days[0],
+      time: timeStr || '10:00-12:00',
+      title: 'Atelier nou',
+      scope: 'Descrie pe scurt obiectivul și rezultatul așteptat al atelierului.',
+      means: ['Prezentare interactivă;', 'Discuții libere;', 'Brainstorming.']
+    };
+    if (!Array.isArray(docState.icn.workshops)) docState.icn.workshops = [];
+    docState.icn.workshops.push(ws);
+    activeWsId = ws.id;
+    save(true);
+    return ws;
+  }
+
+  function refreshAreaPillCounts(canvas) {
+    AREAS.forEach(a => {
+      const btn = canvas.querySelector(`[data-ds-scope="${a.code}"]`);
+      if (!btn) return;
+      const cnt = getAreaWorkshops(a.code).length;
+      btn.innerHTML = `${a.code}${cnt ? ` <span class="ds-pill-cnt">${cnt}</span>` : ''}`;
+    });
+  }
+
+  function renderWorkshopInspectorCard(w, areaCode, opts = {}) {
+    if (!w) {
+      return `
+        <div class="ds-sg-card">
+          <div class="group-label" style="margin:0;">Atelier selectat</div>
+          <p class="muted small ds-sg-hint">Apasă pe un atelier din pagină (sau pe <strong>+ Atelier nou</strong>) pentru a edita ora, ziua și sincronizarea Joint.</p>
+          <button class="btn-primary btn-sm btn-full" type="button" id="dsAddWsBtn">+ Atelier nou</button>
+        </div>`;
+    }
+    const tr = parseTimeRangeToSlots(w.time) || { start: 4, end: 8 };
+    const jointSet = new Set(Array.isArray(w.jointAreas) ? w.jointAreas : []);
+    const isJointForeign = w.ownerArea !== areaCode;
+    const totalJoint = 1 + jointSet.size;
+    const otherAreas = AREAS.filter(a => a.code !== w.ownerArea);
+
+    return `
+      <div class="ds-sg-card">
+        <div class="ds-ws-insp-head">
+          <span class="group-label" style="margin:0;">${isJointForeign ? `Joint · coord. ${esc(w.ownerArea)}` : `Atelier ${esc(w.ownerArea)}`}</span>
+          ${opts.showAdd ? '<button class="btn-secondary btn-sm" type="button" id="dsAddWsBtn" style="padding:3px 8px;">+ Nou</button>' : ''}
+        </div>
+        ${isJointForeign ? `<p class="ds-joint-note">Coordonat de <strong>${esc(w.ownerArea)}</strong> — orice editare se sincronizează în toate ariile incluse.</p>` : ''}
+        <label class="field">
+          <span>Titlu atelier (live)</span>
+          <input type="text" id="dsWsTitleInp" value="${esc(w.title || '')}" />
+        </label>
+        <label class="field">
+          <span>Zi</span>
+          <select id="dsWsDaySel">
+            ${docState.icn.days.map(d => `<option value="${esc(d)}" ${w.day === d ? 'selected' : ''}>${esc(d)}</option>`).join('')}
+          </select>
+        </label>
+        <div class="ds-sg-merge-row">
+          <label class="field">
+            <span>De la</span>
+            <select id="dsWsStartSel">
+              ${SLOT_TIMES.slice(0, 32).map((t, i) => `<option value="${i}" ${tr.start === i ? 'selected' : ''}>${t}</option>`).join('')}
+            </select>
+          </label>
+          <label class="field">
+            <span>Până la</span>
+            <select id="dsWsEndSel">
+              ${SLOT_TIMES.slice(1, 33).map((t, i) => `<option value="${i + 1}" ${tr.end === i + 1 ? 'selected' : ''}>${t}</option>`).join('')}
+            </select>
+          </label>
+        </div>
+        <div class="ds-joint-box">
+          <div class="ds-joint-label"><span>Joint cu alte arii</span><strong>${totalJoint} / 5</strong></div>
+          <div class="ds-joint-chips">
+            ${otherAreas.map(a => `<button type="button" class="ds-joint-chip ${jointSet.has(a.code) ? 'is-on' : ''}" data-ds-joint="${a.code}">${a.code}</button>`).join('')}
+          </div>
+          <small class="muted" style="font-size:10.5px;">Apare sincron în Orar &amp; Breakdown la toate ariile alese.</small>
+        </div>
+        <div class="ds-sg-merge-row" style="margin-top:2px;">
+          ${opts.jumpBreakdown ? '<button class="btn-secondary btn-sm" type="button" id="dsJumpBreakdownBtn">Breakdown →</button>' : '<button class="btn-secondary btn-sm" type="button" id="dsJumpAreaSchedBtn">Orar →</button>'}
+          <button class="btn-danger btn-sm" type="button" id="dsDelWsBtn">Șterge</button>
+        </div>
+      </div>`;
+  }
+
+  function renderAreaScheduleHtml(areaObj) {
+    const cs = docState.icn.colorScheme || DEFAULT_COLOR_SCHEME;
+    const areaWs = getAreaWorkshops(areaObj.code);
+    const activeWs = ensureActiveWorkshop(areaObj.code);
+
+    // Build per-day composite slot maps: locked general blocks + area's own/joint workshops + empty workshop windows
+    const dayTimelines = [0, 1, 2, 3].map(d => {
+      const dayName = docState.icn.days[d];
+      const genBlocks = docState.icn.scheduleBlocks[d] || [];
+      const slots = Array.from({ length: 32 }, () => ({ type: 'free' }));
+
+      for (const b of genBlocks) {
+        for (let r = b.start; r < Math.min(32, b.start + b.span); r++) {
+          slots[r] = b.cat === 'workshops' ? { type: 'ws-empty' } : { type: 'locked', blk: b };
+        }
+      }
+      const dayWs = areaWs.filter(w => w.day === dayName);
+      for (const w of dayWs) {
+        const tr = parseTimeRangeToSlots(w.time);
+        if (!tr) continue;
+        for (let r = tr.start; r < tr.end; r++) {
+          const conflict = slots[r].type === 'locked';
+          slots[r] = { type: 'ws', ws: w, conflict };
+        }
+      }
+      return slots;
+    });
+
+    const rowsHtml = TIME_SLOTS.map((slot, r) => {
+      const cells = [0, 1, 2, 3].map(d => {
+        const cur = dayTimelines[d][r];
+        const prev = r > 0 ? dayTimelines[d][r - 1] : null;
+        const sameAsPrev = prev && prev.type === cur.type && (
+          (cur.type === 'locked' && prev.blk === cur.blk) ||
+          (cur.type === 'ws' && prev.ws.id === cur.ws.id) ||
+          (cur.type === 'ws-empty') ||
+          (cur.type === 'free')
+        );
+        if (sameAsPrev) return '';
+
+        let endR = r + 1;
+        while (endR < 32) {
+          const nxt = dayTimelines[d][endR];
+          const same = nxt.type === cur.type && (
+            (cur.type === 'locked' && nxt.blk === cur.blk) ||
+            (cur.type === 'ws' && nxt.ws.id === cur.ws.id) ||
+            (cur.type === 'ws-empty') ||
+            (cur.type === 'free')
+          );
+          if (!same) break;
+          endR++;
+        }
+        const span = endR - r;
+        const rangeStr = slotsToTimeRange(r, endR);
+
+        if (cur.type === 'locked') {
+          const bg = cs[cur.blk.cat || 'free'] || '#FFFFFF';
+          return `<td rowspan="${span}" class="ds-as-cell is-locked" style="background:${bg};color:${contrastText(bg)};" title="Moștenit din Program General (editează în General)">${esc(cur.blk.label || '')}</td>`;
+        }
+        if (cur.type === 'ws') {
+          const bg = cs.workshops || '#FFBC85';
+          const isSel = activeWs && activeWs.id === cur.ws.id;
+          const hasJoint = (cur.ws.jointAreas || []).length > 0;
+          const warnCls = cur.conflict ? 'is-conflict' : '';
+          return `<td rowspan="${span}" class="ds-as-cell is-ws ${isSel ? 'is-sel' : ''} ${warnCls}" data-as-ws="${esc(cur.ws.id)}" style="background:${bg};color:${contrastText(bg)};" title="${cur.conflict ? 'Atenție: se suprapune cu un bloc general! ' : ''}Click = selectează · Dublu-click = redenumește"><span class="ds-sg-txt" contenteditable="false" spellcheck="false">${esc(cur.ws.title || 'Atelier')}</span>${hasJoint ? `<em class="ds-as-joint-tag">joint</em>` : ''}</td>`;
+        }
+        if (cur.type === 'ws-empty') {
+          return `<td rowspan="${span}" class="ds-as-cell is-ws-empty" data-as-add-d="${d}" data-as-add-range="${rangeStr}" title="Slot liber de ateliere — click pentru a adăuga">+ Atelier (${rangeStr})</td>`;
+        }
+        return `<td rowspan="${span}" class="ds-as-cell is-free-slot" data-as-add-d="${d}" data-as-add-range="${rangeStr}" title="Click pentru a adăuga atelier aici"></td>`;
+      }).join('');
+      return `<tr><th class="ds-sg-time">${slot}</th>${cells}</tr>`;
+    }).join('');
+
+    return `
+      <div class="ds-sg-layout">
+        <div class="ds-sg-paper-col">
+          ${a4Wrap(`
+            <h2 class="ds-a4-h-center" style="margin-bottom:10px;">PROGRAM ${esc(areaObj.code)}</h2>
+            <table class="ds-sched-grid">
+              <thead>
+                <tr>
+                  <th class="ds-sg-time">Ora</th>
+                  ${docState.icn.days.map(day => `<th>${esc(day)}</th>`).join('')}
+                </tr>
+              </thead>
+              <tbody>${rowsHtml}</tbody>
+            </table>
+          `, 'ds-a4-schedule')}
+        </div>
+        <aside class="ds-sg-inspector" aria-label="Editare Orar arie">
+          ${renderWorkshopInspectorCard(activeWs, areaObj.code, { showAdd: true, jumpBreakdown: true })}
+          <div class="ds-sg-card">
+            <div class="group-label" style="margin:0;">Legendă rapidă</div>
+            <p class="muted small ds-sg-hint">Blocurile din <strong>Program General</strong> (mese, plenare, party) sunt preluate și protejate automat. Click pe orice slot liber de <strong>Ateliere</strong> pentru a adăuga un atelier sincron cu Breakdown.</p>
+          </div>
+        </aside>
+      </div>`;
+  }
+
+  function renderBreakdownHtml(areaObj) {
+    const list = getAreaWorkshops(areaObj.code);
+    const activeWs = ensureActiveWorkshop(areaObj.code);
+    const pages = paginateWorkshops(list);
+    const papersHtml = pages.length
+      ? pages.map(pObj => a4Wrap(pObj.items.map(w => {
+          const isSel = activeWs && activeWs.id === w.id;
+          const jointList = Array.isArray(w.jointAreas) ? w.jointAreas : [];
+          return `
+            <section class="ds-clean-ws ${isSel ? 'is-active-ws' : ''}" data-bd-ws="${esc(w.id)}">
+              <div class="ds-clean-ws-head">
+                <strong data-bd-day="${esc(w.id)}">${esc(w.day)}</strong><br>
+                <em><strong class="ds-bd-title" contenteditable="true" spellcheck="true" data-bd-title="${esc(w.id)}">${esc(workshopDisplayTitle(w))}</strong>, <span data-bd-time="${esc(w.id)}">${esc(w.time)}</span></em>
+              </div>
+              <div class="ds-clean-ws-rule"></div>
+              <p class="ds-a4-p"><strong>Scop:</strong> <span class="ds-bd-scope" contenteditable="true" spellcheck="true" data-bd-scope="${esc(w.id)}">${esc(w.scope || '')}</span></p>
+              <p class="ds-a4-p" style="margin-bottom:4px;"><strong>Mijloace:</strong></p>
+              <ul class="ds-a4-ul ds-bd-means" contenteditable="true" spellcheck="true" data-bd-means="${esc(w.id)}">${(w.means && w.means.length ? w.means : ['']).map(m => `<li>${esc(m)}</li>`).join('')}</ul>
+            </section>`;
+        }).join(''))).join('')
+      : a4Wrap(`<p class="ds-a4-p" style="text-align:center;color:#64748b;margin-top:80px;">Niciun atelier încă pentru <strong>${esc(areaObj.label)}</strong>.<br><br>Apasă <strong>+ Atelier nou</strong> din panoul din dreapta sau adaugă-l direct din <strong>1. Orar arie</strong>.</p>`);
+
+    return `
+      <div class="ds-sg-layout">
+        <div class="ds-sg-paper-col ds-bd-stack">${papersHtml}</div>
+        <aside class="ds-sg-inspector" aria-label="Editare atelier și Joint">
+          ${renderWorkshopInspectorCard(activeWs, areaObj.code, { showAdd: true, jumpBreakdown: false })}
+          <div class="ds-sg-card">
+            <div class="group-label" style="margin:0;">Regulă paginare A4</div>
+            <p class="muted small ds-sg-hint">Max <strong>2 ateliere / pagină</strong>; o zi nouă începe automat pe o pagină nouă (${pages.length || 1} pag. acum). Toți membrii pot vedea și corecta orice arie.</p>
+          </div>
+        </aside>
+      </div>`;
+  }
+
+  function bindWorkshopInspector(canvas, areaObj) {
+    const w = findWorkshopById(activeWsId);
+
+    canvas.querySelector('#dsAddWsBtn')?.addEventListener('click', () => {
+      createWorkshopForArea(areaObj.code, docState.icn.days[1] || docState.icn.days[0], '10:00-12:00');
+      renderCanvas();
+      refreshAreaPillCounts(canvas);
+      toast(`Atelier adăugat în ${areaObj.code}!`, 'success');
+    });
+
+    canvas.querySelector('#dsJumpBreakdownBtn')?.addEventListener('click', () => {
+      docState.activeIcnPage = 'breakdown';
+      docState.lastAreaPage = 'breakdown';
+      save();
+      renderAll();
+    });
+    canvas.querySelector('#dsJumpAreaSchedBtn')?.addEventListener('click', () => {
+      docState.activeIcnPage = 'area-schedule';
+      docState.lastAreaPage = 'area-schedule';
+      save();
+      renderAll();
+    });
+
+    if (!w) return;
+
+    const titleInp = canvas.querySelector('#dsWsTitleInp');
+    titleInp?.addEventListener('input', () => {
+      w.title = titleInp.value;
+      // Live update title in both Orar arie and Breakdown paper!
+      canvas.querySelectorAll(`[data-as-ws="${w.id}"] .ds-sg-txt`).forEach(el => { el.textContent = w.title || 'Atelier'; });
+      canvas.querySelectorAll(`[data-bd-title="${w.id}"]`).forEach(el => { el.textContent = workshopDisplayTitle(w); });
+      save();
+    });
+
+    canvas.querySelector('#dsWsDaySel')?.addEventListener('change', e => {
+      w.day = e.target.value;
+      save(true);
+      renderCanvas();
+    });
+
+    const syncTime = () => {
+      const s = Number(canvas.querySelector('#dsWsStartSel')?.value ?? 4);
+      let e = Number(canvas.querySelector('#dsWsEndSel')?.value ?? 8);
+      if (e <= s) e = Math.min(32, s + 1);
+      w.time = slotsToTimeRange(s, e);
+      save(true);
+      renderCanvas();
+    };
+    canvas.querySelector('#dsWsStartSel')?.addEventListener('change', syncTime);
+    canvas.querySelector('#dsWsEndSel')?.addEventListener('change', syncTime);
+
+    canvas.querySelectorAll('[data-ds-joint]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const code = btn.dataset.dsJoint;
+        if (!Array.isArray(w.jointAreas)) w.jointAreas = [];
+        const idx = w.jointAreas.indexOf(code);
+        if (idx >= 0) {
+          w.jointAreas.splice(idx, 1);
+          toast(`Eliminat ${code} din joint.`, 'info');
+        } else {
+          if (1 + w.jointAreas.length >= 5) {
+            return toast('Maxim 5 arii pot participa la același atelier Joint.', 'warn');
+          }
+          w.jointAreas.push(code);
+          toast(`Sincronizat Joint cu ${code}!`, 'success');
+        }
+        save(true);
+        renderCanvas();
+        refreshAreaPillCounts(canvas);
+      });
+    });
+
+    canvas.querySelector('#dsDelWsBtn')?.addEventListener('click', () => {
+      const snapshot = JSON.parse(JSON.stringify(w));
+      const idx = docState.icn.workshops.findIndex(x => x.id === w.id);
+      if (idx >= 0) docState.icn.workshops.splice(idx, 1);
+      activeWsId = '';
+      save(true);
+      renderCanvas();
+      refreshAreaPillCounts(canvas);
+      if (typeof window.elsaUndoToast === 'function') {
+        window.elsaUndoToast(`Atelier „${snapshot.title}” șters`, () => {
+          docState.icn.workshops.push(snapshot);
+          activeWsId = snapshot.id;
+          save(true);
+          renderCanvas();
+          refreshAreaPillCounts(canvas);
+        });
+      } else {
+        toast('Atelier șters.', 'info');
+      }
+    });
+  }
+
+  function bindAreaScheduleAndBreakdown(canvas, areaObj, pg) {
+    bindWorkshopInspector(canvas, areaObj);
+
+    if (pg === 'area-schedule') {
+      canvas.querySelectorAll('[data-as-ws]').forEach(td => {
+        td.addEventListener('click', () => {
+          activeWsId = td.dataset.asWs;
+          renderCanvas();
+        });
+        td.addEventListener('dblclick', e => {
+          e.preventDefault();
+          const ws = findWorkshopById(td.dataset.asWs);
+          const span = td.querySelector('.ds-sg-txt');
+          if (!ws || !span) return;
+          activeWsId = ws.id;
+          span.contentEditable = 'true';
+          td.classList.add('is-editing');
+          span.focus();
+          const onIn = () => {
+            ws.title = span.textContent || '';
+            const ti = canvas.querySelector('#dsWsTitleInp');
+            if (ti) ti.value = ws.title;
+            save();
+          };
+          const done = () => {
+            span.removeEventListener('input', onIn);
+            span.removeEventListener('keydown', onK);
+            span.contentEditable = 'false';
+            td.classList.remove('is-editing');
+            ws.title = (span.textContent || '').trim() || 'Atelier';
+            span.textContent = ws.title;
+            save(true);
+          };
+          const onK = ev => { if (ev.key === 'Enter') { ev.preventDefault(); span.blur(); } };
+          span.addEventListener('input', onIn);
+          span.addEventListener('keydown', onK);
+          span.addEventListener('blur', done, { once: true });
+        });
+      });
+
+      canvas.querySelectorAll('[data-as-add-d]').forEach(td => {
+        td.addEventListener('click', () => {
+          const day = docState.icn.days[Number(td.dataset.asAddD)];
+          const rngStr = td.dataset.asAddRange || '10:00-12:00';
+          createWorkshopForArea(areaObj.code, day, rngStr);
+          renderCanvas();
+          refreshAreaPillCounts(canvas);
+          canvas.querySelector('#dsWsTitleInp')?.focus();
+          canvas.querySelector('#dsWsTitleInp')?.select();
+        });
+      });
+    } else if (pg === 'breakdown') {
+      canvas.querySelectorAll('[data-bd-ws]').forEach(sec => {
+        sec.addEventListener('click', () => {
+          if (activeWsId === sec.dataset.bdWs) return;
+          activeWsId = sec.dataset.bdWs;
+          // Refresh only inspector + active highlight without losing focus inside contenteditable!
+          canvas.querySelectorAll('.ds-clean-ws').forEach(s => s.classList.toggle('is-active-ws', s.dataset.bdWs === activeWsId));
+          const insp = canvas.querySelector('.ds-sg-inspector');
+          if (insp) {
+            const w = findWorkshopById(activeWsId);
+            const firstCard = insp.querySelector('.ds-sg-card');
+            if (firstCard) {
+              firstCard.outerHTML = renderWorkshopInspectorCard(w, areaObj.code, { showAdd: true, jumpBreakdown: false });
+              bindWorkshopInspector(canvas, areaObj);
+            }
+          }
+        });
+      });
+
+      canvas.querySelectorAll('[data-bd-title]').forEach(el => {
+        el.addEventListener('input', () => {
+          const ws = findWorkshopById(el.dataset.bdTitle);
+          if (!ws) return;
+          ws.title = (el.textContent || '').replace(/\s*\(joint [^)]+\)\s*/i, '').trim();
+          const ti = canvas.querySelector('#dsWsTitleInp');
+          if (ti && activeWsId === ws.id) ti.value = ws.title;
+          save();
+        });
+      });
+
+      canvas.querySelectorAll('[data-bd-scope]').forEach(el => {
+        el.addEventListener('input', () => {
+          const ws = findWorkshopById(el.dataset.bdScope);
+          if (!ws) return;
+          ws.scope = el.textContent || '';
+          save();
+        });
+      });
+
+      canvas.querySelectorAll('[data-bd-means]').forEach(ul => {
+        ul.addEventListener('input', () => {
+          const ws = findWorkshopById(ul.dataset.bdMeans);
+          if (!ws) return;
+          const items = Array.from(ul.querySelectorAll('li')).map(li => (li.textContent || '').trim()).filter(Boolean);
+          ws.means = items.length ? items : [ul.textContent.trim()].filter(Boolean);
+          save();
+        });
+      });
+    }
+  }
+
   function renderCanvas() {
     ensureValidScopePage();
     const canvas = document.getElementById('docStudioCanvas');
@@ -1073,33 +1559,24 @@
         </ul>`;
       bodyHtml = renderTextPageWithInspector('areas-list', inner, { showSyncBoard: true, canReset: true });
     } else if (pg === 'area-schedule') {
-      bodyHtml = a4Wrap(`<h2 class="ds-a4-h-center">PROGRAM ${esc(areaObj.code)}</h2><p class="ds-a4-p" style="text-align:center;color:#475569;">Orarul complet 08:00–00:00 care moștenește automat blocurile generale și sincronizează atelierele se activează în <strong>Faza 5</strong>.</p>`);
+      bodyHtml = renderAreaScheduleHtml(areaObj);
     } else if (pg === 'area-letter') {
-      bodyHtml = a4Wrap(`
-        <div class="ds-a4-text">${esc(docState.icn.areaLetters[areaObj.code] || '').replace(/\n/g, '<br>')}</div>
+      const sigUrl = docState.icn.signatures?.[areaObj.code] || '';
+      const signName = docState.icn.areaNames?.[areaObj.code] || areaObj.defName;
+      const signRole = docState.icn.areaSignRoles?.[areaObj.code] || `${areaObj.roRole} ${docState.icn.term}`;
+      const letterInner = `
+        <div class="ds-a4-editable" id="dsAreaLetterBody" contenteditable="true" spellcheck="true">${getAreaLetterHtml(areaObj)}</div>
         <div class="ds-a4-sign">
-          <strong>[Nume Prenume],</strong><br>
-          <em>${esc(areaObj.role)} ELSA România ${esc(docState.icn.term)}</em>
-        </div>`);
+          ${sigUrl ? `<img class="ds-a4-sig-img" src="${esc(sigUrl)}" alt="Semnătură ${esc(areaObj.code)}" />` : `<div class="ds-a4-sig-empty">Spațiu semnătură</div>`}
+          <div class="ds-sig-line-name" id="dsAreaSignName" contenteditable="true" spellcheck="false">${esc(signName)},</div>
+          <div class="ds-sig-line-role" id="dsAreaSignRole" contenteditable="true" spellcheck="false">${esc(signRole)}</div>
+        </div>`;
+      bodyHtml = renderTextPageWithInspector('area-letter', letterInner, { sigKey: areaObj.code, showSyncBoard: true, canReset: true });
     } else {
-      // 9. Breakdown ateliere — PURE clean A4 (NO inner box border!), faithful to Venus ICN LVII screenshot!
-      const pages = paginateWorkshops(getAreaWorkshops(areaObj.code));
-      bodyHtml = pages.length
-        ? pages.map(pObj => a4Wrap(pObj.items.map(w => `
-            <section class="ds-clean-ws">
-              <div class="ds-clean-ws-head">
-                <strong>${esc(w.day)}</strong><br>
-                <em><strong>${esc(w.title)}</strong>, ${esc(w.time)}</em>
-              </div>
-              <div class="ds-clean-ws-rule"></div>
-              <p class="ds-a4-p"><strong>Scop:</strong> ${esc(w.scope)}</p>
-              <p class="ds-a4-p" style="margin-bottom:4px;"><strong>Mijloace:</strong></p>
-              <ul class="ds-a4-ul">${(w.means || []).map(m => `<li>${esc(m)}</li>`).join('')}</ul>
-            </section>`).join(''))).join('')
-        : a4Wrap(`<p class="ds-a4-p" style="text-align:center;color:#64748b;margin-top:40px;">Niciun atelier încă pentru <strong>${esc(areaObj.label)}</strong>.</p>`);
+      bodyHtml = renderBreakdownHtml(areaObj);
     }
 
-    const isWide = docState.activeTpl === 'icn' && ['general-schedule', 'letter', 'info-icn', 'info-spirit', 'areas-list'].includes(pg);
+    const isWide = docState.activeTpl === 'icn' && pg !== 'covers';
     canvas.innerHTML = `${topBar}<div class="ds-pages-scroll" id="dsPagesScroll"><div class="ds-pages-stack ${isWide ? 'is-wide' : ''}">${bodyHtml}</div></div>`;
 
     canvas.querySelectorAll('[data-ds-scope]').forEach(btn => btn.addEventListener('click', () => {
@@ -1173,8 +1650,26 @@
       btn.addEventListener('mousedown', e => e.preventDefault()); // keep selection inside contenteditable!
       btn.addEventListener('click', () => {
         document.execCommand(btn.dataset.dsCmd, false, null);
-        editBody?.dispatchEvent(new Event('input'));
+        (editBody || areaLetterBody)?.dispatchEvent(new Event('input'));
       });
+    });
+    const areaLetterBody = canvas.querySelector('#dsAreaLetterBody');
+    if (areaLetterBody) {
+      let lastH = areaLetterBody.closest('.ds-a4')?.scrollHeight || 1123;
+      areaLetterBody.addEventListener('input', () => {
+        docState.icn.areaLettersHtml[areaObj.code] = areaLetterBody.innerHTML;
+        save();
+        const curH = areaLetterBody.closest('.ds-a4')?.scrollHeight || lastH;
+        if (Math.abs(curH - lastH) > 18) { lastH = curH; fitA4Frames(); }
+      });
+    }
+    canvas.querySelector('#dsAreaSignName')?.addEventListener('input', e => {
+      docState.icn.areaNames[areaObj.code] = (e.target.textContent || '').replace(/,\s*$/, '').trim();
+      save();
+    });
+    canvas.querySelector('#dsAreaSignRole')?.addEventListener('input', e => {
+      docState.icn.areaSignRoles[areaObj.code] = e.target.textContent || '';
+      save();
     });
     canvas.querySelectorAll('[data-ds-sig-upload]').forEach(inp => {
       inp.addEventListener('change', async () => {
@@ -1213,6 +1708,7 @@
       else if (pg === 'info-icn') docState.icn.infoIcnHtml = defaultInfoIcnHtml(docState.icn.edition);
       else if (pg === 'info-spirit') docState.icn.infoSpiritHtml = defaultInfoSpiritHtml();
       else if (pg === 'areas-list') docState.icn.areaNames = defaultAreaNames();
+      else if (pg === 'area-letter') docState.icn.areaLettersHtml[areaObj.code] = defaultAreaLetterHtml(areaObj);
       save(true);
       renderCanvas();
       toast('Textul paginii a fost restabilit din template.', 'info');
@@ -1259,6 +1755,7 @@
       toast('Coperțile au fost golite.', 'info');
     });
     if (pg === 'general-schedule') bindGeneralSchedule(canvas);
+    if (pg === 'area-schedule' || pg === 'breakdown') bindAreaScheduleAndBreakdown(canvas, areaObj, pg);
     ensureA4ResizeObserver();
     fitA4Frames();
     requestAnimationFrame(fitA4Frames);
