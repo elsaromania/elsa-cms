@@ -92,6 +92,7 @@
   function isAdmin() { return !!getActiveProfile().isAdmin; }
   function canAccessCollection(col) {
     const p = getActiveProfile();
+    if (col === 'files') return !!p.canWriteArticles;
     if (p.collections === '*') return true;
     return Array.isArray(p.collections) && p.collections.includes(col);
   }
@@ -808,7 +809,7 @@
     const base = [
       p.canWriteArticles && { title: '+ Articol nou de blog', group: 'Acțiune', run: () => { editingArticleId = 'NEW'; switchTab('write'); } },
       p.canAccessReview && { title: 'Deschide Review Queue', group: 'Navigare', run: () => switchTab('review') },
-      p.canWriteArticles && { title: 'Deschide Files & WebP Media', group: 'Navigare', run: () => switchTab('files') },
+      p.canWriteArticles && { title: 'Deschide Files & WebP Media', group: 'Navigare', run: () => jumpToCollection('files') },
       { title: 'Deschide Home (Site Live)', group: 'Navigare', run: () => switchTab('browser') },
       { title: 'Deschide Management (Taskuri BN)', group: 'Navigare', run: () => switchTab('projects') },
       { title: 'Personalizează tema & culorile mele', group: 'Setări', run: () => window.ELSA_THEMES?.openModal() },
@@ -2105,7 +2106,17 @@
   // ---------------- CMS MAIN ROUTER ----------------
   function renderCmsMain() {
     const container = document.getElementById('cmsMainContent');
+    const filesPanel = document.getElementById('cmsFilesPanel');
     editorCtx.state = state;
+
+    if (activeCollection === 'files') {
+      container?.classList.add('is-hidden');
+      filesPanel?.classList.remove('is-hidden');
+      renderFiles();
+      return;
+    }
+    filesPanel?.classList.add('is-hidden');
+    container?.classList.remove('is-hidden');
 
     if (window.ELSA_EDITORS[activeCollection]) {
       window.ELSA_EDITORS[activeCollection](container, editorCtx);
@@ -3668,7 +3679,7 @@
     };
     const goFiles = () => {
       document.getElementById('adminModal')?.classList.add('is-hidden');
-      switchTab('files');
+      jumpToCollection('files');
       document.querySelectorAll('[data-files-mode]').forEach(b => b.classList.toggle('is-active', b.dataset.filesMode === 'easy'));
       document.getElementById('filesEasyView')?.classList.remove('is-hidden');
       document.getElementById('filesAdvancedView')?.classList.add('is-hidden');
@@ -4367,8 +4378,6 @@
       const pbOpen = !document.getElementById('pageBuilderCanvas')?.classList.contains('is-hidden');
       const grp = easyOpen ? 'easy-article' : pbOpen ? 'page-builder' : 'browser';
       contextual = allSteps.filter(s => s.group === grp);
-    } else if (activeTab === 'files') {
-      contextual = allSteps.filter(s => s.group === 'files');
     } else if (activeTab === 'review') {
       contextual = allSteps.filter(s => s.group === 'review');
     } else if (activeTab === 'cms') {
