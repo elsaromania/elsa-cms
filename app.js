@@ -2108,32 +2108,44 @@
 
     if (activeCollection === 'dashboard') {
       const p = getActiveProfile();
-      const reviewCount = state.articles.filter(a => a.status === 'review').length;
-      const liveCount = state.articles.filter(a => a.status === 'live').length;
-      const workItems = state.articles.filter(a => a.status !== 'live').slice(0, 4);
-      const draftPages = state.pages.filter(pg => pg.status === 'draft' && pg.builderDraft && canAccessPage(pg));
+      const area = getActiveAreaInfo();
+      const allowedArt = getAllowedArticleAreas();
+      const isAllArt = allowedArt === '*';
+      const scopedArticles = state.articles.filter(a => isAllArt || (Array.isArray(allowedArt) && allowedArt.includes(a.area)));
+      const reviewCount = scopedArticles.filter(a => a.status === 'review').length;
+      const liveCount = scopedArticles.filter(a => a.status === 'live').length;
+      const workItems = scopedArticles.filter(a => a.status !== 'live').slice(0, 4);
+
+      const scopedPages = state.pages.filter(pg => canAccessPage(pg));
+      const isAllPages = getAllowedPageAreas() === '*';
+      const draftPages = scopedPages.filter(pg => pg.status === 'draft' && pg.builderDraft);
+
+      const allowedDocs = getAllowedDocAreas();
+      const isAllDocs = allowedDocs === '*';
+      const scopedDocs = state.documents.filter(d => isAllDocs || (Array.isArray(allowedDocs) && allowedDocs.includes(d.area)));
+
       const recentLogs = state.backups.slice(0, 4);
 
       container.innerHTML = `
-        <div class="cms-header-row">
+        <div class="cms-header-row" style="margin-bottom:14px;">
           <div>
             <h1>Dashboard</h1>
-            <p class="muted small">Panoul central pentru conținutul site-ului ELSA România. Apasă <kbd>Ctrl K</kbd> pentru căutare instant.</p>
+            <p class="muted small">${esc(area.label)} · Apasă <kbd>Ctrl K</kbd> pentru căutare instant.</p>
           </div>
         </div>
 
         <div class="stats-strip">
-          ${p.canWriteArticles ? `<div class="stat-tile"><span>Articole publicate</span><strong>${liveCount}</strong></div>` : ''}
-          ${p.canAccessReview ? `<div class="stat-tile"><span>În așteptare Review</span><strong>${reviewCount}</strong></div>` : ''}
-          <div class="stat-tile"><span>Pagini conectate</span><strong>${state.pages.length}</strong></div>
-          <div class="stat-tile"><span>Documente Naționale</span><strong>${state.documents.length}</strong></div>
+          ${p.canWriteArticles ? `<div class="stat-tile"><span>${isAllArt ? 'Articole publicate' : `Articole ${esc(area.docCode)}`}</span><strong>${liveCount}</strong></div>` : ''}
+          ${p.canAccessReview ? `<div class="stat-tile"><span>În Review</span><strong>${reviewCount}</strong></div>` : ''}
+          <div class="stat-tile"><span>${isAllPages ? 'Pagini conectate' : `Pagini ${esc(area.docCode)}`}</span><strong>${scopedPages.length}</strong></div>
+          <div class="stat-tile"><span>${isAllDocs ? 'Documente Naționale' : `Documente ${esc(area.docCode)}`}</span><strong>${scopedDocs.length}</strong></div>
         </div>
 
-        <div class="${p.canWriteArticles ? 'dash-split' : ''}" style="${p.canWriteArticles ? '' : 'margin-bottom:22px;'}">
+        <div class="${p.canWriteArticles ? 'dash-split' : ''}" style="${p.canWriteArticles ? '' : 'margin-bottom:18px;'}">
           ${p.canWriteArticles ? `
           <div class="panel-card">
             <div class="card-head">
-              <h3>Continuă lucrul (Ciorne &amp; Review)</h3>
+              <h3>Continuă lucrul</h3>
               <button class="btn-secondary btn-sm" id="dashAllArtBtn" type="button">Toate articolele</button>
             </div>
             <div class="activity-list">
@@ -2161,14 +2173,14 @@
                     <button class="btn-secondary btn-sm" data-dash-edit="${a.id}" type="button">Deschide</button>
                   </div>
                 </div>
-              `).join('') || (!draftPages.length ? '<p class="muted small">Nu ai ciorne în lucru. Toate articolele și paginile sunt publicate.</p>' : '')}
+              `).join('') || (!draftPages.length ? '<p class="muted small">Nu ai ciorne în lucru pentru aria ta.</p>' : '')}
             </div>
           </div>` : ''}
 
           <div class="panel-card">
             <div class="card-head">
               <h3>Activitate &amp; Checkpoints</h3>
-              <button class="btn-secondary btn-sm" id="dashOpenBackupsBtn" type="button">Istoric</button>
+              ${p.isAdmin ? '<button class="btn-secondary btn-sm" id="dashOpenBackupsBtn" type="button">Istoric</button>' : ''}
             </div>
             <div class="activity-list">
               ${recentLogs.map(b => `
