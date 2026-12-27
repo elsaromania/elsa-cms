@@ -138,7 +138,7 @@
     const p = getActiveProfile();
     // 1. Top bar tabs
     document.querySelectorAll('.tab-btn').forEach(btn => {
-      const allowed = p.tabs.includes(btn.dataset.tab);
+      const allowed = p.tabs.includes(btn.dataset.tab) && (btn.dataset.tab !== 'files' || p.canWriteArticles);
       btn.classList.toggle('is-hidden', !allowed);
     });
     // 2. Conexiune Blogger & Drive API + Mandat & Reset — vizibile DOAR pentru Marketing & President
@@ -186,7 +186,7 @@
     });
 
     // Dacă tab-ul sau colecția curentă nu mai e permisă după schimbarea contului, redirecționăm curat
-    if (!p.tabs.includes(activeTab)) switchTab('browser');
+    if (!p.tabs.includes(activeTab) || (activeTab === 'files' && !p.canWriteArticles)) switchTab('browser');
     if (activeCollection !== 'article-editor' && !canAccessCollection(activeCollection)) {
       activeCollection = 'dashboard';
     }
@@ -500,7 +500,7 @@
     const base = [
       p.canWriteArticles && { title: '+ Articol nou de blog', group: 'Acțiune', run: () => { editingArticleId = 'NEW'; switchTab('write'); } },
       p.canAccessReview && { title: 'Deschide Review Queue', group: 'Navigare', run: () => switchTab('review') },
-      { title: 'Deschide Files & WebP Media', group: 'Navigare', run: () => switchTab('files') },
+      p.canWriteArticles && { title: 'Deschide Files & WebP Media', group: 'Navigare', run: () => switchTab('files') },
       { title: 'Deschide Browser (Site Live)', group: 'Navigare', run: () => switchTab('browser') },
       { title: 'Setări & Conectare Google', group: 'Setări', run: () => openAdminModal('api') },
       { title: 'Backup-uri & Restaurare', group: 'Setări', run: () => openAdminModal('backups') },
@@ -3521,31 +3521,33 @@
       });
     }
 
-    // Files & Media Library — 1. Google Docs, 2. Upload imagini, 3. Copiere link
-    steps.push({
-      badge: 'Files · Pas 1',
-      group: 'files',
-      title: 'Import articole din Google Docs',
-      body: 'Pentru a copia articole din Google Docs, lipește textul în caseta din stânga și apasă „Deschide ca Draft Articol” pentru formatare curată.',
-      selector: '#docsImportInput',
-      beforeShow: goFiles
-    });
-    steps.push({
-      badge: 'Files · Pas 2',
-      group: 'files',
-      title: 'Încarcă și adaugă metadate pozei',
-      body: 'Încarcă orice imagine (PNG/JPG) — este optimizată și salvată în Bibliotecă pentru utilizări viitoare.\nImediat după încărcare (sau apăsând „Editează” pe card) poți completa descrierea (alt) și legenda/creditul foto, care se completează automat când folosești poza în articole.',
-      selector: '#view-files .file-upload-label',
-      beforeShow: goFiles
-    });
-    steps.push({
-      badge: 'Files · Pas 3',
-      group: 'files',
-      title: 'Copiază linkul și folosește imaginea',
-      body: 'Apasă „Copiază link” pe orice card din bibliotecă, apoi lipește linkul în câmpul de imagine al unui articol, proiect sau banner.',
-      selector: '#mediaLibraryGrid [data-copy-url]',
-      beforeShow: goFiles
-    });
+    // Files & Media Library — doar pentru rolurile cu acces la scris articole
+    if (p.canWriteArticles) {
+      steps.push({
+        badge: 'Files · Pas 1',
+        group: 'files',
+        title: 'Import articole din Google Docs',
+        body: 'Pentru a copia articole din Google Docs, lipește textul în caseta din stânga și apasă „Deschide ca Draft Articol” pentru formatare curată.',
+        selector: '#docsImportInput',
+        beforeShow: goFiles
+      });
+      steps.push({
+        badge: 'Files · Pas 2',
+        group: 'files',
+        title: 'Încarcă și adaugă metadate pozei',
+        body: 'Încarcă orice imagine (PNG/JPG) — este optimizată și salvată în Bibliotecă pentru utilizări viitoare.\nImediat după încărcare (sau apăsând „Editează” pe card) poți completa descrierea (alt) și legenda/creditul foto, care se completează automat când folosești poza în articole.',
+        selector: '#view-files .file-upload-label',
+        beforeShow: goFiles
+      });
+      steps.push({
+        badge: 'Files · Pas 3',
+        group: 'files',
+        title: 'Copiază linkul și folosește imaginea',
+        body: 'Apasă „Copiază link” pe orice card din bibliotecă, apoi lipește linkul în câmpul de imagine al unui articol, proiect sau banner.',
+        selector: '#mediaLibraryGrid [data-copy-url]',
+        beforeShow: goFiles
+      });
+    }
 
     // Review & Publish (ordine: BEE, AA, MKT și PR)
     if (p.tabs.includes('review')) {
