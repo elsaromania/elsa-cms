@@ -1060,6 +1060,56 @@ ${linksHtml}
     return await writeJsonToDrive('projects-pm.json', rootId, pmData);
   }
 
+  // ===================== GOOGLE DOCS LIVE CREATION (VIA DRIVE API v3) =====================
+  async function createGoogleDocFromHtml(cfg, title, htmlContent) {
+    if (!window.ELSA_API.accessToken) {
+      throw new Error('Conectează-te cu Google pentru a crea un Google Doc colaborativ.');
+    }
+    const { rootId } = await ensureDriveStructure(cfg);
+    const boundary = 'elsa_doc_' + Date.now().toString(36);
+    const metadata = {
+      name: title,
+      mimeType: 'application/vnd.google-apps.document',
+      parents: rootId ? [rootId] : []
+    };
+    const body =
+      `--${boundary}\r\n` +
+      `Content-Type: application/json; charset=UTF-8\r\n\r\n` +
+      `${JSON.stringify(metadata)}\r\n` +
+      `--${boundary}\r\n` +
+      `Content-Type: text/html; charset=UTF-8\r\n\r\n` +
+      `${htmlContent}\r\n` +
+      `--${boundary}--`;
+
+    const res = await apiRequest(
+      'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,webViewLink',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': `multipart/related; boundary=${boundary}` },
+        body
+      }
+    ).then(r => r.json());
+
+    if (!res?.id) throw new Error('Google Drive nu a returnat ID-ul documentului.');
+    return {
+      id: res.id,
+      name: res.name || title,
+      url: res.webViewLink || `https://docs.google.com/document/d/${res.id}/edit`
+    };
+  }
+
+  async function loadGeneratedDocsFromDrive(cfg) {
+    if (!window.ELSA_API.accessToken) return null;
+    const { rootId } = await ensureDriveStructure(cfg);
+    return await readJsonFromDrive('generated-docs.json', rootId);
+  }
+
+  async function saveGeneratedDocsToDrive(cfg, docsList) {
+    if (!window.ELSA_API.accessToken) return null;
+    const { rootId } = await ensureDriveStructure(cfg);
+    return await writeJsonToDrive('generated-docs.json', rootId, docsList);
+  }
+
   // ===================== GOOGLE CALENDAR API v3 (BIDIRECTIONAL) =====================
   async function fetchGoogleCalendarEvents(calendarId, timeMinIso, timeMaxIso) {
     const cid = encodeURIComponent(calendarId || 'primary');
@@ -1159,6 +1209,9 @@ ${linksHtml}
     saveBackupToDrive,
     loadPmFromDrive,
     savePmToDrive,
+    createGoogleDocFromHtml,
+    loadGeneratedDocsFromDrive,
+    saveGeneratedDocsToDrive,
     fetchGoogleCalendarEvents,
     upsertGoogleCalendarEvent,
     deleteGoogleCalendarEvent
