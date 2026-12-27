@@ -1,22 +1,83 @@
-/* ELSA Studio — Document Studio (WBS Faza 1: Seamless Shell, Fixed Scroll, Real A4 + ELSA Footer Logo) */
+/* ELSA Studio — Document Studio (WBS Fazele 1–4: Seamless Shell, Coperți, Program General, Pagini Text A4 + Semnături) */
 (function () {
   const DOCS_KEY = 'elsa_docs_studio_v3';
   const ELSA_LOGO_URL = 'https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEiRESU8AEGCcgAtOeDUyCsyXfAATdJ3mAbzPoiAAMyociPPBYNwFPR6KbGjL7PrcDeDPzV4Wxv5N4BfCxJbOx6QAWl2vbEutQGxPFDSQIQO9o0qC8NAzhfaX8dIjlKahmFJH-_7av8I_3ILlM2VGDYCFrloPgHfNbA-ZGxnq0vRZsM65yMqWMe6FJ5lGDZR/s1600/Sigla%20ELSA%20Romania%20Albastra%20RGB%20(1).png';
 
-  // Exact PPTX order (Slides 6–110)
+  // Exact PPTX order (Slides 6–110) with Romanian role phrasing + Slide 6 defaults
   const AREAS = [
-    { code: 'BEE', label: 'Președinți (BEE)', role: 'President' },
-    { code: 'IM', label: 'Secretari Generali (IM)', role: 'Secretary General' },
-    { code: 'FM', label: 'Trezorieri (FM)', role: 'Treasurer' },
-    { code: 'AA', label: 'Activități Academice (AA)', role: 'VP Academic Activities' },
-    { code: 'S&C', label: 'Seminare și Conferințe (S&C)', role: 'VP Seminars & Conferences' },
-    { code: 'PD', label: 'Professional Development (PD)', role: 'VP Professional Development' },
-    { code: 'MKT', label: 'Marketing (MKT)', role: 'VP Marketing' },
-    { code: 'RU', label: 'Resurse Umane (RU)', role: 'VP Human Resources' },
-    { code: 'C', label: 'Competitions (C)', role: 'Director for Competitions' },
-    { code: 'FR', label: 'Fundraising (FR)', role: 'Director for Fundraising' },
-    { code: 'PR', label: 'Public Relations (PR)', role: 'Director for Public Relations' }
+    { code: 'BEE', label: 'Președinți (BEE)', role: 'President', roRole: 'Președintele ELSA România', members: 'toți Președinții prezenți', defName: 'Mihai-Bogdan Raicu' },
+    { code: 'IM', label: 'Secretari Generali (IM)', role: 'Secretary General', roRole: 'Secretarul General ELSA România', members: 'toți Secretarii Generali prezenți', defName: 'Tania Deak' },
+    { code: 'FM', label: 'Trezorieri (FM)', role: 'Treasurer', roRole: 'Trezorierul ELSA România', members: 'toți Trezorierii prezenți', defName: 'Tudor-Ștefan Bujeniță' },
+    { code: 'AA', label: 'Activități Academice (AA)', role: 'VP Academic Activities', roRole: 'Vicepreședintele Activități Academice ELSA România', members: 'toți membrii AA prezenți', defName: 'Eduard Șovan' },
+    { code: 'S&C', label: 'Seminare și Conferințe (S&C)', role: 'VP Seminars & Conferences', roRole: 'Vicepreședintele Interimar Seminare și Conferințe ELSA România', members: 'toți membrii S&C prezenți', defName: 'Iordan-Iulian Mihalache' },
+    { code: 'PD', label: 'Professional Development (PD)', role: 'VP Professional Development', roRole: 'Vicepreședintele Interimar Professional Development ELSA România', members: 'toți membrii PD prezenți', defName: 'Anastasia Grecu' },
+    { code: 'MKT', label: 'Marketing (MKT)', role: 'VP Marketing', roRole: 'Vicepreședintele Marketing ELSA România', members: 'toți membrii MKT prezenți', defName: 'Alexandru-Petru Drăguș' },
+    { code: 'RU', label: 'Resurse Umane (RU)', role: 'VP Human Resources', roRole: 'Vicepreședintele Resurse Umane ELSA România', members: 'toți membrii RU prezenți', defName: 'Alexia Herman' },
+    { code: 'C', label: 'Competitions (C)', role: 'Director for Competitions', roRole: 'Directorul Interimar for Competitions ELSA România', members: 'toți Directorii for Competitions prezenți', defName: 'Eliza-Valentina Munteanu' },
+    { code: 'FR', label: 'Fundraising (FR)', role: 'Director for Fundraising', roRole: 'Directorul for Fundraising ELSA România', members: 'toți Directorii for Fundraising prezenți', defName: 'Gabriel-Daniel Manițiu' },
+    { code: 'PR', label: 'Public Relations (PR)', role: 'Director for Public Relations', roRole: 'Directorul for Public Relations ELSA România', members: 'toți Directorii for Public Relations prezenți', defName: 'Rareș-Valeriu Pătroi' }
   ];
+
+  // Exact PPTX Slide 3 / 4 / 5 / 6 templates (typo LVIIIII cleaned!)
+  function defaultOpeningLetterHtml() {
+    return `<p><em>Dragii ELSAci,</em></p>
+<p>Scrie aici mesajul de deschidere al Biroului Național pentru participanții acestei Întruniri a Consiliului Național.</p>
+<p>Contăm pe implicarea voastră activă pentru ca rețeaua să prospere și vă așteptăm cu deschidere, idei noi și energie!</p>
+<p><em>Cu aleasă considerație,</em></p>`;
+  }
+
+  function defaultInfoIcnHtml(edition = 'LVIII') {
+    return `<h2 class="ds-sec-title">Ce reprezintă Întrunirea Consiliului Național ELSA România?</h2>
+<p class="ds-a4-p">Întrunirea Consiliului Național (ICN) reprezintă adunarea reprezentanților și membrilor Grupurilor Locale ELSA România și a Biroului Național, ce are loc de două ori pe an, în fiecare semestru al anului universitar. Acest eveniment are ca scop instruirea participanților conform ariei de activitate pe care o coordonează sau în care activează, pentru a contribui la perfecționarea, respectiv la asigurarea unui minim de cunoștințe generale referitoare fiecărei funcții sau arie. Instruirea oferită îmbracă forma atelierelor coordonate de către reprezentantul fiecărei funcții din cadrul Biroului Național, pentru omologii lor de la nivel local. Totodată, ICN oferă cadrul ideal pentru dialogul dintre reprezentanții și membrii Grupurilor Locale și Biroul Național, prin intermediul plenarelor. Astfel, în cadrul Plenarei de Deschidere și al Plenarei de Închidere, Consiliul Național poate lua decizii ce urmează a fi puse în aplicare de către ELSA România.</p>
+<h2 class="ds-sec-title" style="margin-top:16px;">Informații despre Atelierele ICN ${esc(edition)}</h2>
+<p class="ds-a4-p"><strong>Ce este Atelierul de Lucru?</strong> Atelierul de Lucru este cadrul general de transmitere și dezbatere a detaliilor specifice unei arii de activitate. Discuțiile din Atelierul de Lucru sunt menite să permită schimbul de cunoștințe și experiență, cu rolul fixării informațiilor esențiale necesare în desfășurarea activității aferente mandatului.</p>
+<p class="ds-a4-p"><strong>Cine poate participa la un Atelier de Lucru?</strong> La un Atelier de Lucru poate participa orice membru ELSA România, indiferent de funcția ocupată în cadrul Grupului Local, precum și un reprezentant al Biroului Național. De asemenea, la Atelierul de Lucru pot participa invitați din afara ELSA România. Este recomandat ca la Atelierul de Lucru să participe reprezentantul Biroului Național și omologii săi de la nivel local care activează pe aria respectivă, cât și membrii Echipei Naționale în funcție de aria de activitate specifică. În cazul în care un membru al Biroului Local nu poate participa, este încurajat să aibă un delegat.</p>
+<p class="ds-a4-p"><strong>Cine conduce Atelierul de Lucru?</strong> Atelierul de lucru este condus de către un moderator ales în acest sens dintre participanți. De regulă, moderatorul ales este membrul de Birou Național participant la atelier.</p>
+<p class="ds-a4-p"><strong>Cine sunt secretarii Atelierelor de Lucru?</strong> Procesele-verbale scrise din cadrul Atelierelor de Lucru sunt întocmite de secretarii Atelierelor de Lucru, aleși în acest sens dintre participanți. Secretarii Atelierelor vor ține legătura cu Secretarul General ELSA România în vederea redactării proceselor-verbale de la eveniment.</p>
+<p class="ds-a4-p"><strong>Ce este procesul-verbal?</strong> Procesul-verbal reprezintă actul intern întocmit de Secretarul General sau secretarul de ședință în vederea consemnării tuturor discuțiilor din ședința respectivă, menționându-se numele fiecărui participant la discuție.</p>`;
+  }
+
+  function defaultInfoSpiritHtml() {
+    return `<p class="ds-a4-p"><strong>Cine este ELSA Spirit?</strong> ELSA Spirit este ales dintre participanții din cadrul unui atelier, acesta având un dublu rol, anume să mențină nivelul ridicat de entuziasm și energie și să îi „sancționeze” pe acei participanți care perturbă buna desfășurare a atelierelor sau nu respectă regulile stabilite anterior. Aceste lucruri sunt făcute prin activități specifice, care pot fi propuse de către Vicepreședintele Resurse Umane ELSA România, alături de membrul specific din Echipa Națională.</p>
+<p class="ds-a4-p"><strong>Ce sunt Atelierele Officers?</strong> În cadrul Atelierelor Officers, membrii ce au fost aleși Secretari de Atelier, respectiv ELSA Spirits, vor fi instruiți de către Secretarul General ELSA România, respectiv de către Vicepreședintele Resurse Umane ELSA România. Scopul acestei instruiri este de a stabili o serie de reguli pe care persoanele alese le vor pune în aplicare în timpul Atelierelor de Lucru. Cele două Ateliere Officers sunt obligatorii pentru Secretarii de Atelier/ELSA Spirits.</p>
+<p class="ds-a4-p"><strong>Ce este Atelierul Newbies?</strong> Acest atelier este susținut de Președintele ELSA România și este dedicat tuturor membrilor care participă pentru prima dată la Întrunirea Consiliului Național, pentru a se familiariza cu programul, cu natura activităților, cu scopul evenimentului și cu structura ELSA România. Obiectivul Atelierului Newbies este acela de a facilita înțelegerea evenimentului național, având în vedere volumul mare de informații transmise.</p>
+<h2 class="ds-sec-title" style="margin-top:16px;">Reguli de semnalare prin folosirea degetelor (finger rules)</h2>
+<p class="ds-a4-p"><strong>De ce?</strong> Pentru a lucra mai eficient în timpul atelierelor și pentru a lua cuvântul într-un mod ordonat.</p>
+<ul class="ds-a4-ul" style="margin-bottom:14px;">
+  <li><strong>Ridicarea degetului arătător și mijlociu:</strong> Idee nouă;</li>
+  <li><strong>Ridicarea degetului arătător:</strong> Directă/Replică;</li>
+  <li><strong>Ridicarea a trei degete:</strong> Neimportant/Redundant;</li>
+  <li><strong>Ridicarea degetului mic:</strong> Comentariu de natură tehnică;</li>
+  <li><strong>Ridicarea/Coborârea degetului mare:</strong> Sunt de acord cu ideea/Nu sunt de acord cu ideea.</li>
+</ul>
+<p class="ds-a4-p" style="margin-bottom:6px;"><strong>Prioritatea gesturilor se acordă în următoarea ordine:</strong></p>
+<ol class="ds-a4-ol">
+  <li>Ridicarea degetului mic;</li>
+  <li>Ridicarea a trei degete;</li>
+  <li>Ridicarea degetului arătător;</li>
+  <li>Ridicarea degetului arătător și a degetului mijlociu.</li>
+</ol>`;
+  }
+
+  function readBoardNamesFromCms() {
+    const out = {};
+    try {
+      const board = window.ELSA_API?.loadState?.()?.nationalBoard || [];
+      for (const a of AREAS) {
+        const hit = board.find(m => (m.role || '').toLowerCase() === a.role.toLowerCase());
+        const nm = (hit?.name || '').trim();
+        if (nm && nm.toLowerCase() !== 'nume prenume') out[a.code] = nm;
+      }
+    } catch (_) {}
+    return out;
+  }
+
+  function defaultAreaNames() {
+    const fromCms = readBoardNamesFromCms();
+    const map = {};
+    AREAS.forEach(a => { map[a.code] = fromCms[a.code] || a.defName; });
+    return map;
+  }
 
   // Scoped sidebar menus: General (1–6) vs Area (1–3)
   const GENERAL_PAGES = [
@@ -128,10 +189,13 @@
         scheduleBlocks: defaultScheduleBlocks(),
         generalSlots: [],
         openingLetter: 'Dragii ELSAci,\n\n[Scrie aici scrisoarea de deschidere]\n\nCu drag,',
-        infoIcn: 'Întrunirea Consiliului Național (ICN) reprezintă adunarea reprezentanților și membrilor Grupurilor Locale ELSA România și a Biroului Național, ce are loc de două ori pe an, în fiecare semestru al anului universitar.',
-        infoSpirit: 'ELSA Spirit este ales dintre participanții din cadrul unui atelier, având rolul de a menține energia ridicată și buna desfășurare a lucrărilor.\n\nReguli de semnalare prin folosirea degetelor (finger rules):\n• Degetul arătător și mijlociu: Idee nouă;\n• Degetul arătător: Directă / Replică;\n• Trei degete: Neimportant / Redundant;\n• Degetul mic: Comentariu de natură tehnică;\n• Degetul mare sus / jos: De acord / Nu sunt de acord.',
+        openingLetterHtml: defaultOpeningLetterHtml(),
+        openingSignName: 'Biroul Național 2026/2027',
+        openingSignRole: 'Biroul Național ELSA România 2026/2027',
+        infoIcnHtml: defaultInfoIcnHtml('LVIII'),
+        infoSpiritHtml: defaultInfoSpiritHtml(),
         areaLetters,
-        areaNames: {},
+        areaNames: defaultAreaNames(),
         workshops: [
           {
             id: 'ws-1',
@@ -174,6 +238,16 @@
         }
         if (!AREA_KEYS.has(raw.lastAreaPage)) {
           raw.lastAreaPage = AREA_KEYS.has(raw.activeIcnPage) ? raw.activeIcnPage : 'area-schedule';
+        }
+        // Faza 4 seamless migration to rich editable PPTX A4 HTML + signatures + real Board names
+        if (!raw.icn.signatures) raw.icn.signatures = { main: '' };
+        if (!raw.icn.openingLetterHtml) raw.icn.openingLetterHtml = defaultOpeningLetterHtml();
+        if (!raw.icn.openingSignName) raw.icn.openingSignName = `Biroul Național ${raw.icn.term || '2026/2027'}`;
+        if (!raw.icn.openingSignRole) raw.icn.openingSignRole = `Biroul Național ELSA România ${raw.icn.term || '2026/2027'}`;
+        if (!raw.icn.infoIcnHtml) raw.icn.infoIcnHtml = defaultInfoIcnHtml(raw.icn.edition || 'LVIII');
+        if (!raw.icn.infoSpiritHtml) raw.icn.infoSpiritHtml = defaultInfoSpiritHtml();
+        if (!raw.icn.areaNames || !Object.keys(raw.icn.areaNames).length) {
+          raw.icn.areaNames = defaultAreaNames();
         }
         return raw;
       }
@@ -669,16 +743,58 @@
 
   function a4Wrap(innerHtml, extraClass = '') {
     return `
-      <article class="ds-a4 ${extraClass}">
-        <div class="ds-a4-top">
-          <div>${esc(docState.icn.eventName)} ${esc(docState.icn.edition)}</div>
-          <div>${esc(docState.icn.location)}</div>
-        </div>
-        <div class="ds-a4-body">${innerHtml}</div>
-        <div class="ds-a4-footer">
-          <img src="${ELSA_LOGO_URL}" alt="ELSA România" />
-        </div>
-      </article>`;
+      <div class="ds-a4-frame">
+        <article class="ds-a4 ${extraClass}">
+          <div class="ds-a4-top">
+            <div>${esc(docState.icn.eventName)} ${esc(docState.icn.edition)}</div>
+            <div>${esc(docState.icn.location)}</div>
+          </div>
+          <div class="ds-a4-body">${innerHtml}</div>
+          <div class="ds-a4-footer">
+            <img src="${ELSA_LOGO_URL}" alt="ELSA România" />
+          </div>
+        </article>
+      </div>`;
+  }
+
+  let a4ResizeObs = null;
+  function fitA4Frames() {
+    const preview = document.getElementById('previewCanvas');
+    const canvas = document.getElementById('docStudioCanvas');
+    if (!preview || !canvas || canvas.classList.contains('is-hidden')) return;
+    const strip = canvas.querySelector('.ds-area-strip');
+    const availH = Math.max(400, preview.clientHeight - (strip?.offsetHeight || 48) - 28);
+    const isDesktopSide = window.innerWidth > 1180;
+
+    canvas.querySelectorAll('.ds-a4-frame').forEach(frame => {
+      const a4 = frame.querySelector('.ds-a4');
+      if (!a4) return;
+      a4.style.transform = '';
+      const natW = a4.offsetWidth || 794;
+      const isSched = a4.classList.contains('ds-a4-schedule');
+      const natH = isSched ? a4.scrollHeight : Math.max(1060, a4.scrollHeight);
+
+      const layout = frame.closest('.ds-sg-layout');
+      const inspectorW = (layout && isDesktopSide) ? 276 : 0;
+      const availW = Math.max(300, preview.clientWidth - 40 - inspectorW);
+
+      const scale = Math.max(0.35, Math.min(1, availH / natH, availW / natW));
+      frame.style.width = `${Math.round(natW * scale)}px`;
+      frame.style.height = `${Math.round(natH * scale)}px`;
+      a4.style.transform = scale < 0.999 ? `scale(${scale.toFixed(4)})` : '';
+      frame.dataset.scale = scale.toFixed(4);
+    });
+  }
+
+  function ensureA4ResizeObserver() {
+    const preview = document.getElementById('previewCanvas');
+    if (!preview || typeof ResizeObserver === 'undefined' || a4ResizeObs) return;
+    let raf = 0;
+    a4ResizeObs = new ResizeObserver(() => {
+      if (raf) return;
+      raf = requestAnimationFrame(() => { raf = 0; fitA4Frames(); });
+    });
+    a4ResizeObs.observe(preview);
   }
 
   // ---------------- SIDEBAR (SCOPED: GENERAL vs ACTIVE AREA) ----------------
@@ -786,11 +902,54 @@
           }).join('')}
         </div>
         <div class="ds-strip-actions">
-          <button class="btn-secondary btn-sm" id="dsSwitchToSiteBtn" type="button" title="Comută temporar pe site fără a pierde munca din document">Site live</button>
           ${docUrl
             ? `<a class="btn-primary btn-sm" href="${esc(docUrl)}" target="_blank" rel="noopener" style="text-decoration:none;">Google Docs ↗</a>`
             : `<button class="btn-primary btn-sm" id="dsStripNewDoc" type="button">+ Google Docs ↗</button>`}
         </div>
+      </div>`;
+  }
+
+  function renderTextPageWithInspector(pageKey, paperInnerHtml, opts = {}) {
+    const sigUrl = opts.sigKey ? (docState.icn.signatures?.[opts.sigKey] || '') : '';
+    return `
+      <div class="ds-sg-layout">
+        <div class="ds-sg-paper-col">
+          ${a4Wrap(paperInnerHtml, 'ds-a4-doc')}
+        </div>
+        <aside class="ds-sg-inspector" aria-label="Unelte pagină A4">
+          <div class="ds-sg-card">
+            <div class="group-label" style="margin:0;">Formatare rapidă</div>
+            <div class="ds-fmt-grid">
+              <button class="btn-secondary btn-sm" type="button" data-ds-cmd="bold" title="Bold"><strong>B</strong></button>
+              <button class="btn-secondary btn-sm" type="button" data-ds-cmd="italic" title="Italic"><em>I</em></button>
+              <button class="btn-secondary btn-sm" type="button" data-ds-cmd="underline" title="Subliniat"><u>U</u></button>
+              <button class="btn-secondary btn-sm" type="button" data-ds-cmd="insertUnorderedList" title="Listă cu buline">• Listă</button>
+            </div>
+            <p class="muted small ds-sg-hint">Click oriunde pe foaia A4 pentru a edita textul direct pe pagină.</p>
+          </div>
+          ${opts.sigKey ? `
+            <div class="ds-sg-card">
+              <div class="group-label" style="margin:0;">Semnătură (PNG transparent)</div>
+              ${sigUrl
+                ? `<div class="ds-sig-preview"><img src="${esc(sigUrl)}" alt="Semnătură" /></div>
+                   <div class="ds-sg-merge-row">
+                     <label class="btn-secondary btn-sm file-upload-label" style="justify-content:center;">Înlocuiește<input type="file" accept="image/*" data-ds-sig-upload="${opts.sigKey}" hidden /></label>
+                     <button class="btn-danger btn-sm" type="button" data-ds-sig-del="${opts.sigKey}">Șterge</button>
+                   </div>`
+                : `<label class="btn-primary btn-sm file-upload-label" style="justify-content:center;">↑ Încarcă semnătură<input type="file" accept="image/*" data-ds-sig-upload="${opts.sigKey}" hidden /></label>`}
+              <p class="muted small ds-sg-hint">Se păstrează formatul și transparența originală (fără conversie WebP).</p>
+            </div>` : ''}
+          ${opts.showSyncBoard ? `
+            <div class="ds-sg-card">
+              <div class="group-label" style="margin:0;">Nume Birou Național</div>
+              <button class="btn-secondary btn-sm btn-full" type="button" id="dsSyncBoardNamesBtn">↻ Preia numele din National Board</button>
+              <p class="muted small ds-sg-hint">Poți edita oricare nume sau linie direct pe lista din stânga.</p>
+            </div>` : ''}
+          ${opts.canReset ? `
+            <div class="ds-sg-card">
+              <button class="btn-secondary btn-sm btn-full" type="button" data-ds-reset-page="${pageKey}">↺ Restabilește textul template</button>
+            </div>` : ''}
+        </aside>
       </div>`;
   }
 
@@ -849,15 +1008,33 @@
         </div>`;
     } else if (pg === 'general-schedule') {
       bodyHtml = renderGeneralScheduleHtml();
-    } else if (pg === 'letter' || pg === 'info-icn' || pg === 'info-spirit') {
-      const textMap = { letter: docState.icn.openingLetter, 'info-icn': docState.icn.infoIcn, 'info-spirit': docState.icn.infoSpirit };
-      bodyHtml = a4Wrap(`<div class="ds-a4-text">${esc(textMap[pg]).replace(/\n/g, '<br>')}</div>`);
+    } else if (pg === 'letter') {
+      const sigUrl = docState.icn.signatures?.main || '';
+      const letterInner = `
+        <div class="ds-a4-editable" id="dsEditableBody" contenteditable="true" spellcheck="true">${docState.icn.openingLetterHtml || defaultOpeningLetterHtml()}</div>
+        <div class="ds-a4-sign">
+          ${sigUrl ? `<img class="ds-a4-sig-img" src="${esc(sigUrl)}" alt="Semnătură" />` : `<div class="ds-a4-sig-empty">Spațiu semnătură</div>`}
+          <div class="ds-sig-line-name" id="dsSignName" contenteditable="true" spellcheck="false">${esc(docState.icn.openingSignName || `Biroul Național ${docState.icn.term}`)}</div>
+          <div class="ds-sig-line-role" id="dsSignRole" contenteditable="true" spellcheck="false">${esc(docState.icn.openingSignRole || `Biroul Național ELSA România ${docState.icn.term}`)}</div>
+        </div>`;
+      bodyHtml = renderTextPageWithInspector('letter', letterInner, { sigKey: 'main', canReset: true });
+    } else if (pg === 'info-icn') {
+      const inner = `<div class="ds-a4-editable" id="dsEditableBody" contenteditable="true" spellcheck="true">${docState.icn.infoIcnHtml || defaultInfoIcnHtml(docState.icn.edition)}</div>`;
+      bodyHtml = renderTextPageWithInspector('info-icn', inner, { canReset: true });
+    } else if (pg === 'info-spirit') {
+      const inner = `<div class="ds-a4-editable" id="dsEditableBody" contenteditable="true" spellcheck="true">${docState.icn.infoSpiritHtml || defaultInfoSpiritHtml()}</div>`;
+      bodyHtml = renderTextPageWithInspector('info-spirit', inner, { canReset: true });
     } else if (pg === 'areas-list') {
-      bodyHtml = a4Wrap(`
+      const names = docState.icn.areaNames || (docState.icn.areaNames = defaultAreaNames());
+      const inner = `
         <h2 class="ds-sec-title">Următoarele Ateliere de Lucru vor fi susținute la această Întrunire a Consiliului Național ELSA România:</h2>
-        <ul class="ds-a4-ul">
-          ${AREAS.map(a => `<li><strong>${esc(a.label)}:</strong> Susținut de reprezentantul ELSA România, <em>[Nume]</em>, la care vor participa toți membrii prezenți.</li>`).join('')}
-        </ul>`);
+        <ul class="ds-a4-ul ds-areas-ul">
+          ${AREAS.map(a => `
+            <li>
+              <strong>${esc(a.label)}:</strong> Susținut de ${esc(a.roRole)}, <span class="ds-inline-name" contenteditable="true" data-ds-area-name="${a.code}" spellcheck="false">${esc(names[a.code] || a.defName)}</span>, la care vor participa ${esc(a.members)}.
+            </li>`).join('')}
+        </ul>`;
+      bodyHtml = renderTextPageWithInspector('areas-list', inner, { showSyncBoard: true, canReset: true });
     } else if (pg === 'area-schedule') {
       bodyHtml = a4Wrap(`<h2 class="ds-a4-h-center">PROGRAM ${esc(areaObj.code)}</h2><p class="ds-a4-p" style="text-align:center;color:#475569;">Orarul complet 08:00–00:00 care moștenește automat blocurile generale și sincronizează atelierele se activează în <strong>Faza 5</strong>.</p>`);
     } else if (pg === 'area-letter') {
@@ -885,7 +1062,8 @@
         : a4Wrap(`<p class="ds-a4-p" style="text-align:center;color:#64748b;margin-top:40px;">Niciun atelier încă pentru <strong>${esc(areaObj.label)}</strong>.</p>`);
     }
 
-    canvas.innerHTML = `${topBar}<div class="ds-pages-stack ${pg === 'general-schedule' && docState.activeTpl === 'icn' ? 'is-wide' : ''}">${bodyHtml}</div>`;
+    const isWide = docState.activeTpl === 'icn' && ['general-schedule', 'letter', 'info-icn', 'info-spirit', 'areas-list'].includes(pg);
+    canvas.innerHTML = `${topBar}<div class="ds-pages-stack ${isWide ? 'is-wide' : ''}">${bodyHtml}</div>`;
 
     canvas.querySelectorAll('[data-ds-scope]').forEach(btn => btn.addEventListener('click', () => {
       const scope = btn.dataset.dsScope;
@@ -901,7 +1079,82 @@
       document.getElementById('previewCanvas')?.scrollTo({ top: 0, behavior: 'smooth' });
     }));
     canvas.querySelector('#dsStripNewDoc')?.addEventListener('click', openNewDocSetup);
-    canvas.querySelector('#dsSwitchToSiteBtn')?.addEventListener('click', () => window.elsaOpenSiteFromDocs?.());
+
+    // Bind Faza 4: A4 inline editing, quick formatting, signatures & Board name sync
+    const editBody = canvas.querySelector('#dsEditableBody');
+    if (editBody) {
+      let lastH = editBody.closest('.ds-a4')?.scrollHeight || 1060;
+      editBody.addEventListener('input', () => {
+        if (pg === 'letter') docState.icn.openingLetterHtml = editBody.innerHTML;
+        else if (pg === 'info-icn') docState.icn.infoIcnHtml = editBody.innerHTML;
+        else if (pg === 'info-spirit') docState.icn.infoSpiritHtml = editBody.innerHTML;
+        save();
+        const curH = editBody.closest('.ds-a4')?.scrollHeight || lastH;
+        if (Math.abs(curH - lastH) > 18) { lastH = curH; fitA4Frames(); }
+      });
+    }
+    canvas.querySelector('#dsSignName')?.addEventListener('input', e => {
+      docState.icn.openingSignName = e.target.textContent || '';
+      save();
+    });
+    canvas.querySelector('#dsSignRole')?.addEventListener('input', e => {
+      docState.icn.openingSignRole = e.target.textContent || '';
+      save();
+    });
+    canvas.querySelectorAll('[data-ds-area-name]').forEach(el => {
+      el.addEventListener('input', () => {
+        docState.icn.areaNames[el.dataset.dsAreaName] = el.textContent || '';
+        save();
+      });
+    });
+    canvas.querySelectorAll('[data-ds-cmd]').forEach(btn => {
+      btn.addEventListener('mousedown', e => e.preventDefault()); // keep selection inside contenteditable!
+      btn.addEventListener('click', () => {
+        document.execCommand(btn.dataset.dsCmd, false, null);
+        editBody?.dispatchEvent(new Event('input'));
+      });
+    });
+    canvas.querySelectorAll('[data-ds-sig-upload]').forEach(inp => {
+      inp.addEventListener('change', async () => {
+        const f = inp.files?.[0];
+        if (!f || !f.type.startsWith('image/')) return;
+        try {
+          const dataUrl = await readFileOriginalDataUrl(f);
+          if (!docState.icn.signatures) docState.icn.signatures = { main: '' };
+          docState.icn.signatures[inp.dataset.dsSigUpload] = dataUrl;
+          save(true);
+          renderCanvas();
+          toast(`Semnătură încărcată (${f.name}) la calitate originală!`, 'success');
+        } catch (_) {
+          toast('Nu s-a putut citi fișierul semnăturii.', 'warn');
+        }
+      });
+    });
+    canvas.querySelectorAll('[data-ds-sig-del]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        if (docState.icn.signatures) docState.icn.signatures[btn.dataset.dsSigDel] = '';
+        save(true);
+        renderCanvas();
+      });
+    });
+    canvas.querySelector('#dsSyncBoardNamesBtn')?.addEventListener('click', () => {
+      const fromCms = readBoardNamesFromCms();
+      const count = Object.keys(fromCms).length;
+      if (!count) return toast('Nu există nume completate încă în National Board (CMS).', 'info');
+      Object.assign(docState.icn.areaNames, fromCms);
+      save(true);
+      renderCanvas();
+      toast(`${count} nume preluate din National Board!`, 'success');
+    });
+    canvas.querySelector('[data-ds-reset-page]')?.addEventListener('click', () => {
+      if (pg === 'letter') docState.icn.openingLetterHtml = defaultOpeningLetterHtml();
+      else if (pg === 'info-icn') docState.icn.infoIcnHtml = defaultInfoIcnHtml(docState.icn.edition);
+      else if (pg === 'info-spirit') docState.icn.infoSpiritHtml = defaultInfoSpiritHtml();
+      else if (pg === 'areas-list') docState.icn.areaNames = defaultAreaNames();
+      save(true);
+      renderCanvas();
+      toast('Textul paginii a fost restabilit din template.', 'info');
+    });
 
     // Bind Faza 2: Covers upload + drag & drop + delete
     const applyCoverFile = async (key, file) => {
@@ -944,6 +1197,8 @@
       toast('Coperțile au fost golite.', 'info');
     });
     if (pg === 'general-schedule') bindGeneralSchedule(canvas);
+    ensureA4ResizeObserver();
+    requestAnimationFrame(fitA4Frames);
   }
 
   function openNewDocSetup() {
