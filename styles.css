@@ -206,6 +206,16 @@ body:not(.is-locked) .auth-gate {
 .brand-name { font-weight: 700; font-size: 13.5px; letter-spacing: -0.01em; white-space: nowrap; }
 
 .primary-tabs { display: flex; align-items: center; gap: 4px; }
+.primary-tabs.is-reordering { user-select: none; cursor: grabbing; }
+.primary-tabs .tab-btn { touch-action: none; }
+.primary-tabs .tab-btn.is-tab-dragging {
+  opacity: 0.92;
+  background: var(--bg-card) !important;
+  border-color: var(--elsa-blue) !important;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35), 0 0 0 2px rgba(13, 153, 255, 0.35);
+  z-index: 5;
+  cursor: grabbing;
+}
 .tab-btn {
   display: inline-flex;
   align-items: center;
