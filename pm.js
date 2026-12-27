@@ -1561,5 +1561,31 @@
     setTimeout(() => startTutorial(false), 260);
   }
 
-  window.ELSA_PM = { open, render, startTutorial, syncBidirectionalCalendar };
+  function addTask(task) {
+    if (!task || !task.title) return null;
+    const newTask = {
+      id: task.id || ('t-' + Date.now()),
+      title: task.title,
+      desc: task.desc || '',
+      status: task.status || 'todo',
+      priority: task.priority || 'high',
+      area: task.area || 'BN',
+      assignee: task.assignee || '',
+      startDate: task.startDate || todayIso(),
+      dueDate: task.dueDate || todayIso(),
+      milestone: false,
+      subtasks: [],
+      links: Array.isArray(task.links) ? task.links : [],
+      attachments: [],
+      comments: [],
+      googleEventId: '',
+      updatedAt: new Date().toISOString(),
+      createdAt: new Date().toISOString()
+    };
+    pmState.tasks.unshift(newTask);
+    saveLocal();
+    return newTask;
+  }
+
+  window.ELSA_PM = { open, render, startTutorial, syncBidirectionalCalendar, addTask };
 })();
