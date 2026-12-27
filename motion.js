@@ -4,10 +4,11 @@
   const REDUCED = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const FINE_POINTER = window.matchMedia && window.matchMedia('(pointer: fine)').matches;
 
-  // ---------------- #2: SLIDING TAB INDICATOR (BORDER-BOX SAFE) ----------------
+  // ---------------- #2: SLIDING TAB INDICATOR (BORDER-BOX SAFE + RE-RENDER MEMORY) ----------------
   const indicatorGroups = new WeakMap();
+  const lastGroupRects = new Map();
 
-  function positionPill(container, active, pill) {
+  function positionPill(container, active, pill, key) {
     if (!active || active.offsetParent === null) {
       pill.style.opacity = '0';
       return;
@@ -25,9 +26,10 @@
     pill.style.width = `${aRect.width}px`;
     pill.style.height = `${aRect.height}px`;
     pill.style.transform = `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, 0)`;
+    if (key) lastGroupRects.set(key, { x, y, w: aRect.width, h: aRect.height });
   }
 
-  function ensureIndicator(container, activeSelector) {
+  function ensureIndicator(container, activeSelector, persistKey) {
     if (!container || REDUCED) return;
     const active = container.querySelector(activeSelector);
     if (!active) return;
@@ -40,19 +42,34 @@
       container.classList.add('has-motion-indicator');
       container.prepend(pill);
       indicatorGroups.set(container, pill);
+
+      const prev = persistKey ? lastGroupRects.get(persistKey) : null;
       pill.style.transition = 'none';
-      positionPill(container, active, pill);
-      requestAnimationFrame(() => { pill.style.transition = ''; });
+      if (prev) {
+        // Animate smoothly from previous tab position even when Document Studio re-renders the container!
+        pill.style.opacity = '1';
+        pill.style.width = `${prev.w}px`;
+        pill.style.height = `${prev.h}px`;
+        pill.style.transform = `translate3d(${prev.x.toFixed(2)}px, ${prev.y.toFixed(2)}px, 0)`;
+        void pill.offsetWidth;
+        pill.style.transition = '';
+        requestAnimationFrame(() => positionPill(container, active, pill, persistKey));
+      } else {
+        positionPill(container, active, pill, persistKey);
+        requestAnimationFrame(() => { pill.style.transition = ''; });
+      }
       return;
     }
-    positionPill(container, active, pill);
+    positionPill(container, active, pill, persistKey);
   }
 
   function syncAllIndicators() {
-    document.querySelectorAll('.primary-tabs').forEach(el => ensureIndicator(el, '.tab-btn.is-active'));
-    document.querySelectorAll('.segmented').forEach(el => ensureIndicator(el, '.seg-btn.is-active'));
-    document.querySelectorAll('#pmScopeSwitch').forEach(el => ensureIndicator(el, '.route-pill.is-active'));
-    document.querySelectorAll('.cms-subtabs').forEach(el => ensureIndicator(el, '.cms-subtab.is-active'));
+    document.querySelectorAll('.primary-tabs').forEach(el => ensureIndicator(el, '.tab-btn.is-active', 'primary-tabs'));
+    document.querySelectorAll('.segmented').forEach(el => ensureIndicator(el, '.seg-btn.is-active', 'segmented'));
+    document.querySelectorAll('#pmScopeSwitch').forEach(el => ensureIndicator(el, '.route-pill.is-active', 'pm-scope'));
+    document.querySelectorAll('.cms-subtabs').forEach(el => ensureIndicator(el, '.cms-subtab.is-active', 'cms-subtabs'));
+    document.querySelectorAll('.ds-area-pills').forEach(el => ensureIndicator(el, '.route-pill.is-active', 'ds-area-pills'));
+    document.querySelectorAll('.ds-page-nav').forEach(el => ensureIndicator(el, '.side-item.is-active', 'ds-page-nav'));
   }
 
   // ---------------- #3: NUMBER COUNTER (tabular-nums + count-up) ----------------
@@ -110,7 +127,7 @@
   function initSpotlight() {
     if (REDUCED || !FINE_POINTER) return;
     document.addEventListener('pointermove', e => {
-      const card = e.target.closest('.shortcut-btn, .pm-card, .stat-card, .cms-card, .theme-preset-card, .panel-card.pm-list-group .pm-list-head');
+      const card = e.target.closest('.shortcut-btn, .pm-card, .stat-card, .cms-card, .theme-preset-card, .panel-card.pm-list-group .pm-list-head, .ds-sg-card, .ds-phase-banner, .ds-cover-slot, .ds-rev-note');
       if (!card) return;
       const r = card.getBoundingClientRect();
       const x = ((e.clientX - r.left) / r.width) * 100;
@@ -165,7 +182,7 @@
   function refresh() {
     syncAllIndicators();
     scanCounters();
-    attachMagnetic('#authGateLoginBtn, #floatingHelpBtn, #pmNewTaskBtn, .shortcut-btn.is-primary');
+    attachMagnetic('#authGateLoginBtn, #floatingHelpBtn, #dsFloatingTrashBtn, #pmNewTaskBtn, .shortcut-btn.is-primary, .ds-strip-actions .btn-primary, #dsStripPrintBtn, #dsStripNewDoc, .ds-sg-inspector .btn-primary');
   }
 
   function init() {
