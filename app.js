@@ -660,15 +660,19 @@
     toast('Site live reîncărcat');
   });
 
-  function exitBrowserContextualMode() {
-    pageBuilderActive = false;
-    easyArticleDraft = null;
+  function exitBrowserContextualMode(clearDrafts = false) {
+    if (clearDrafts) {
+      pageBuilderActive = false;
+      easyArticleDraft = null;
+      pageBuilderDraft = null;
+    }
     document.getElementById('browserSidebarDefault')?.classList.remove('is-hidden');
     document.getElementById('browserSidebarContextual')?.classList.add('is-hidden');
     document.getElementById('livePreviewIframe')?.classList.remove('is-hidden');
     document.getElementById('pageBuilderCanvas')?.classList.add('is-hidden');
     document.getElementById('easyArticleCanvas')?.classList.add('is-hidden');
     document.getElementById('docStudioCanvas')?.classList.add('is-hidden');
+    try { localStorage.setItem('elsa_home_mode_v1', 'site'); } catch (_) {}
   }
 
   // ---------------- EASY MODE: VISUAL ARTICLE EDITOR ON ELSA TEMPLATE ----------------
@@ -676,37 +680,41 @@
     if (!getActiveProfile().canWriteArticles) {
       return toast('Contul tău actual nu are permisiune de scriere articole.', 'warn');
     }
-    pageBuilderActive = false;
     const allowedAreas = getAllowedArticleAreas();
     const writerAreas = allowedAreas === '*'
       ? window.ELSA_AREAS
       : window.ELSA_AREAS.filter(a => Array.isArray(allowedAreas) && allowedAreas.includes(a.code));
     const defaultArea = getActiveProfile().defaultArea || (writerAreas[0]?.code) || 'AA';
 
-    easyArticleDraft = {
-      id: 'art-' + Date.now(),
-      title: '',
-      author: getActiveUser().name,
-      area: defaultArea,
-      project: '',
-      tags: [],
-      isHero: false,
-      isFeatured: false,
-      status: 'draft',
-      coverUrl: '',
-      coverAlt: '',
-      coverCaption: '',
-      bodyHtml: '<p>Începe să scrii articolul direct pe template-ul ELSA România...</p>',
-      scheduledAt: '',
-      updatedAt: nowStamp(),
-      comments: []
-    };
+    // Preserve active unfinished article draft! Never overwrite work unless explicitly discarded/submitted.
+    if (!easyArticleDraft) {
+      easyArticleDraft = {
+        id: 'art-' + Date.now(),
+        title: '',
+        author: getActiveUser().name,
+        area: defaultArea,
+        project: '',
+        tags: [],
+        isHero: false,
+        isFeatured: false,
+        status: 'draft',
+        coverUrl: '',
+        coverAlt: '',
+        coverCaption: '',
+        bodyHtml: '<p>Începe să scrii articolul direct pe template-ul ELSA România...</p>',
+        scheduledAt: '',
+        updatedAt: nowStamp(),
+        comments: []
+      };
+    }
 
     document.getElementById('browserSidebarDefault').classList.add('is-hidden');
     document.getElementById('browserSidebarContextual').classList.remove('is-hidden');
     document.getElementById('livePreviewIframe').classList.add('is-hidden');
     document.getElementById('pageBuilderCanvas').classList.add('is-hidden');
+    document.getElementById('docStudioCanvas')?.classList.add('is-hidden');
     document.getElementById('easyArticleCanvas').classList.remove('is-hidden');
+    try { localStorage.setItem('elsa_home_mode_v1', 'article'); } catch (_) {}
 
     renderEasyArticleEditor(writerAreas);
   }
@@ -1117,8 +1125,9 @@
 
   // ---------------- PAGE BUILDER (CONTROLS IN LEFT SIDEBAR + PURE PREVIEW ON RIGHT) ----------------
   function openPageBuilderPreview() {
-    easyArticleDraft = null;
     pageBuilderActive = true;
+    document.getElementById('docStudioCanvas')?.classList.add('is-hidden');
+    try { localStorage.setItem('elsa_home_mode_v1', 'page'); } catch (_) {}
     const allowedAreas = getAllowedArticleAreas();
     const defaultArea = (Array.isArray(allowedAreas) && allowedAreas[0]) || getActiveProfile().defaultArea || 'AA';
     if (!pageBuilderDraft) {
@@ -3891,7 +3900,23 @@
   window.elsaToast = toast;
   window.getElsaActiveUser = () => getActiveUser();
   window.getElsaBrands = () => (Array.isArray(state.brands) ? state.brands : []);
-  window.exitElsaDocStudio = () => exitBrowserContextualMode();
+  window.exitElsaDocStudio = () => exitBrowserContextualMode(false);
+  window.elsaOpenSiteFromDocs = () => {
+    exitBrowserContextualMode(false);
+    switchTab('browser');
+  };
+
+  // Auto-open active collaborative Document Studio as default Home view (if one exists)
+  setTimeout(() => {
+    try {
+      const mode = localStorage.getItem('elsa_home_mode_v1');
+      if (activeTab === 'browser' && mode !== 'site' && mode !== 'article' && mode !== 'page') {
+        if (window.ELSA_DOCS?.hasActiveDocument?.()) {
+          window.ELSA_DOCS.openStudio();
+        }
+      }
+    } catch (_) {}
+  }, 120);
 
   let customOnbDone = null;
   window.runCustomCoachTutorial = (steps, onDone) => {
