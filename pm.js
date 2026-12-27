@@ -304,12 +304,57 @@
     return map[em] || 'BN';
   }
 
+  function inferAreaFromTitle(title) {
+    const raw = String(title || '').trim();
+    const bracket = raw.match(/^\[([A-Z&]+)\]\s*/);
+    if (bracket && AREAS.includes(bracket[1])) return bracket[1];
+    const t = raw.toLowerCase();
+    // Competitions (C)
+    if (/\b(nsce|mcc|moot|elsc)\b|competit|proces\s+simulat|negociere/i.test(raw)) return 'C';
+    // Marketing (MKT)
+    if (/\bmkt\b|marketing|social\s+media|branding|canva|grafic/i.test(raw)) return 'MKT';
+    // Public Relations (PR)
+    if (/\bpr\b|public\s+relations|comunicat|pres[ăa]|blog|articol/i.test(raw)) return 'PR';
+    // Professional Development (PD)
+    if (/\bstep\b|\bpd\b|traineeship|internship|professional\s+dev/i.test(raw)) return 'PD';
+    // Seminars & Conferences (S&C)
+    if (/s&c|\bsls\b|\bwls\b|seminar|conferin[țt]/i.test(raw)) return 'S&C';
+    // Academic Activities (AA)
+    if (/\baa\b|\blrg\b|academic|legal\s+research|human\s+rights|women['’]s\s+day|solidarity\s+day|racial\s+discrimination|drepturile\s+omului/i.test(raw)) return 'AA';
+    // Human Resources (HR)
+    if (/\bhr\b|\bru\b|human\s+resources|resurse\s+umane|recrut|teambuilding|evaluare/i.test(raw)) return 'HR';
+    // Fundraising (FR)
+    if (/\bfr\b|fundrais|sponsor|parteneriat|parteneri/i.test(raw)) return 'FR';
+    // Financial Management (FM)
+    if (/\bfm\b|buget|financ|fiscal|factur[ăa]|decont|treasur/i.test(raw)) return 'FM';
+    // Secretary General (SG)
+    if (/\bsg\b|secgen|proces[- ]verbal|statut|adunare\s+general/i.test(raw)) return 'SG';
+    return 'BN';
+  }
+
+  function reclassifyGenericGCalTasks() {
+    let changed = false;
+    (pmState.tasks || []).forEach(t => {
+      if (t.googleEventId && (!t.area || t.area === 'BN') && !(Array.isArray(t.sharedAreas) && t.sharedAreas.length)) {
+        const inferred = inferAreaFromTitle(t.title);
+        if (inferred && inferred !== 'BN') {
+          t.area = inferred;
+          changed = true;
+        }
+      }
+    });
+    if (changed) saveLocal(false);
+  }
+  reclassifyGenericGCalTasks();
+
   function getFilteredTasks() {
     const u = getActiveUserSafe();
     const myArea = getUserAreaCode();
     return pmState.tasks.filter(t => {
       const inShared = Array.isArray(t.sharedAreas) && t.sharedAreas.includes(myArea);
-      if (scopeMode === 'area' && t.area !== myArea && t.area !== 'BN' && !inShared) return false;
+      const isDocTask = typeof t.dedupeKey === 'string' && t.dedupeKey.startsWith('doc-main:');
+      // Strict Aria mea: my area's tasks + shared tasks assigned to me + active [Document] BN deadline (general BN stays in Toate BN!)
+      if (scopeMode === 'area' && t.area !== myArea && !inShared && !(isDocTask && t.area === 'BN')) return false;
       if (scopeMode === 'mine' && (t.assignee || '').toLowerCase() !== (u.name || '').toLowerCase() && !inShared) return false;
       if (areaFilter && t.area !== areaFilter && !(Array.isArray(t.sharedAreas) && t.sharedAreas.includes(areaFilter))) return false;
       if (searchQ) {
@@ -1450,7 +1495,7 @@
             desc: (ev.description || '').replace(/ELSA_TASK_ID:.+/g, '').trim(),
             status: 'todo',
             priority: 'medium',
-            area: areaMatch ? areaMatch[1] : 'BN',
+            area: areaMatch ? areaMatch[1] : inferAreaFromTitle(ev.summary),
             assignee: '',
             startDate: startDate || todayIso(),
             dueDate: dueDate || startDate || todayIso(),
@@ -1572,6 +1617,7 @@
             templates: (pmState.templates && pmState.templates.length) ? pmState.templates : (remote.templates || [])
           });
           saveLocal(false);
+          reclassifyGenericGCalTasks();
           render();
         }
       } catch (_) {}
@@ -1637,8 +1683,9 @@
     const plus7 = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
     const matchesArea = t => {
       if (!pmAreaCode || pmAreaCode === 'BN') return true;
-      if (t.area === pmAreaCode || t.area === 'BN') return true;
+      if (t.area === pmAreaCode) return true;
       if (Array.isArray(t.sharedAreas) && t.sharedAreas.includes(pmAreaCode)) return true;
+      if (typeof t.dedupeKey === 'string' && t.dedupeKey.startsWith('doc-main:') && t.area === 'BN') return true;
       return false;
     };
     const openMine = pmState.tasks.filter(t => t.status !== 'done' && matchesArea(t));
