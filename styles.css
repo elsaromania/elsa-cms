@@ -3533,24 +3533,28 @@ html[data-theme-mode="light"] .code, html[data-theme-mode="light"] code {
 
 .ds-pages-stack {
   width: 100%;
-  max-width: 840px;
-  margin: 22px auto 0;
+  max-width: 900px;
+  margin: 12px auto 0;
   padding: 0 20px;
   display: flex;
   flex-direction: column;
-  gap: 24px;
+  gap: 18px;
 }
 
-/* True A4 Paper (exact Venus ICN LVII aesthetic: EB Garamond, centered header, bottom ELSA logo) */
-.ds-a4 {
-  width: 100%;
-  max-width: 794px;
-  min-height: 1060px;
+/* True A4 Paper inside proportional fit-to-desktop frame */
+.ds-a4-frame {
+  position: relative;
   margin: 0 auto;
+  flex-shrink: 0;
+}
+.ds-a4 {
+  width: 794px;
+  min-height: 1060px;
+  transform-origin: top left;
   background: #ffffff;
   color: #000000;
   font-family: 'EB Garamond', 'Times New Roman', serif;
-  padding: 36px 56px 28px;
+  padding: 36px 56px 26px;
   border-radius: 3px;
   box-shadow: 0 12px 36px rgba(0, 0, 0, 0.28);
   border: 1px solid rgba(15, 23, 42, 0.14);
@@ -3579,9 +3583,25 @@ html[data-theme-mode="light"] .code, html[data-theme-mode="light"] code {
 .ds-a4-h-center { font-family: 'EB Garamond', 'Times New Roman', serif; font-weight: 800; font-size: 28px; color: #000000; text-align: center; margin: 0 0 16px; }
 .ds-a4-p { font-size: 15px; line-height: 1.55; color: #000000; margin: 0 0 12px; }
 .ds-a4-text { font-size: 15px; line-height: 1.6; color: #000000; }
-.ds-a4-ul { padding-left: 22px; font-size: 15px; line-height: 1.65; color: #000000; margin: 0; }
-.ds-a4-ul li { margin-bottom: 7px; }
-.ds-a4-sign { text-align: right; margin-top: 40px; font-size: 15px; line-height: 1.45; }
+.ds-a4-ul { padding-left: 22px; font-size: 14.5px; line-height: 1.55; color: #000000; margin: 0; }
+.ds-a4-ul li { margin-bottom: 6px; }
+.ds-a4-ol { padding-left: 24px; font-size: 14.5px; line-height: 1.55; color: #000000; margin: 0; }
+.ds-a4-ol li { margin-bottom: 4px; }
+.ds-a4-editable { font-size: 14.5px; line-height: 1.55; color: #000000; outline: none; min-height: 220px; border-radius: 4px; padding: 2px 4px; margin: 0 -4px; }
+.ds-a4-editable p { margin: 0 0 11px; }
+.ds-a4-editable:focus { background: rgba(9, 47, 135, 0.03); box-shadow: inset 0 0 0 1px rgba(9, 47, 135, 0.22); }
+.ds-areas-ul li { margin-bottom: 10px; line-height: 1.5; }
+.ds-inline-name { font-weight: 600; border-bottom: 1px dashed rgba(9, 47, 135, 0.4); padding: 0 2px; outline: none; }
+.ds-inline-name:focus { background: rgba(9, 47, 135, 0.08); border-bottom-color: #092F87; }
+.ds-a4-sign { text-align: right; margin-top: 28px; font-size: 14.5px; line-height: 1.4; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.ds-a4-sig-img { max-height: 68px; max-width: 220px; object-fit: contain; margin-bottom: 4px; }
+.ds-a4-sig-empty { font-size: 11px; color: #94a3b8; border: 1px dashed #cbd5e1; border-radius: 4px; padding: 8px 18px; margin-bottom: 6px; font-family: 'Inter', sans-serif; }
+.ds-sig-line-name { font-weight: 700; outline: none; padding: 1px 4px; border-radius: 3px; }
+.ds-sig-line-role { font-style: italic; outline: none; padding: 1px 4px; border-radius: 3px; }
+.ds-sig-line-name:focus, .ds-sig-line-role:focus { background: rgba(9, 47, 135, 0.07); }
+.ds-fmt-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.ds-sig-preview { background: #ffffff; border: 1px solid var(--border); border-radius: 8px; padding: 8px; display: flex; justify-content: center; align-items: center; }
+.ds-sig-preview img { max-height: 56px; max-width: 100%; object-fit: contain; }
 
 /* Clean NO-BORDER Workshop Breakdown (exact Heart of Glass layout) */
 .ds-clean-ws { margin-bottom: 42px; }
@@ -3642,12 +3662,12 @@ html[data-theme-mode="light"] .code, html[data-theme-mode="light"] code {
   .ds-covers-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ds-a4 { padding: 24px 20px; min-height: 600px; }
 }
-.ds-pages-stack.is-wide { max-width: 1136px; }
+.ds-pages-stack.is-wide { max-width: 1160px; }
 
-/* Faza 3: Program General — A4 left + sticky inspector right, drag-select, live inline edit */
+/* Unified layout: A4 fit-to-desktop left + sticky inspector right */
 .ds-sg-layout {
   display: grid;
-  grid-template-columns: minmax(0, 794px) 276px;
+  grid-template-columns: auto 256px;
   gap: 20px;
   align-items: start;
   justify-content: center;
@@ -3695,23 +3715,26 @@ html[data-theme-mode="light"] .code, html[data-theme-mode="light"] code {
   cursor: pointer;
 }
 .ds-color-chip input[type="color"] { width: 18px; height: 18px; border: none; padding: 0; background: none; cursor: pointer; border-radius: 4px; flex-shrink: 0; }
-.ds-a4.ds-a4-schedule { padding: 28px 30px 22px; }
+.ds-a4.ds-a4-schedule { min-height: 0; padding: 18px 26px 14px; }
+.ds-a4.ds-a4-schedule .ds-a4-top { margin-bottom: 8px; }
+.ds-a4.ds-a4-schedule .ds-a4-footer { margin-top: 8px; }
+.ds-a4.ds-a4-schedule .ds-a4-footer img { height: 32px; }
 .ds-sched-grid {
   width: 100%;
   border-collapse: collapse;
   table-layout: fixed;
   font-family: 'EB Garamond', 'Times New Roman', serif;
-  font-size: 12px;
+  font-size: 11.5px;
   color: #000000;
 }
 .ds-sched-grid th, .ds-sched-grid td {
   border: 1px solid #334155;
   text-align: center;
   vertical-align: middle;
-  padding: 2px 4px;
-  height: 22px;
+  padding: 1px 4px;
+  height: 18px;
 }
-.ds-sched-grid thead th { background: #f8fafc; font-weight: 700; font-size: 12.5px; height: 28px; }
+.ds-sched-grid thead th { background: #f8fafc; font-weight: 700; font-size: 12px; height: 24px; }
 .ds-sg-time { width: 88px; font-size: 10.5px !important; font-weight: 600; color: #1e293b; background: #ffffff; white-space: nowrap; }
 .ds-sg-day-inp { width: 100%; border: none; background: transparent; text-align: center; font-family: 'EB Garamond', 'Times New Roman', serif; font-weight: 700; font-size: 12.5px; color: #000000; }
 .ds-sg-cell { cursor: crosshair; font-weight: 600; font-size: 11px; line-height: 1.2; overflow-wrap: anywhere; transition: box-shadow 0.1s ease; user-select: none; }
