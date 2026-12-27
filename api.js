@@ -445,7 +445,7 @@ ${linksHtml}
         try {
           const clientOpts = {
             client_id: cfg.clientId,
-            scope: 'https://www.googleapis.com/auth/blogger https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/userinfo.profile',
+            scope: 'https://www.googleapis.com/auth/blogger https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/userinfo.profile',
             callback: (resp) => {
               if (resp && resp.access_token) {
                 window.ELSA_API.accessToken = resp.access_token;
@@ -1047,6 +1047,73 @@ ${linksHtml}
     await writeJsonToDrive(safeName, backupsFolderId, payloadObj);
   }
 
+  // ===================== GOOGLE DRIVE PM STORAGE =====================
+  async function loadPmFromDrive(cfg) {
+    if (!window.ELSA_API.accessToken) return null;
+    const { rootId } = await ensureDriveStructure(cfg);
+    return await readJsonFromDrive('projects-pm.json', rootId);
+  }
+
+  async function savePmToDrive(cfg, pmData) {
+    if (!window.ELSA_API.accessToken) return null;
+    const { rootId } = await ensureDriveStructure(cfg);
+    return await writeJsonToDrive('projects-pm.json', rootId, pmData);
+  }
+
+  // ===================== GOOGLE CALENDAR API v3 (BIDIRECTIONAL) =====================
+  async function fetchGoogleCalendarEvents(calendarId, timeMinIso, timeMaxIso) {
+    const cid = encodeURIComponent(calendarId || 'primary');
+    const url = `https://www.googleapis.com/calendar/v3/calendars/${cid}/events?singleEvents=true&orderBy=startTime&maxResults=250&timeMin=${encodeURIComponent(timeMinIso)}&timeMax=${encodeURIComponent(timeMaxIso)}`;
+    const res = await apiRequest(url).then(r => r.json());
+    return Array.isArray(res.items) ? res.items : [];
+  }
+
+  async function upsertGoogleCalendarEvent(calendarId, task) {
+    const cid = encodeURIComponent(calendarId || 'primary');
+    const startDay = task.startDate || task.dueDate;
+    const endDay = task.dueDate || task.startDate;
+    if (!endDay) return null;
+    const endExclusive = new Date(endDay + 'T12:00:00Z');
+    endExclusive.setUTCDate(endExclusive.getUTCDate() + 1);
+    const endStr = endExclusive.toISOString().slice(0, 10);
+
+    const payload = {
+      summary: `[${task.area || 'BN'}] ${task.title}`,
+      description: [
+        task.desc || '',
+        '',
+        `Status: ${task.status || 'todo'}`,
+        `Prioritate: ${task.priority || 'medium'}`,
+        task.assignee ? `Responsabil: ${task.assignee}` : '',
+        task.milestone ? 'Tip: Milestone' : '',
+        `ELSA_TASK_ID:${task.id}`
+      ].filter(line => line !== null).join('\n'),
+      start: { date: startDay },
+      end: { date: endStr }
+    };
+
+    if (task.googleEventId) {
+      return await apiRequest(`https://www.googleapis.com/calendar/v3/calendars/${cid}/events/${encodeURIComponent(task.googleEventId)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      }).then(r => r.json());
+    }
+    return await apiRequest(`https://www.googleapis.com/calendar/v3/calendars/${cid}/events`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    }).then(r => r.json());
+  }
+
+  async function deleteGoogleCalendarEvent(calendarId, eventId) {
+    if (!eventId) return;
+    const cid = encodeURIComponent(calendarId || 'primary');
+    await apiRequest(`https://www.googleapis.com/calendar/v3/calendars/${cid}/events/${encodeURIComponent(eventId)}`, {
+      method: 'DELETE'
+    }).catch(() => {});
+  }
+
   window.ELSA_API = {
     accessToken: loadStoredToken(),
     clearStoredToken,
@@ -1089,6 +1156,11 @@ ${linksHtml}
     saveUsersToDrive,
     saveBrandsToDrive,
     saveMandateMetaToDrive,
-    saveBackupToDrive
+    saveBackupToDrive,
+    loadPmFromDrive,
+    savePmToDrive,
+    fetchGoogleCalendarEvents,
+    upsertGoogleCalendarEvent,
+    deleteGoogleCalendarEvent
   };
 })();
