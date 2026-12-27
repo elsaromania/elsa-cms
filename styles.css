@@ -3189,6 +3189,43 @@ select {
   .pm-link-add-grid { grid-template-columns: 1fr; }
 }
 
+/* Smooth cross-fade when switching theme (Light/Dark or Brand Palette) */
+html.theme-transitioning,
+html.theme-transitioning body,
+html.theme-transitioning .topbar,
+html.theme-transitioning .sidebar,
+html.theme-transitioning .panel-card,
+html.theme-transitioning .modal-dialog,
+html.theme-transitioning .pm-card,
+html.theme-transitioning .pm-toolbar,
+html.theme-transitioning .pm-list-groups-wrap,
+html.theme-transitioning .pm-cal-grid,
+html.theme-transitioning .pm-cal-week-grid,
+html.theme-transitioning .theme-preset-card {
+  transition: background-color 0.34s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.3s ease, color 0.24s ease !important;
+}
+
+.theme-mode-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  margin-bottom: 14px;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+/* Light-mode surface polish */
+html[data-theme-mode="light"] .pm-list-head:hover,
+html[data-theme-mode="light"] .pm-list-row:hover { background: rgba(15, 23, 42, 0.04); }
+html[data-theme-mode="light"] .pm-list-group.is-open .pm-list-head { background: rgba(15, 23, 42, 0.03); }
+html[data-theme-mode="light"] .pm-modal-props { background: rgba(15, 23, 42, 0.035); }
+html[data-theme-mode="light"] .pm-cal-cell.is-empty { background: rgba(15, 23, 42, 0.04); }
+html[data-theme-mode="light"] .pm-cal-event { color: #0f172a; }
+html[data-theme-mode="light"] code { background: rgba(15, 23, 42, 0.07); color: #1e293b; }
+
 /* Per-User Theme Customizer */
 .account-footer-bar {
   display: flex;
