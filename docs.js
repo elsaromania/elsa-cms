@@ -1656,7 +1656,7 @@ ${areaSections}
 
       <div class="ds-side-footer">
         <div id="dsSyncStatusWrap" class="ds-sync-wrap"></div>
-        <button class="btn-secondary btn-full btn-sm" id="dsExitBtn" type="button">← Înapoi la Home</button>
+        <button class="btn-secondary btn-full btn-sm" id="dsExitBtn" type="button">← Documente</button>
       </div>
     `;
 
@@ -1674,7 +1674,7 @@ ${areaSections}
     side.querySelector('#dsLocation')?.addEventListener('input', e => { docState.icn.location = e.target.value; touchField('location'); save(); renderCanvas(); });
     side.querySelector('#dsRepEd')?.addEventListener('input', e => { docState.report.edition = e.target.value; save(); renderCanvas(); });
     side.querySelector('#dsRepTerm')?.addEventListener('input', e => { docState.report.term = e.target.value; save(); renderCanvas(); });
-    side.querySelector('#dsExitBtn')?.addEventListener('click', () => window.exitElsaDocStudio?.());
+    side.querySelector('#dsExitBtn')?.addEventListener('click', () => openDocsHub());
   }
 
   // ---------------- TOP BAR: GENERAL | 11 AREAS + ZOOM + PRINT + GOOGLE DOCS ----------------
@@ -3288,78 +3288,137 @@ ${areaSections}
     const modal = document.getElementById('formModal');
     modal.querySelector('.modal-dialog')?.classList.remove('pm-task-dialog');
     const form = document.getElementById('formModalBody');
+    const meta = currentUserMeta();
     document.getElementById('formModalTitle').textContent = 'Creează Document';
+    const selectedAreas = new Set();
     form.innerHTML = `
-      <p class="muted small" style="margin-bottom:10px;">Alege template-ul documentului. Se deschide editorul colaborativ și se adaugă un task general în <strong>Management</strong>. Poți deschide oricând copia în Google Docs din bara de sus a editorului.</p>
       <label class="field"><span>Template</span>
         <select id="dsSetupTpl">
-          <option value="icn" ${docState.activeTpl === 'icn' ? 'selected' : ''}>Materiale de Lucru (ICN)</option>
-          <option value="report" ${docState.activeTpl === 'report' ? 'selected' : ''}>Activity Report (BN)</option>
+          <option value="icn">Materiale de Lucru (ICN)</option>
+          <option value="report">Activity Report</option>
+          <option value="note">Document / Notă liberă</option>
         </select>
       </label>
-      <div class="form-grid-2">
-        <label class="field"><span>Ediție</span><input type="text" id="dsSetupEd" value="${esc(docState.icn.edition)}" required /></label>
-        <label class="field"><span id="dsSetupLocLbl">Locație</span><input type="text" id="dsSetupLoc" value="${esc(docState.icn.location)}" required /></label>
+      <div id="dsSetupNoteFields" class="is-hidden">
+        <label class="field"><span>Titlu document</span><input type="text" id="dsSetupTitle" placeholder="Ex: Memo parteneri primăvară" /></label>
       </div>
-      <label class="field"><span>Deadline pentru BN</span><input type="date" id="dsSetupDue" value="${new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10)}" required /></label>
+      <div id="dsSetupIcnFields">
+        <div class="form-grid-2">
+          <label class="field"><span>Ediție</span><input type="text" id="dsSetupEd" value="${esc(docState.icn.edition)}" /></label>
+          <label class="field"><span id="dsSetupLocLbl">Locație</span><input type="text" id="dsSetupLoc" value="${esc(docState.icn.location)}" /></label>
+        </div>
+        <label class="field"><span>Deadline pentru BN</span><input type="date" id="dsSetupDue" value="${new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10)}" /></label>
+      </div>
+      <div id="dsSetupVisWrap" class="is-hidden">
+        <label class="field"><span>Vizibilitate</span>
+          <select id="dsSetupVis">
+            <option value="private">Profilul ariei (privat · ${esc(meta.docCode)})</option>
+            <option value="shared">Partajat cu colegii</option>
+          </select>
+        </label>
+        <div id="dsSetupShareAreas" class="is-hidden">
+          <span class="group-label" style="display:block;margin:8px 0 6px;">Arii cu acces (gol = tot BN)</span>
+          <div class="ds-share-chips">
+            ${AREAS.map(a => `<button type="button" class="ds-share-chip" data-setup-area="${a.code}">${a.code}</button>`).join('')}
+          </div>
+        </div>
+      </div>
       <div class="panel-actions" style="justify-content:flex-end;gap:8px;margin-top:12px;">
         <button class="btn-primary btn-sm" type="submit">Creează</button>
       </div>
     `;
     const tplSel = form.querySelector('#dsSetupTpl');
+    const icnFields = form.querySelector('#dsSetupIcnFields');
+    const noteFields = form.querySelector('#dsSetupNoteFields');
+    const visWrap = form.querySelector('#dsSetupVisWrap');
+    const visSel = form.querySelector('#dsSetupVis');
+    const shareWrap = form.querySelector('#dsSetupShareAreas');
+    const titleInp = form.querySelector('#dsSetupTitle');
     const edInp = form.querySelector('#dsSetupEd');
     const locLbl = form.querySelector('#dsSetupLocLbl');
     const locInp = form.querySelector('#dsSetupLoc');
-    tplSel.addEventListener('change', () => {
-      if (tplSel.value === 'report') {
+
+    const syncTpl = () => {
+      const v = tplSel.value;
+      const isIcn = v === 'icn';
+      icnFields.classList.toggle('is-hidden', v === 'note');
+      noteFields.classList.toggle('is-hidden', isIcn);
+      visWrap.classList.toggle('is-hidden', isIcn);
+      if (v === 'report') {
         edInp.value = docState.report.edition || '58';
         locLbl.textContent = 'Mandat';
         locInp.value = docState.report.term || '2026-2027';
-      } else {
+        if (!titleInp.value.trim()) titleInp.value = `Activity Report ICN ${edInp.value}`;
+      } else if (v === 'icn') {
         edInp.value = docState.icn.edition || 'LVIII';
         locLbl.textContent = 'Locație';
         locInp.value = docState.icn.location || 'BUZIAȘ';
       }
-    });
+    };
+    tplSel.addEventListener('change', syncTpl);
+    visSel.addEventListener('change', () => shareWrap.classList.toggle('is-hidden', visSel.value !== 'shared'));
+    form.querySelectorAll('[data-setup-area]').forEach(btn => btn.addEventListener('click', () => {
+      const c = btn.dataset.setupArea;
+      if (selectedAreas.has(c)) selectedAreas.delete(c);
+      else selectedAreas.add(c);
+      btn.classList.toggle('is-on', selectedAreas.has(c));
+    }));
+
     form.onsubmit = e => {
       e.preventDefault();
       const tpl = tplSel.value;
-      docState.hasActiveDoc = true;
-      docState.activeTpl = tpl;
-      if (tpl === 'report') {
-        docState.report.edition = edInp.value.trim();
-        docState.report.term = locInp.value.trim();
+      if (tpl === 'icn') {
+        docState.hasActiveDoc = true;
+        docState.activeTpl = 'icn';
+        docState.icn.edition = edInp.value.trim() || docState.icn.edition;
+        docState.icn.location = locInp.value.trim() || docState.icn.location;
+        const deadline = form.querySelector('#dsSetupDue').value;
+        const title = `Materiale ICN ${docState.icn.edition} — ${docState.icn.location}`;
+        save(true);
+        window.ELSA_PM?.addTask?.({
+          title: `[Document] ${title}`,
+          area: 'BN',
+          priority: 'high',
+          dueDate: deadline,
+          dedupeKey: `doc-main:icn:${docState.icn.edition}`,
+          desc: 'Completează secțiunile și orarele din Documente (Materiale de lucru) până la deadline.'
+        });
+        window.ELSA_PM?.addTask?.({
+          title: `[Proofreading] ${title}`,
+          area: 'MKT / PR / BEE',
+          sharedAreas: ['MKT', 'PR', 'BEE'],
+          priority: 'high',
+          dueDate: deadline,
+          dedupeKey: `doc-proof:icn:${docState.icn.edition}`,
+          desc: 'Verifică textul și bifează fiecare pagină în Materiale de lucru. Bifarea de către o persoană finalizează taskul pentru MKT, PR și BEE.'
+        });
+        modal.classList.add('is-hidden');
+        openStudio();
+        toast('Materiale ICN create + taskurile BN și Proofreading adăugate în Management.', 'success');
       } else {
-        docState.icn.edition = edInp.value.trim();
-        docState.icn.location = locInp.value.trim();
+        const docTitle = titleInp.value.trim() || (tpl === 'report' ? `Activity Report ICN ${edInp.value.trim() || '58'}` : 'Document nou');
+        const vis = visSel.value;
+        const newDoc = {
+          id: 'cdoc-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 5),
+          title: docTitle,
+          template: tpl,
+          ownerArea: meta.docCode,
+          ownerEmail: meta.email,
+          visibility: vis,
+          sharedAreas: vis === 'shared' ? Array.from(selectedAreas) : [],
+          bodyHtml: tpl === 'report'
+            ? `<h2>${esc(docTitle)}</h2><p>Mandat: ${esc(locInp.value.trim() || '2026-2027')}</p><p>Completează realizările și proiectele ariei tale aici.</p>`
+            : `<p>Scrie conținutul documentului „${esc(docTitle)}” aici...</p>`,
+          googleDocUrl: '',
+          updatedAt: Date.now(),
+          updatedBy: meta.name
+        };
+        ensureCustomDocs().unshift(newDoc);
+        save(true);
+        modal.classList.add('is-hidden');
+        openCustomDocEditor(newDoc.id);
+        toast(vis === 'shared' ? 'Document partajat creat!' : `Document salvat pe profilul ariei ${meta.docCode}.`, 'success');
       }
-      const deadline = form.querySelector('#dsSetupDue').value;
-      const title = tpl === 'report'
-        ? `Activity Report ICN ${docState.report.edition} (${docState.report.term})`
-        : `Materiale ICN ${docState.icn.edition} — ${docState.icn.location}`;
-      const edTag = tpl === 'report' ? docState.report.edition : docState.icn.edition;
-      save(true);
-      // Automatically create BOTH tasks in Management right now (NOT tied to Google Docs!)
-      window.ELSA_PM?.addTask?.({
-        title: `[Document] ${title}`,
-        area: 'BN',
-        priority: 'high',
-        dueDate: deadline,
-        dedupeKey: `doc-main:${tpl}:${edTag}`,
-        desc: 'Completează secțiunile și orarele din Document Studio (Materiale de lucru) până la deadline.'
-      });
-      window.ELSA_PM?.addTask?.({
-        title: `[Proofreading] ${title}`,
-        area: 'MKT / PR / BEE',
-        sharedAreas: ['MKT', 'PR', 'BEE'],
-        priority: 'high',
-        dueDate: deadline,
-        dedupeKey: `doc-proof:${tpl}:${edTag}`,
-        desc: 'Verifică textul și bifează fiecare pagină în Document Studio. Fiind un singur task comun, bifarea de către o persoană îl finalizează pentru MKT, PR și BEE.'
-      });
-      modal.classList.add('is-hidden');
-      openStudio();
-      toast('Document creat + taskurile BN și Proofreading (MKT / PR / BEE) au fost adăugate în Management.', 'success');
     };
     modal.classList.remove('is-hidden');
   }
@@ -3433,9 +3492,8 @@ ${areaSections}
       selState = { dayIdx: -1, startRow: -1, endRow: -1 };
       save(true);
       modal.classList.add('is-hidden');
-      try { localStorage.setItem('elsa_home_mode_v1', 'site'); } catch (_) {}
-      window.exitElsaDocStudio?.();
       window.elsaRefreshHomeDocButton?.();
+      openDocsHub();
       toast('Materialele de lucru au fost șterse.', 'info');
     };
     modal.classList.remove('is-hidden');
@@ -3899,17 +3957,355 @@ ${areaSections}
     });
   }
 
+  const LAST_DOC_KEY = 'elsa_last_doc_by_role_v1';
+  let docsHubFilter = 'all'; // 'all' | 'private' | 'shared'
+  let activeCustomDocId = '';
+
+  function currentUserMeta() {
+    const u = window.getElsaActiveUser?.() || {};
+    const email = (u.email || 'anon').toLowerCase().trim();
+    const map = {
+      'president@ro.elsa.org': 'BEE',
+      'secgen@ro.elsa.org': 'IM',
+      'treasurer@ro.elsa.org': 'FM',
+      'academicactivities@ro.elsa.org': 'AA',
+      'seminarsconferences@ro.elsa.org': 'S&C',
+      'professionaldevelopment@ro.elsa.org': 'PD',
+      'marketing@ro.elsa.org': 'MKT',
+      'humanresources@ro.elsa.org': 'RU',
+      'competitions@ro.elsa.org': 'C',
+      'fundraising@ro.elsa.org': 'FR',
+      'publicrelations@ro.elsa.org': 'PR'
+    };
+    return { email, name: u.name || email, docCode: map[email] || 'BEE' };
+  }
+
+  function ensureCustomDocs() {
+    if (!Array.isArray(docState.customDocs)) docState.customDocs = [];
+    return docState.customDocs;
+  }
+
+  function recordLastDocForRole(entry) {
+    try {
+      const { email } = currentUserMeta();
+      const map = JSON.parse(localStorage.getItem(LAST_DOC_KEY) || '{}');
+      map[email] = { ...entry, at: Date.now() };
+      localStorage.setItem(LAST_DOC_KEY, JSON.stringify(map));
+      window.elsaRefreshHomeDocButton?.();
+    } catch (_) {}
+  }
+
+  function getLastDocForRole(emailOverride) {
+    try {
+      const email = (emailOverride || currentUserMeta().email || 'anon').toLowerCase().trim();
+      const map = JSON.parse(localStorage.getItem(LAST_DOC_KEY) || '{}');
+      const e = map[email];
+      if (!e) return null;
+      if (e.kind === 'icn') return hasActiveDocument() ? { kind: 'icn', id: 'icn', title: getActiveDocumentSummary() } : null;
+      const found = ensureCustomDocs().find(d => d.id === e.id);
+      return found ? { kind: 'custom', id: found.id, title: found.title } : null;
+    } catch (_) { return null; }
+  }
+
+  function isCustomDocVisibleTo(doc, meta = currentUserMeta()) {
+    if (doc.ownerArea === meta.docCode || (doc.ownerEmail || '').toLowerCase() === meta.email) return true;
+    if (doc.visibility === 'shared') {
+      if (!Array.isArray(doc.sharedAreas) || doc.sharedAreas.length === 0) return true;
+      return doc.sharedAreas.includes(meta.docCode);
+    }
+    return false;
+  }
+
+  function getActiveDocCountForArea(docCode) {
+    const meta = { ...currentUserMeta(), docCode: docCode || currentUserMeta().docCode };
+    const icnCnt = hasActiveDocument() ? 1 : 0;
+    const customCnt = ensureCustomDocs().filter(d => isCustomDocVisibleTo(d, meta)).length;
+    return icnCnt + customCnt;
+  }
+
+  function getRecentCustomDocsForArea(docCode, limit = 3) {
+    const meta = { ...currentUserMeta(), docCode: docCode || currentUserMeta().docCode };
+    return ensureCustomDocs()
+      .filter(d => isCustomDocVisibleTo(d, meta))
+      .sort((a, b) => Number(b.updatedAt || 0) - Number(a.updatedAt || 0))
+      .slice(0, limit);
+  }
+
+  function openShareDocModal(docId) {
+    const doc = ensureCustomDocs().find(d => d.id === docId);
+    if (!doc) return;
+    const modal = document.getElementById('formModal');
+    const form = document.getElementById('formModalBody');
+    if (!modal || !form) return;
+    modal.querySelector('.modal-dialog')?.classList.remove('pm-task-dialog');
+    document.getElementById('formModalTitle').textContent = `Partajare · ${doc.title}`;
+    const selectedSet = new Set(Array.isArray(doc.sharedAreas) ? doc.sharedAreas : []);
+    form.innerHTML = `
+      <label class="field"><span>Vizibilitate</span>
+        <select id="dsShareVis">
+          <option value="private" ${doc.visibility !== 'shared' ? 'selected' : ''}>Profilul ariei (privat · ${esc(doc.ownerArea)})</option>
+          <option value="shared" ${doc.visibility === 'shared' ? 'selected' : ''}>Partajat cu echipa</option>
+        </select>
+      </label>
+      <div id="dsShareAreasWrap" class="${doc.visibility === 'shared' ? '' : 'is-hidden'}">
+        <span class="group-label" style="display:block;margin:8px 0 6px;">Arii cu acces (gol = tot BN)</span>
+        <div class="ds-share-chips">
+          ${AREAS.map(a => `<button type="button" class="ds-share-chip ${selectedSet.has(a.code) ? 'is-on' : ''}" data-share-area="${a.code}">${a.code}</button>`).join('')}
+        </div>
+      </div>
+      <div class="panel-actions" style="justify-content:flex-end;gap:8px;margin-top:14px;">
+        <button class="btn-secondary btn-sm" type="button" data-cancel-share>Anulează</button>
+        <button class="btn-primary btn-sm" type="submit">Salvează</button>
+      </div>`;
+    const visSel = form.querySelector('#dsShareVis');
+    const wrap = form.querySelector('#dsShareAreasWrap');
+    visSel.addEventListener('change', () => wrap.classList.toggle('is-hidden', visSel.value !== 'shared'));
+    form.querySelectorAll('[data-share-area]').forEach(btn => btn.addEventListener('click', () => {
+      const code = btn.dataset.shareArea;
+      if (selectedSet.has(code)) selectedSet.delete(code);
+      else selectedSet.add(code);
+      btn.classList.toggle('is-on', selectedSet.has(code));
+    }));
+    form.querySelector('[data-cancel-share]')?.addEventListener('click', () => modal.classList.add('is-hidden'));
+    form.onsubmit = e => {
+      e.preventDefault();
+      doc.visibility = visSel.value;
+      doc.sharedAreas = visSel.value === 'shared' ? Array.from(selectedSet) : [];
+      doc.updatedAt = Date.now();
+      save(true);
+      modal.classList.add('is-hidden');
+      renderDocsHub();
+      toast(doc.visibility === 'shared' ? 'Setări de partajare actualizate.' : `Mutat pe profilul ariei ${doc.ownerArea}.`, 'success');
+    };
+    modal.classList.remove('is-hidden');
+  }
+
+  function openCustomDocEditor(docId) {
+    const doc = ensureCustomDocs().find(d => d.id === docId);
+    if (!doc) return openDocsHub();
+    activeCustomDocId = doc.id;
+    recordLastDocForRole({ kind: 'custom', id: doc.id, title: doc.title });
+    window.elsaSwitchTab?.('docs', { fromDocs: true });
+    document.getElementById('docsHubShell')?.classList.add('is-hidden');
+    document.getElementById('docsEditorShell')?.classList.add('is-hidden');
+    const shell = document.getElementById('customDocEditorShell');
+    if (!shell) return;
+    shell.classList.remove('is-hidden');
+
+    const visLabel = doc.visibility === 'shared'
+      ? (doc.sharedAreas?.length ? `Partajat · ${doc.sharedAreas.join(', ')}` : 'Partajat · Tot BN')
+      : `Profil ${doc.ownerArea}`;
+
+    shell.innerHTML = `
+      <div class="cdoc-topbar">
+        <div class="cdoc-top-left">
+          <button class="btn-secondary btn-sm" id="cdocBackBtn" type="button">← Documente</button>
+          <input class="cdoc-title-inp" id="cdocTitleInp" type="text" value="${esc(doc.title)}" aria-label="Titlu document" />
+          <span class="hub-chip ${doc.visibility === 'shared' ? 'is-blue' : 'is-muted'}">${esc(visLabel)}</span>
+        </div>
+        <div class="cdoc-top-right">
+          <button class="btn-secondary btn-sm" id="cdocShareBtn" type="button">Partajare</button>
+          <button class="btn-secondary btn-sm" id="cdocPrintBtn" type="button">Print / PDF ↗</button>
+          ${doc.googleDocUrl
+            ? `<a class="btn-primary btn-sm" href="${esc(doc.googleDocUrl)}" target="_blank" rel="noopener" style="text-decoration:none;">Google Docs ↗</a>`
+            : `<button class="btn-primary btn-sm" id="cdocGdocBtn" type="button">+ Google Docs ↗</button>`}
+        </div>
+      </div>
+      <div class="cdoc-scroll">
+        <div class="cdoc-paper">
+          <div class="cdoc-fmt">
+            <button type="button" data-cdoc-cmd="bold"><strong>B</strong></button>
+            <button type="button" data-cdoc-cmd="italic"><em>I</em></button>
+            <button type="button" data-cdoc-cmd="underline"><u>U</u></button>
+            <button type="button" data-cdoc-cmd="insertUnorderedList">• Listă</button>
+            <button type="button" data-cdoc-cmd="insertOrderedList">1. Listă</button>
+          </div>
+          <div class="cdoc-body" id="cdocBody" contenteditable="true" spellcheck="true">${doc.bodyHtml || '<p>Scrie conținutul documentului aici...</p>'}</div>
+        </div>
+      </div>`;
+
+    shell.querySelector('#cdocBackBtn')?.addEventListener('click', openDocsHub);
+    shell.querySelector('#cdocShareBtn')?.addEventListener('click', () => openShareDocModal(doc.id));
+    shell.querySelector('#cdocTitleInp')?.addEventListener('input', e => {
+      doc.title = e.target.value.trim() || 'Document';
+      doc.updatedAt = Date.now();
+      recordLastDocForRole({ kind: 'custom', id: doc.id, title: doc.title });
+      save();
+    });
+    const bodyEl = shell.querySelector('#cdocBody');
+    bodyEl?.addEventListener('input', () => {
+      doc.bodyHtml = bodyEl.innerHTML;
+      doc.updatedAt = Date.now();
+      doc.updatedBy = currentUserMeta().name;
+      save();
+    });
+    shell.querySelectorAll('[data-cdoc-cmd]').forEach(btn => {
+      btn.addEventListener('mousedown', e => e.preventDefault());
+      btn.addEventListener('click', () => {
+        document.execCommand(btn.dataset.cdocCmd, false, null);
+        bodyEl?.dispatchEvent(new Event('input'));
+      });
+    });
+    shell.querySelector('#cdocPrintBtn')?.addEventListener('click', () => {
+      const win = window.open('', '_blank');
+      if (!win) return toast('Permite pop-up-urile pentru Print / PDF.', 'warn');
+      win.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(doc.title)}</title><style>@page{size:A4;margin:20mm}body{font-family:'Times New Roman',serif;font-size:12pt;line-height:1.5;color:#111}h1{color:#092F87;margin-bottom:14pt}</style></head><body><h1>${esc(doc.title)}</h1>${doc.bodyHtml || ''}</body></html>`);
+      win.document.close();
+      setTimeout(() => win.print(), 250);
+    });
+    shell.querySelector('#cdocGdocBtn')?.addEventListener('click', async () => {
+      if (!window.ELSA_API?.accessToken) return toast('Conectează-te cu Google pentru a genera fișierul în Drive.', 'warn');
+      try {
+        toast('Se creează copia în Google Docs...', 'info');
+        const cfg = window.ELSA_API.loadConfig();
+        const html = `<!DOCTYPE html><html><head><meta charset="utf-8"></head><body style="font-family:Times New Roman;"><h1><font face="Times New Roman" color="#092F87">${esc(doc.title)}</font></h1>${doc.bodyHtml || ''}</body></html>`;
+        const gdoc = await window.ELSA_API.createGoogleDocFromHtml(cfg, doc.title, html);
+        doc.googleDocUrl = gdoc.url;
+        doc.updatedAt = Date.now();
+        save(true);
+        openCustomDocEditor(doc.id);
+        window.open(gdoc.url, '_blank', 'noopener');
+      } catch (err) { toast(`Google Doc: ${err.message}`, 'warn'); }
+    });
+  }
+
+  function renderDocsHub() {
+    const hub = document.getElementById('docsHubShell');
+    if (!hub) return;
+    const meta = currentUserMeta();
+    const icnActive = hasActiveDocument();
+    const prog = getApprovedPageProgress();
+    const visibleCustom = ensureCustomDocs()
+      .filter(d => isCustomDocVisibleTo(d, meta))
+      .sort((a, b) => Number(b.updatedAt || 0) - Number(a.updatedAt || 0));
+
+    const showIcn = icnActive && (docsHubFilter === 'all' || docsHubFilter === 'shared');
+    const filteredCustom = visibleCustom.filter(d => {
+      if (docsHubFilter === 'private') return d.visibility !== 'shared';
+      if (docsHubFilter === 'shared') return d.visibility === 'shared';
+      return true;
+    });
+
+    const typeLbl = t => t === 'report' ? 'Activity Report' : (t === 'gdoc' ? 'Google Doc' : 'Notă / Memo');
+
+    hub.innerHTML = `
+      <div class="dhub-inner">
+        <header class="dhub-head">
+          <div>
+            <div class="hub-eyebrow">Documente · ${esc(meta.docCode)}</div>
+            <h1>Spațiul de documente</h1>
+            <p class="muted small">Păstrează documente pe profilul ariei tale sau partajează-le cu echipa.</p>
+          </div>
+          <div class="dhub-head-actions">
+            <div class="dhub-filters" role="group" aria-label="Filtrare documente">
+              <button class="route-pill ${docsHubFilter === 'all' ? 'is-active' : ''}" data-dhub-flt="all" type="button">Toate</button>
+              <button class="route-pill ${docsHubFilter === 'private' ? 'is-active' : ''}" data-dhub-flt="private" type="button">Profil ${esc(meta.docCode)}</button>
+              <button class="route-pill ${docsHubFilter === 'shared' ? 'is-active' : ''}" data-dhub-flt="shared" type="button">Partajate</button>
+            </div>
+            <button class="btn-primary btn-sm" id="dhubNewBtn" type="button">+ Document nou</button>
+          </div>
+        </header>
+
+        <div class="dhub-grid">
+          ${showIcn ? `
+            <article class="dhub-card is-featured">
+              <div class="dhub-card-top">
+                <span class="hub-chip is-blue">Partajat · Tot BN</span>
+                <span class="hub-chip ${prog.done === prog.total && prog.total > 0 ? 'is-ok' : 'is-muted'}">${prog.done}/${prog.total} verificate</span>
+              </div>
+              <h3>${esc(getActiveDocumentSummary())}</h3>
+              <p class="muted small">Editor A4 colaborativ cu coperți, orar general, orare de arie, scrisori și breakdown-uri sincronizate.</p>
+              <div class="dhub-card-actions">
+                <button class="btn-primary btn-sm" id="dhubOpenIcnBtn" type="button">Deschide →</button>
+                <button class="btn-danger btn-sm" id="dhubDelIcnBtn" type="button">Șterge</button>
+              </div>
+            </article>
+          ` : ''}
+
+          ${filteredCustom.map(d => {
+            const visChip = d.visibility === 'shared'
+              ? `<span class="hub-chip is-blue">${esc(d.sharedAreas?.length ? `Partajat · ${d.sharedAreas.join(', ')}` : 'Partajat · Tot BN')}</span>`
+              : `<span class="hub-chip is-muted">Profil ${esc(d.ownerArea)}</span>`;
+            const dt = d.updatedAt ? new Date(d.updatedAt).toLocaleDateString('ro-RO') : '';
+            return `
+              <article class="dhub-card">
+                <div class="dhub-card-top">
+                  ${visChip}
+                  <span class="hub-chip is-muted">${esc(typeLbl(d.template))}</span>
+                </div>
+                <h3>${esc(d.title)}</h3>
+                <p class="muted small">${dt ? `Actualizat: ${esc(dt)}` : 'Document nou'}${d.updatedBy ? ` · ${esc(d.updatedBy)}` : ''}</p>
+                <div class="dhub-card-actions">
+                  <button class="btn-secondary btn-sm" data-dhub-open-cdoc="${esc(d.id)}" type="button">Deschide →</button>
+                  <button class="btn-secondary btn-sm" data-dhub-share-cdoc="${esc(d.id)}" type="button">Partajare</button>
+                  <button class="btn-danger btn-sm" data-dhub-del-cdoc="${esc(d.id)}" type="button">×</button>
+                </div>
+              </article>`;
+          }).join('')}
+        </div>
+
+        ${(!showIcn && !filteredCustom.length) ? `
+          <div class="dhub-empty">
+            <p class="muted">Niciun document în această categorie încă.</p>
+            <button class="btn-primary btn-sm" id="dhubEmptyNewBtn" type="button">+ Creează primul document</button>
+          </div>
+        ` : ''}
+      </div>`;
+
+    hub.querySelectorAll('[data-dhub-flt]').forEach(btn => btn.addEventListener('click', () => {
+      docsHubFilter = btn.dataset.dhubFlt;
+      renderDocsHub();
+    }));
+    hub.querySelector('#dhubNewBtn')?.addEventListener('click', openNewDocSetup);
+    hub.querySelector('#dhubEmptyNewBtn')?.addEventListener('click', openNewDocSetup);
+    hub.querySelector('#dhubOpenIcnBtn')?.addEventListener('click', openStudio);
+    hub.querySelector('#dhubDelIcnBtn')?.addEventListener('click', confirmDeleteCurrentDocument);
+    hub.querySelectorAll('[data-dhub-open-cdoc]').forEach(b => b.addEventListener('click', () => openCustomDocEditor(b.dataset.dhubOpenCdoc)));
+    hub.querySelectorAll('[data-dhub-share-cdoc]').forEach(b => b.addEventListener('click', () => openShareDocModal(b.dataset.dhubShareCdoc)));
+    hub.querySelectorAll('[data-dhub-del-cdoc]').forEach(b => b.addEventListener('click', () => {
+      const id = b.dataset.dhubDelCdoc;
+      const hit = ensureCustomDocs().find(d => d.id === id);
+      if (!hit) return;
+      docState.customDocs = ensureCustomDocs().filter(d => d.id !== id);
+      save(true);
+      renderDocsHub();
+      window.elsaRefreshHomeDocButton?.();
+      toast(`Documentul „${hit.title}” a fost șters.`, 'info');
+    }));
+  }
+
+  function openDocsHub() {
+    window.elsaSwitchTab?.('docs', { fromDocs: true });
+    document.getElementById('docsEditorShell')?.classList.add('is-hidden');
+    document.getElementById('customDocEditorShell')?.classList.add('is-hidden');
+    document.getElementById('docsHubShell')?.classList.remove('is-hidden');
+    renderDocsHub();
+  }
+
   function openStudio() {
     docState.hasActiveDoc = true;
+    recordLastDocForRole({ kind: 'icn', id: 'icn', title: getActiveDocumentSummary() });
     window.elsaSwitchTab?.('docs', { fromDocs: true });
+    document.getElementById('docsHubShell')?.classList.add('is-hidden');
+    document.getElementById('customDocEditorShell')?.classList.add('is-hidden');
+    document.getElementById('docsEditorShell')?.classList.remove('is-hidden');
     window.elsaRefreshHomeDocButton?.();
     renderAll();
     startCollabSync();
     setTimeout(() => {
+      const editorVisible = !document.getElementById('docsEditorShell')?.classList.contains('is-hidden');
       const dsActive = document.getElementById('view-docs')?.classList.contains('is-active');
       const locked = document.body.classList.contains('is-locked');
-      if (dsActive && !locked) startTutorial(false);
+      if (dsActive && editorVisible && !locked) startTutorial(false);
     }, 350);
+  }
+
+  function openLastForCurrentRole() {
+    const last = getLastDocForRole();
+    if (!last) { openDocsHub(); return; }
+    if (last.kind === 'icn' && hasActiveDocument()) openStudio();
+    else if (last.kind === 'custom') openCustomDocEditor(last.id);
+    else openDocsHub();
   }
 
   function openAreaPage(docAreaCode, pageKey = 'area-schedule') {
@@ -3993,13 +4389,26 @@ ${areaSections}
   }
 
   function openOrCreate() {
-    if (hasActiveDocument()) openStudio();
-    else {
-      window.elsaSwitchTab?.('docs', { fromDocs: true });
-      renderAll();
-      openNewDocSetup();
-    }
+    openDocsHub();
   }
 
-  window.ELSA_DOCS = { open: openOrCreate, openStudio, openAreaPage, getHubSummary, renderAll, openNewDocSetup, hasActiveDocument, getActiveDocumentSummary, confirmDeleteCurrentDocument, syncWithDriveNow, startTutorial };
+  window.ELSA_DOCS = {
+    open: openDocsHub,
+    openHub: openDocsHub,
+    openStudio,
+    openCustomDocEditor,
+    openLastForCurrentRole,
+    getLastDocForRole,
+    getActiveDocCountForArea,
+    getRecentCustomDocsForArea,
+    openAreaPage,
+    getHubSummary,
+    renderAll,
+    openNewDocSetup,
+    hasActiveDocument,
+    getActiveDocumentSummary,
+    confirmDeleteCurrentDocument,
+    syncWithDriveNow,
+    startTutorial
+  };
 })();
