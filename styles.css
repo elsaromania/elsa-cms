@@ -1139,6 +1139,28 @@ body.is-locked .floating-help-btn { display: none !important; }
 .media-tile-meta { padding: 9px; display: flex; flex-direction: column; gap: 5px; }
 .media-tile-meta strong { font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .media-tile-meta small { font-size: 10.5px; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.media-tile-caption { font-size: 10.5px; color: #9ec5ff; background: rgba(13, 153, 255, 0.1); border-radius: 5px; padding: 3px 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.media-tile-caption.is-empty { color: var(--text-muted); background: transparent; padding: 0; font-style: italic; }
+.media-tile-actions { display: grid; grid-template-columns: 1fr auto; gap: 6px; margin-top: 2px; }
+.ea-cover-caption {
+  margin-top: 8px;
+  font-size: 12.5px;
+  color: #64748b;
+  font-style: italic;
+  padding: 4px 8px;
+  border-radius: 6px;
+  outline: none;
+  border: 1px dashed transparent;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.ea-cover-caption:hover, .ea-cover-caption:focus { border-color: #cbd5e1; background: #f8fafc; color: #334155; }
+.ea-cover-caption:empty::before { content: attr(data-placeholder); color: #94a3b8; }
+.media-picker-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(145px, 1fr)); gap: 10px; max-height: 55vh; overflow-y: auto; }
+.media-picker-item { text-align: left; background: var(--bg-input); border: 1px solid var(--border); border-radius: 8px; padding: 6px; cursor: pointer; display: flex; flex-direction: column; gap: 5px; transition: border-color 0.15s ease; }
+.media-picker-item:hover { border-color: var(--elsa-blue); }
+.media-picker-item img { width: 100%; height: 82px; object-fit: cover; border-radius: 5px; background: #090b0f; }
+.media-picker-item strong { font-size: 11px; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.media-picker-item small { font-size: 10px; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .code-viewer-layout { display: grid; grid-template-columns: 230px minmax(0, 1fr); border: 1px solid var(--border); border-radius: var(--radius-md); overflow: hidden; min-height: 460px; }
 .code-file-list { background: var(--bg-panel); border-right: 1px solid var(--border); padding: 10px; display: flex; flex-direction: column; gap: 4px; }
