@@ -1190,17 +1190,18 @@
         </div>
       </div>
 
-      <div class="cms-cards-grid" style="grid-template-columns:repeat(auto-fill,minmax(270px,1fr));">
+      <div class="cms-cards-grid" id="partnersDndGrid" style="grid-template-columns:repeat(auto-fill,minmax(270px,1fr));">
         ${state.partners.map((p, idx) => `
-          <div class="panel-card">
+          <div class="panel-card partner-dnd-card" draggable="true" data-partner-idx="${idx}">
             <div class="card-head">
-              <div>
-                <h3>${esc(p.name)}</h3>
-                <span class="badge-soft">${esc(p.category || 'Partener')}</span>
+              <div style="display:flex;align-items:flex-start;gap:8px;min-width:0;flex:1;">
+                <span class="hf-grip-handle" title="Trage pentru a reordona" aria-label="Reordonează ${esc(p.name)}">${GRIP_SVG}</span>
+                <div style="min-width:0;">
+                  <h3>${esc(p.name)}</h3>
+                  <span class="badge-soft">${esc(p.category || 'Partener')}</span>
+                </div>
               </div>
               <div class="panel-actions" style="gap:4px;">
-                <button class="btn-secondary btn-sm" data-move-partner="${idx}:-1" type="button" title="Mută stânga" aria-label="Mută stânga" ${idx === 0 ? 'disabled' : ''}>←</button>
-                <button class="btn-secondary btn-sm" data-move-partner="${idx}:1" type="button" title="Mută dreapta" aria-label="Mută dreapta" ${idx === state.partners.length - 1 ? 'disabled' : ''}>→</button>
                 <button class="btn-secondary btn-sm" data-edit-partner="${p.id}" type="button">Edit</button>
                 <button class="btn-danger btn-sm" data-del-partner="${p.id}" type="button" aria-label="Șterge ${esc(p.name)}">×</button>
               </div>
@@ -1292,17 +1293,37 @@
       });
     });
 
-    container.querySelectorAll('[data-move-partner]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const [iStr, dStr] = btn.dataset.movePartner.split(':');
-        const i = Number(iStr), target = i + Number(dStr);
-        if (target < 0 || target >= state.partners.length) return;
-        const tmp = state.partners[i];
-        state.partners[i] = state.partners[target];
-        state.partners[target] = tmp;
-        ctx.persist();
-        renderPartners(container, ctx);
-        ctx.toast('Ordinea partenerilor a fost actualizată!', 'success');
+    // Drag & Drop reordering with 6-dot grip handle
+    let dragPtIdx = null;
+    const ptCards = container.querySelectorAll('.partner-dnd-card');
+    ptCards.forEach(card => {
+      card.addEventListener('dragstart', e => {
+        dragPtIdx = Number(card.dataset.partnerIdx);
+        card.classList.add('is-dragging');
+        e.dataTransfer.effectAllowed = 'move';
+      });
+      card.addEventListener('dragend', () => {
+        card.classList.remove('is-dragging');
+        ptCards.forEach(c => c.classList.remove('is-drag-over'));
+        dragPtIdx = null;
+      });
+      card.addEventListener('dragover', e => {
+        if (dragPtIdx === null) return;
+        e.preventDefault();
+        card.classList.add('is-drag-over');
+      });
+      card.addEventListener('dragleave', () => card.classList.remove('is-drag-over'));
+      card.addEventListener('drop', e => {
+        if (dragPtIdx === null) return;
+        e.preventDefault();
+        const dropIdx = Number(card.dataset.partnerIdx);
+        if (dropIdx !== dragPtIdx) {
+          const [moved] = state.partners.splice(dragPtIdx, 1);
+          state.partners.splice(dropIdx, 0, moved);
+          ctx.persist();
+          renderPartners(container, ctx);
+          ctx.toast('Ordinea partenerilor a fost actualizată!', 'success');
+        }
       });
     });
 
