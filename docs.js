@@ -100,9 +100,180 @@
   function load() {
     try {
       const raw = JSON.parse(localStorage.getItem(DOCS_KEY) || 'null');
-      if (raw && raw.icn && raw.report) return raw;
+      if (raw && raw.icn && raw.report) {
+        if (!Array.isArray(raw.liveDocs)) raw.liveDocs = [];
+        return raw;
+      }
     } catch (_) {}
-    return defaultState();
+    const s = defaultState();
+    s.liveDocs = [];
+    return s;
+  }
+
+  let viewMode = 'structured'; // 'structured' | 'gdoc'
+  let activeLiveDocId = '';
+
+  function addDaysIso(delta) {
+    const d = new Date();
+    d.setDate(d.getDate() + delta);
+    return d.toISOString().slice(0, 10);
+  }
+
+  function buildFullDocumentHtml(tpl, meta) {
+    if (tpl === 'report') {
+      const r = docState.report;
+      return `<!DOCTYPE html><html lang="ro"><head><meta charset="utf-8"><title>${esc(meta.title)}</title>
+      <style>body{font-family:Georgia,serif;color:#111;line-height:1.5}h1,h2{color:#0a3087}ul{padding-left:20px}</style></head>
+      <body><h1>${esc(r.title)} ${esc(meta.edition || r.edition)} · Mandat ${esc(meta.term || r.term)}</h1>
+      ${meta.deadline ? `<p><strong>Deadline completare Birou Național:</strong> ${esc(meta.deadline)}</p>` : ''}
+      <h2>Generale</h2><ul>${r.generalItems.filter(Boolean).map(x => `<li>${esc(x)}</li>`).join('')}</ul>
+      ${r.sections.map(s => `<h2>${esc(s.name || 'Nume Prenume')} — ${esc(s.role)}</h2><ul>${(s.items || []).filter(Boolean).map(x => `<li>${esc(x)}</li>`).join('') || '<li>[Completează activitățile realizate]</li>'}</ul>`).join('')}
+      </body></html>`;
+    }
+    const icn = docState.icn;
+    const ed = meta.edition || icn.edition;
+    const loc = meta.location || icn.location;
+    return `<!DOCTYPE html><html lang="ro"><head><meta charset="utf-8"><title>${esc(meta.title)}</title>
+    <style>body{font-family:Georgia,serif;color:#111;line-height:1.5}h1,h2{color:#0a3087}table{border-collapse:collapse;width:100%}th,td{border:1px solid #999;padding:6px;text-align:left}th{background:#0a3087;color:#fff}.ws{border:1px solid #666;padding:10px 14px;margin:14px 0}</style></head>
+    <body>
+      <h1>${esc(icn.eventName)} ${esc(ed)} — ${esc(loc)}</h1>
+      ${meta.deadline ? `<p><strong>Deadline completare Birou Național:</strong> ${esc(meta.deadline)}</p>` : ''}
+      <h2>Program General</h2>
+      <table><tr><th>Ora</th>${icn.days.map(d => `<th>${esc(d)}</th>`).join('')}</tr>
+      ${icn.generalSlots.map(r => `<tr><td>${esc(r.time)}</td>${icn.days.map((_, ci) => `<td>${esc(r.cells[ci] || '')}</td>`).join('')}</tr>`).join('')}</table>
+      <h2>Scrisoare de deschidere</h2><p>${esc(icn.openingLetter).replace(/\n/g, '<br>')}</p>
+      <h2>Ce reprezintă Întrunirea Consiliului Național?</h2><p>${esc(icn.infoIcn).replace(/\n/g, '<br>')}</p>
+      <h2>Cine este ELSA Spirit?</h2><p>${esc(icn.infoSpirit).replace(/\n/g, '<br>')}</p>
+      ${AREAS.map(a => {
+        const ws = getAreaWorkshops(a.code);
+        return `<hr><h2>${esc(a.label)}</h2>
+        <p>${esc(icn.areaLetters[a.code] || '').replace(/\n/g, '<br>')}</p>
+        ${ws.map(w => `<div class="ws"><p style="text-align:right"><strong>${esc(w.day)}</strong><br><em>${esc(w.title)}${esc(formatJointSuffix(w))}, ${esc(w.time)}</em></p><p><strong>Scop:</strong> ${esc(w.scope)}</p><p><strong>Mijloace:</strong></p><ul>${(w.means || []).map(m => `<li>${esc(m)}</li>`).join('')}</ul></div>`).join('')}`;
+      }).join('')}
+    </body></html>`;
+  }
+
+  function openNewDocSetup() {
+    const modal = document.getElementById('formModal');
+    const dialog = modal.querySelector('.modal-dialog');
+    dialog?.classList.remove('pm-task-dialog');
+    const form = document.getElementById('formModalBody');
+    document.getElementById('formModalTitle').textContent = 'Creează Document Live (Google Docs)';
+    form.innerHTML = `
+      <p class="muted small" style="margin-bottom:10px;">Se creează automat un <strong>Google Doc colaborativ</strong> în Drive și un task general în <strong>Management</strong> pentru tot Biroul Național.</p>
+      <label class="field"><span>Template</span>
+        <select id="dsSetupTpl">
+          <option value="icn">Materiale de Lucru (ICN)</option>
+          <option value="report">Activity Report (BN)</option>
+        </select>
+      </label>
+      <div class="form-grid-2">
+        <label class="field"><span>Ediție</span><input type="text" id="dsSetupEd" value="${esc(docState.icn.edition || 'LVIII')}" required /></label>
+        <label class="field"><span id="dsSetupMetaLbl">Locație</span><input type="text" id="dsSetupMeta" value="${esc(docState.icn.location || 'BUZIAȘ')}" /></label>
+      </div>
+      <label class="field"><span>Deadline pentru Biroul Național</span><input type="date" id="dsSetupDue" value="${addDaysIso(7)}" required /></label>
+      <div class="panel-actions" style="justify-content:flex-end;gap:8px;margin-top:12px;">
+        <button class="btn-secondary btn-sm" type="button" data-cancel-setup>Anulează</button>
+        <button class="btn-primary btn-sm" id="dsSetupSubmit" type="submit">Creează &amp; Deschide Live</button>
+      </div>
+    `;
+
+    const tplSel = form.querySelector('#dsSetupTpl');
+    const edInp = form.querySelector('#dsSetupEd');
+    const metaLbl = form.querySelector('#dsSetupMetaLbl');
+    const metaInp = form.querySelector('#dsSetupMeta');
+
+    tplSel.addEventListener('change', () => {
+      if (tplSel.value === 'report') {
+        edInp.value = docState.report.edition || '58';
+        metaLbl.textContent = 'Mandat';
+        metaInp.value = docState.report.term || '2026-2027';
+      } else {
+        edInp.value = docState.icn.edition || 'LVIII';
+        metaLbl.textContent = 'Locație';
+        metaInp.value = docState.icn.location || 'BUZIAȘ';
+      }
+    });
+
+    form.querySelector('[data-cancel-setup]').addEventListener('click', () => modal.classList.add('is-hidden'));
+    form.onsubmit = async e => {
+      e.preventDefault();
+      const tpl = tplSel.value;
+      const edition = edInp.value.trim();
+      const metaVal = metaInp.value.trim();
+      const deadline = form.querySelector('#dsSetupDue').value || addDaysIso(7);
+      const title = tpl === 'report'
+        ? `Activity Report ICN ${edition} (${metaVal})`
+        : `Materiale ICN ${edition} — ${metaVal}`;
+
+      if (tpl === 'report') {
+        docState.report.edition = edition;
+        docState.report.term = metaVal;
+      } else {
+        docState.icn.edition = edition;
+        docState.icn.location = metaVal;
+      }
+      docState.activeTpl = tpl;
+      save();
+
+      const submitBtn = form.querySelector('#dsSetupSubmit');
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Se creează Google Doc...';
+
+      let gdoc = null;
+      if (window.ELSA_API?.accessToken) {
+        try {
+          const cfg = window.ELSA_API.loadConfig();
+          const html = buildFullDocumentHtml(tpl, {
+            title,
+            edition,
+            location: tpl === 'icn' ? metaVal : '',
+            term: tpl === 'report' ? metaVal : '',
+            deadline
+          });
+          gdoc = await window.ELSA_API.createGoogleDocFromHtml(cfg, title, html);
+          docState.liveDocs.unshift({
+            id: gdoc.id,
+            title: gdoc.name,
+            url: gdoc.url,
+            tpl,
+            deadline,
+            createdAt: new Date().toISOString()
+          });
+          save();
+          window.ELSA_API.saveGeneratedDocsToDrive(cfg, docState.liveDocs).catch(() => {});
+        } catch (err) {
+          toast(`Google Doc: ${err.message}`, 'warn');
+        }
+      } else {
+        toast('Conectează-te cu Google pentru a genera Google Doc colaborativ live.', 'warn');
+      }
+
+      // Auto-add general BN task inside Management tab
+      if (window.ELSA_PM?.addTask) {
+        window.ELSA_PM.addTask({
+          title: `[Document] ${title}`,
+          desc: gdoc
+            ? `Document colaborativ creat automat pentru tot Biroul Național. Editează live în Google Docs până la deadline.`
+            : `Completare document colaborativ pentru Biroul Național.`,
+          area: 'BN',
+          priority: 'high',
+          dueDate: deadline,
+          links: gdoc ? [{ id: 'lnk-' + Date.now(), type: 'docs', label: 'Google Doc Live', url: gdoc.url }] : []
+        });
+      }
+
+      modal.classList.add('is-hidden');
+      if (gdoc) {
+        activeLiveDocId = gdoc.id;
+        viewMode = 'gdoc';
+        toast(`Google Doc creat + task adăugat în Management (deadline ${deadline})!`, 'success');
+      } else {
+        viewMode = 'structured';
+      }
+      openStudio();
+    };
+    modal.classList.remove('is-hidden');
   }
 
   function save() {
@@ -183,6 +354,23 @@
       </div>
 
       <div class="tool-group">
+        <div class="group-label">Mod vizualizare</div>
+        <div class="segmented" style="width:100%;display:grid;grid-template-columns:1fr 1fr;">
+          <button class="seg-btn ${viewMode === 'structured' ? 'is-active' : ''}" data-ds-view="structured" type="button">Editor șablon</button>
+          <button class="seg-btn ${viewMode === 'gdoc' ? 'is-active' : ''}" data-ds-view="gdoc" type="button">Google Doc (${docState.liveDocs.length})</button>
+        </div>
+      </div>
+
+      ${docState.liveDocs.length ? `
+        <div class="tool-group">
+          <div class="group-label">Documente live BN</div>
+          <div class="ds-page-nav">
+            ${docState.liveDocs.slice(0, 6).map(d => `<button class="side-item ${viewMode === 'gdoc' && activeLiveDocId === d.id ? 'is-active' : ''}" data-ds-open-gdoc="${esc(d.id)}" type="button"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(d.title)}</span></button>`).join('')}
+          </div>
+        </div>
+      ` : ''}
+
+      <div class="tool-group">
         <div class="group-label">Template activ</div>
         <div class="segmented" style="width:100%;display:grid;grid-template-columns:1fr 1fr;">
           <button class="seg-btn ${isIcn ? 'is-active' : ''}" data-ds-tpl="icn" type="button">Materiale ICN</button>
@@ -219,11 +407,24 @@
       `}
 
       <div class="sidebar-footer" style="display:flex;flex-direction:column;gap:7px;">
-        <button class="btn-primary btn-full btn-sm" id="dsOpenPrintTab" type="button">Deschide în tab nou (Print / PDF) ↗</button>
+        <button class="btn-primary btn-full btn-sm" id="dsNewLiveDocBtn" type="button">+ Document nou (Google Docs)</button>
+        <button class="btn-secondary btn-full btn-sm" id="dsOpenPrintTab" type="button">Deschide Print / PDF ↗</button>
         <button class="btn-secondary btn-full btn-sm" id="dsCopyDocsBtn" type="button">Copiază text pentru Docs</button>
         <button class="btn-secondary btn-full btn-sm" id="dsExitBtn" type="button">← Înapoi la Home</button>
       </div>
     `;
+
+    side.querySelectorAll('[data-ds-view]').forEach(b => b.addEventListener('click', () => {
+      viewMode = b.dataset.dsView;
+      if (viewMode === 'gdoc' && !activeLiveDocId && docState.liveDocs[0]) activeLiveDocId = docState.liveDocs[0].id;
+      renderAll();
+    }));
+    side.querySelectorAll('[data-ds-open-gdoc]').forEach(b => b.addEventListener('click', () => {
+      activeLiveDocId = b.dataset.dsOpenGdoc;
+      viewMode = 'gdoc';
+      renderAll();
+    }));
+    side.querySelector('#dsNewLiveDocBtn')?.addEventListener('click', openNewDocSetup);
 
     side.querySelectorAll('[data-ds-tpl]').forEach(b => b.addEventListener('click', () => {
       docState.activeTpl = b.dataset.dsTpl;
@@ -251,6 +452,29 @@
   function renderCanvas() {
     const canvas = document.getElementById('docStudioCanvas');
     if (!canvas) return;
+    if (viewMode === 'gdoc') {
+      const doc = docState.liveDocs.find(d => d.id === activeLiveDocId) || docState.liveDocs[0];
+      if (!doc) {
+        canvas.innerHTML = `<div class="ds-paper" style="text-align:center;padding:48px 24px;">
+          <h2 class="ds-sec-title">Niciun Google Doc live creat încă</h2>
+          <p class="ds-note">Apasă <strong>+ Document nou (Google Docs)</strong> pentru a genera un document colaborativ și a-l adăuga automat în <strong>Management</strong> cu deadline.</p>
+          <button class="btn-primary btn-sm" id="dsEmptyNewDoc" type="button">+ Document nou (Google Docs)</button>
+        </div>`;
+        canvas.querySelector('#dsEmptyNewDoc')?.addEventListener('click', openNewDocSetup);
+        return;
+      }
+      canvas.innerHTML = `
+        <div class="ds-toolbar-top">
+          <div>
+            <strong>${esc(doc.title)}</strong>
+            <small class="muted" style="display:block;">Colaborativ live în Google Docs · Deadline BN: <strong>${esc(doc.deadline || '—')}</strong></small>
+          </div>
+          <a class="btn-primary btn-sm" href="${esc(doc.url)}" target="_blank" rel="noopener" style="text-decoration:none;">Deschide în tab nou ↗</a>
+        </div>
+        <iframe class="ds-gdoc-iframe" src="${esc(doc.url)}" title="${esc(doc.title)}" allow="clipboard-read; clipboard-write"></iframe>
+      `;
+      return;
+    }
     if (docState.activeTpl === 'report') {
       renderReportCanvas(canvas);
       return;
@@ -579,7 +803,7 @@
     renderCanvas();
   }
 
-  function open() {
+  async function openStudio() {
     document.getElementById('browserSidebarDefault')?.classList.add('is-hidden');
     document.getElementById('browserSidebarContextual')?.classList.remove('is-hidden');
     document.getElementById('livePreviewIframe')?.classList.add('is-hidden');
@@ -587,7 +811,22 @@
     document.getElementById('easyArticleCanvas')?.classList.add('is-hidden');
     document.getElementById('docStudioCanvas')?.classList.remove('is-hidden');
     renderAll();
+    if (window.ELSA_API?.accessToken) {
+      try {
+        const cfg = window.ELSA_API.loadConfig();
+        const remote = await window.ELSA_API.loadGeneratedDocsFromDrive(cfg);
+        if (Array.isArray(remote) && remote.length) {
+          docState.liveDocs = remote;
+          save();
+          renderAll();
+        }
+      } catch (_) {}
+    }
   }
 
-  window.ELSA_DOCS = { open, renderAll };
+  function open() {
+    openNewDocSetup();
+  }
+
+  window.ELSA_DOCS = { open, openStudio, renderAll, openNewDocSetup };
 })();
