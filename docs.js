@@ -1389,10 +1389,6 @@ ${areaSections}
 
       <div class="ds-side-footer">
         <div id="dsSyncStatusWrap" class="ds-sync-wrap"></div>
-        ${docUrl
-          ? `<a class="btn-primary btn-full btn-sm" href="${esc(docUrl)}" target="_blank" rel="noopener" style="text-decoration:none;">Google Docs Live ↗</a>`
-          : `<button class="btn-primary btn-full btn-sm" id="dsNewDocBtn" type="button">+ Creează Google Docs ↗</button>`}
-        <button class="btn-secondary btn-full btn-sm" id="dsOpenPrintTab" type="button">Print / PDF A4 ↗</button>
         <button class="btn-secondary btn-full btn-sm" id="dsExitBtn" type="button">← Înapoi la Home</button>
       </div>
     `;
@@ -1411,12 +1407,10 @@ ${areaSections}
     side.querySelector('#dsLocation')?.addEventListener('input', e => { docState.icn.location = e.target.value; touchField('location'); save(); renderCanvas(); });
     side.querySelector('#dsRepEd')?.addEventListener('input', e => { docState.report.edition = e.target.value; save(); renderCanvas(); });
     side.querySelector('#dsRepTerm')?.addEventListener('input', e => { docState.report.term = e.target.value; save(); renderCanvas(); });
-    side.querySelector('#dsNewDocBtn')?.addEventListener('click', openNewDocSetup);
-    side.querySelector('#dsOpenPrintTab')?.addEventListener('click', openFullPrintPdf);
     side.querySelector('#dsExitBtn')?.addEventListener('click', () => window.exitElsaDocStudio?.());
   }
 
-  // ---------------- TOP BAR: GENERAL | 11 AREAS + ZOOM CONTROLS ----------------
+  // ---------------- TOP BAR: GENERAL | 11 AREAS + ZOOM + PRINT + GOOGLE DOCS ----------------
   function renderTopBar() {
     const docUrl = activeDocUrl();
     const isGen = docState.activeScope === 'GENERAL';
@@ -1442,6 +1436,7 @@ ${areaSections}
               <button class="ds-zoom-btn" id="dsZoomInBtn" type="button" title="Zoom in">+</button>
               <button class="ds-zoom-fit ${isFit ? 'is-active' : ''}" id="dsZoomFitBtn" type="button" title="Potrivește întreaga foaie A4 pe ecran">Fit</button>
             </div>` : ''}
+          <button class="btn-secondary btn-sm" id="dsStripPrintBtn" type="button" title="Export complet PDF A4">Print / PDF ↗</button>
           ${docUrl
             ? `<a class="btn-primary btn-sm" href="${esc(docUrl)}" target="_blank" rel="noopener" style="text-decoration:none;">Google Docs ↗</a>`
             : `<button class="btn-primary btn-sm" id="dsStripNewDoc" type="button">+ Google Docs ↗</button>`}
@@ -2735,6 +2730,7 @@ ${areaSections}
       document.getElementById('dsPagesScroll')?.scrollTo({ top: 0, behavior: 'auto' });
     }));
     canvas.querySelector('#dsStripNewDoc')?.addEventListener('click', openNewDocSetup);
+    canvas.querySelector('#dsStripPrintBtn')?.addEventListener('click', openFullPrintPdf);
 
     // Zoom controls (Fit / 100% / − / + / Ctrl+Wheel)
     const setZoom = (mode, level) => {
@@ -2977,6 +2973,7 @@ ${areaSections}
     form.onsubmit = async e => {
       e.preventDefault();
       const tpl = tplSel.value;
+      docState.hasActiveDoc = true;
       docState.activeTpl = tpl;
       if (tpl === 'report') {
         docState.report.edition = edInp.value.trim();
@@ -3021,10 +3018,82 @@ ${areaSections}
   }
 
   function hasActiveDocument() {
-    return true; // Collaborative Materiale de lucru workspace is always ready as primary Home view
+    return docState.hasActiveDoc !== false;
+  }
+
+  function getActiveDocumentSummary() {
+    if (!hasActiveDocument()) return '';
+    return docState.activeTpl === 'report'
+      ? `Activity Report ICN ${docState.report.edition}`
+      : `Materiale ICN ${docState.icn.edition} · ${docState.icn.location}`;
+  }
+
+  function confirmDeleteCurrentDocument() {
+    const modal = document.getElementById('formModal');
+    if (!modal) return;
+    modal.querySelector('.modal-dialog')?.classList.remove('pm-task-dialog');
+    const form = document.getElementById('formModalBody');
+    document.getElementById('formModalTitle').textContent = 'Șterge Materialele de lucru';
+    form.innerHTML = `
+      <p class="muted" style="line-height:1.5;margin-bottom:14px;">Ești sigur că vrei să ștergi <strong>${esc(getActiveDocumentSummary() || 'Materialele de lucru')}</strong>? Toate coperțile, orarele, scrisorile, atelierele și cererile Joint curente vor fi eliminate.</p>
+      <div class="panel-actions" style="justify-content:flex-end;gap:8px;">
+        <button class="btn-secondary btn-sm" type="button" data-cancel-del-doc>Anulează</button>
+        <button class="btn-danger btn-sm" type="submit">Șterge definitiv</button>
+      </div>`;
+    form.querySelector('[data-cancel-del-doc]')?.addEventListener('click', () => modal.classList.add('is-hidden'));
+    form.onsubmit = e => {
+      e.preventDefault();
+      const now = Date.now();
+      const delWs = Object.assign({}, docState.icn.deletedWsIds || {});
+      (docState.icn.workshops || []).forEach(ws => { if (ws?.id) delWs[ws.id] = now; });
+      const resReqs = Object.assign({}, docState.icn.resolvedReqIds || {});
+      (docState.icn.jointRequests || []).forEach(r => { if (r?.id) resReqs[r.id] = now; });
+
+      const fresh = defaultState();
+      fresh.hasActiveDoc = false;
+      fresh.icn.workshops = [];
+      fresh.icn.jointRequests = [];
+      fresh.icn.deletedWsIds = delWs;
+      fresh.icn.resolvedReqIds = resReqs;
+      fresh.icn.fieldTs = {
+        scheduleBlocks: now, colorScheme: now, days: now, edition: now, location: now,
+        openingLetterHtml: now, openingSignName: now, openingSignRole: now,
+        infoIcnHtml: now, infoSpiritHtml: now
+      };
+      ['main', ...AREAS.map(a => a.code)].forEach(k => {
+        fresh.icn.fieldTs[`covers:${k}`] = now;
+        fresh.icn.fieldTs[`signatures:${k}`] = now;
+      });
+      AREAS.forEach(a => {
+        fresh.icn.fieldTs[`areaLettersHtml:${a.code}`] = now;
+        fresh.icn.fieldTs[`areaSignRoles:${a.code}`] = now;
+        fresh.icn.fieldTs[`areaNames:${a.code}`] = now;
+        fresh.icn.fieldTs[`areaSplits:${a.code}`] = now;
+      });
+      fresh.liveDocs = [];
+      docState = fresh;
+      activeWsId = '';
+      asSel = { dayIdx: -1, lo: -1, hi: -1 };
+      selState = { dayIdx: -1, startRow: -1, endRow: -1 };
+      save(true);
+      modal.classList.add('is-hidden');
+      try { localStorage.setItem('elsa_home_mode_v1', 'site'); } catch (_) {}
+      window.exitElsaDocStudio?.();
+      window.elsaRefreshHomeDocButton?.();
+      toast('Materialele de lucru au fost șterse.', 'info');
+    };
+    modal.classList.remove('is-hidden');
+  }
+
+  document.getElementById('dsFloatingTrashBtn')?.addEventListener('click', confirmDeleteCurrentDocument);
+
+  function openOrCreate() {
+    if (hasActiveDocument()) openStudio();
+    else openNewDocSetup();
   }
 
   function openStudio() {
+    docState.hasActiveDoc = true;
     document.getElementById('browserSidebarDefault')?.classList.add('is-hidden');
     document.getElementById('browserSidebarContextual')?.classList.remove('is-hidden');
     document.getElementById('livePreviewIframe')?.classList.add('is-hidden');
@@ -3032,9 +3101,10 @@ ${areaSections}
     document.getElementById('easyArticleCanvas')?.classList.add('is-hidden');
     document.getElementById('docStudioCanvas')?.classList.remove('is-hidden');
     try { localStorage.setItem('elsa_home_mode_v1', 'docs'); } catch (_) {}
+    window.elsaRefreshHomeDocButton?.();
     renderAll();
     startCollabSync();
   }
 
-  window.ELSA_DOCS = { open: openStudio, openStudio, renderAll, openNewDocSetup, hasActiveDocument, syncWithDriveNow };
+  window.ELSA_DOCS = { open: openOrCreate, openStudio, renderAll, openNewDocSetup, hasActiveDocument, getActiveDocumentSummary, confirmDeleteCurrentDocument, syncWithDriveNow };
 })();
