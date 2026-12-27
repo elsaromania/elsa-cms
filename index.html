@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=32" />
+  <link rel="stylesheet" href="styles.css?v=33" />
 </head>
 <body class="is-locked">
   <script>
@@ -259,10 +259,6 @@
             <p class="muted small">Toate imaginile încărcate sunt convertite automat în format <strong>WebP</strong> optimizat pentru viteză.</p>
           </div>
           <div class="head-actions">
-            <div class="segmented" role="group" aria-label="Mod vizualizare fișiere">
-              <button class="seg-btn is-active" data-files-mode="easy" type="button">Easy View</button>
-              <button class="seg-btn" data-files-mode="advanced" type="button">Advanced (Cod)</button>
-            </div>
             <label class="btn-primary btn-sm file-upload-label">
               + Încarcă imagine (WebP)
               <input id="mediaUploadInput" type="file" accept="image/*" hidden />
@@ -293,19 +289,6 @@
                 <span class="badge-soft" id="mediaCountBadge">0 fișiere</span>
               </div>
               <div class="media-grid" id="mediaLibraryGrid"></div>
-            </div>
-          </div>
-        </div>
-
-        <div class="files-body is-hidden" id="filesAdvancedView">
-          <div class="code-viewer-layout">
-            <div class="code-file-list" id="advancedFileList"></div>
-            <div class="code-editor-pane">
-              <div class="code-pane-header">
-                <span id="activeCodeFileName">config.json</span>
-                <button class="btn-secondary btn-sm" id="copyCodeBtn" type="button">Copiază</button>
-              </div>
-              <pre class="code-pre" id="advancedCodePreview"></pre>
             </div>
           </div>
         </div>
@@ -487,11 +470,11 @@
   <!-- ================= TOASTS ================= -->
   <div class="toast-container" id="toastContainer" role="status" aria-live="polite"></div>
 
-  <script src="data.js?v=32"></script>
-  <script src="webp.js?v=32"></script>
-  <script src="api.js?v=32"></script>
-  <script src="editors.js?v=32"></script>
-  <script src="app.js?v=32"></script>
-  <script src="jam.js?v=32"></script>
+  <script src="data.js?v=33"></script>
+  <script src="webp.js?v=33"></script>
+  <script src="api.js?v=33"></script>
+  <script src="editors.js?v=33"></script>
+  <script src="app.js?v=33"></script>
+  <script src="jam.js?v=33"></script>
 </body>
 </html>
