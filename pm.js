@@ -361,6 +361,32 @@
     return PRIORITIES.find(p => p.key === key) || PRIORITIES[1];
   }
 
+  function detectLinkMeta(url) {
+    const u = String(url || '').toLowerCase();
+    if (u.includes('docs.google.com/document')) return { type: 'docs', label: 'Docs', color: '#4285F4', short: 'D' };
+    if (u.includes('docs.google.com/spreadsheets')) return { type: 'sheets', label: 'Sheets', color: '#0F9D58', short: 'S' };
+    if (u.includes('docs.google.com/presentation')) return { type: 'slides', label: 'Slides', color: '#F4B400', short: 'P' };
+    if (u.includes('drive.google.com')) return { type: 'drive', label: 'Drive', color: '#14b8a6', short: 'Dr' };
+    return { type: 'link', label: 'Link', color: '#94a3b8', short: '↗' };
+  }
+
+  function safeHref(url) {
+    const trimmed = String(url || '').trim();
+    if (!trimmed) return '#';
+    if (/^https?:\/\//i.test(trimmed)) return trimmed;
+    return 'https://' + trimmed;
+  }
+
+  function renderDocChips(t) {
+    const links = Array.isArray(t.links) ? t.links : [];
+    if (!links.length) return '';
+    return links.slice(0, 3).map(lnk => {
+      const m = detectLinkMeta(lnk.url);
+      const txt = lnk.label || m.label;
+      return `<a class="pm-doc-chip" style="border-color:${m.color}55;background:${m.color}1e;color:${m.color}" href="${esc(safeHref(lnk.url))}" target="_blank" rel="noopener" title="${esc(txt)} — ${esc(lnk.url)}"><span class="pm-doc-dot" style="background:${m.color}"></span><span>${esc(txt)}</span></a>`;
+    }).join('') + (links.length > 3 ? `<span class="pm-sub-chip">+${links.length - 3}</span>` : '');
+  }
+
   function toggleTaskDone(taskId, e) {
     if (e) e.stopPropagation();
     const t = pmState.tasks.find(x => x.id === taskId);
@@ -458,6 +484,7 @@
         ${t.googleEventId ? '<span class="pm-gcal-chip" title="Sincronizat cu Google Calendar">GCal</span>' : ''}
         ${t.dueDate ? `<span class="pm-due ${overdue ? 'is-overdue' : ''}">${esc(t.dueDate.slice(5))}</span>` : ''}
         ${st.total ? `<span class="pm-sub-chip">${st.done}/${st.total}</span>` : ''}
+        ${renderDocChips(t)}
       </div>`;
   }
 
@@ -472,7 +499,7 @@
         <span class="pm-prio-dot" style="background:${p.color}" title="Prioritate: ${p.label}"></span>
         <div class="pm-list-title">
           <strong>${t.milestone ? '◆ ' : ''}${esc(t.title)}</strong>
-          ${s.total ? `<div class="pm-mini-prog"><span style="width:${s.pct}%"></span></div>` : ''}
+          ${(s.total || (t.links || []).length) ? `<div class="pm-list-subrow">${s.total ? `<div class="pm-mini-prog"><span style="width:${s.pct}%"></span></div>` : ''}${renderDocChips(t)}</div>` : ''}
         </div>
         <span class="badge-soft">${esc(t.area || 'BN')}</span>
         <span class="muted small pm-hide-sm">${esc(t.assignee || 'Nealocat')}</span>
@@ -630,7 +657,7 @@
 
     body.querySelectorAll('[data-pm-toggle-done]').forEach(btn => btn.addEventListener('click', e => toggleTaskDone(btn.dataset.pmToggleDone, e)));
     body.querySelectorAll('[data-pm-open]').forEach(el => el.addEventListener('click', e => {
-      if (e.target.closest('[data-pm-toggle-done]')) return;
+      if (e.target.closest('[data-pm-toggle-done], .pm-doc-chip')) return;
       openTaskModal(el.dataset.pmOpen);
     }));
     body.querySelectorAll('[data-pm-quick-add]').forEach(btn => btn.addEventListener('click', e => {
@@ -674,7 +701,7 @@
     body.querySelectorAll('[data-pm-toggle-done]').forEach(btn => btn.addEventListener('click', e => toggleTaskDone(btn.dataset.pmToggleDone, e)));
     body.querySelectorAll('.pm-card').forEach(card => {
       card.addEventListener('click', e => {
-        if (e.target.closest('[data-pm-toggle-done]')) return;
+        if (e.target.closest('[data-pm-toggle-done], .pm-doc-chip')) return;
         openTaskModal(card.dataset.pmCard);
       });
       card.addEventListener('dragstart', e => {
@@ -857,12 +884,14 @@
       dueDate: preset.dueDate || addDays(todayIso(), 3),
       milestone: false,
       subtasks: [],
+      links: [],
       attachments: [],
       comments: [],
       googleEventId: '',
       updatedAt: new Date().toISOString(),
       createdAt: new Date().toISOString()
     };
+    if (!Array.isArray(t.links)) t.links = [];
 
     const modal = document.getElementById('formModal');
     const dialog = modal.querySelector('.modal-dialog');
@@ -908,6 +937,30 @@
         </div>
 
         <label class="field"><span>Descriere</span><textarea class="compact" id="pmfDesc" placeholder="Adaugă detalii, linkuri sau note pentru colegi...">${esc(t.desc || '')}</textarea></label>
+
+        <div class="pm-links-box">
+          <div class="card-head" style="margin-bottom:6px;">
+            <strong class="small">Documente &amp; linkuri (${t.links.length})</strong>
+            <span class="muted small">Docs · Sheets · Slides · Drive</span>
+          </div>
+          <div id="pmLinksList">
+            ${t.links.map((lnk, i) => {
+              const m = detectLinkMeta(lnk.url);
+              return `
+                <div class="pm-link-row">
+                  <span class="pm-doc-dot" style="background:${m.color}"></span>
+                  <a href="${esc(safeHref(lnk.url))}" target="_blank" rel="noopener">${esc(lnk.label || m.label)} ↗</a>
+                  <span class="muted small">${esc(m.label)}</span>
+                  <button class="btn-danger btn-sm" data-pm-lnk-del="${i}" type="button" aria-label="Elimină link">×</button>
+                </div>`;
+            }).join('') || '<div class="muted small" style="padding:2px 0;">Niciun document atașat încă.</div>'}
+          </div>
+          <div class="pm-link-add-grid">
+            <input type="url" id="pmNewLinkUrl" placeholder="Lipește link Google Docs / Sheets / Slides..." />
+            <input type="text" id="pmNewLinkLabel" placeholder="Nume scurt (opțional)" />
+            <button class="btn-secondary btn-sm" id="pmAddLinkBtn" type="button">+ Atașează</button>
+          </div>
+        </div>
 
         <div class="pm-subtasks-box">
           <div class="card-head" style="margin-bottom:6px;">
@@ -959,6 +1012,30 @@
         drawModal();
         form.querySelector('#pmNewSubInp')?.focus();
       };
+
+      const addLink = () => {
+        syncFields();
+        const url = (form.querySelector('#pmNewLinkUrl').value || '').trim();
+        if (!url) return;
+        const m = detectLinkMeta(url);
+        const label = (form.querySelector('#pmNewLinkLabel').value || '').trim() || m.label;
+        t.links.push({ id: 'lnk-' + Date.now(), type: m.type, label, url: safeHref(url) });
+        drawModal();
+        form.querySelector('#pmNewLinkUrl')?.focus();
+      };
+
+      form.querySelector('#pmAddLinkBtn').addEventListener('click', addLink);
+      form.querySelector('#pmNewLinkUrl').addEventListener('keydown', e => {
+        if (e.key === 'Enter') { e.preventDefault(); addLink(); }
+      });
+      form.querySelector('#pmNewLinkLabel').addEventListener('keydown', e => {
+        if (e.key === 'Enter') { e.preventDefault(); addLink(); }
+      });
+      form.querySelectorAll('[data-pm-lnk-del]').forEach(btn => btn.addEventListener('click', () => {
+        syncFields();
+        t.links.splice(Number(btn.dataset.pmLnkDel), 1);
+        drawModal();
+      }));
 
       form.querySelector('#pmToggleCompleteBtn').addEventListener('click', () => {
         syncFields();
