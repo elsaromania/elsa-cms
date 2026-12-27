@@ -3093,6 +3093,18 @@
 
     if (p.canWriteArticles) {
       steps.push({
+        badge: 'Articol nou',
+        title: 'De aici creezi un articol nou',
+        body: 'Apasă acest buton din meniul din stânga pentru a deschide editorul vizual direct pe template-ul articolului. La pasul următor îți arătăm cum arată înăuntru.',
+        selector: '#scNewArticle',
+        preferSide: 'right',
+        beforeShow: () => {
+          document.getElementById('adminModal')?.classList.add('is-hidden');
+          goBrowser();
+        }
+      });
+
+      steps.push({
         badge: 'Articole · Easy Mode',
         title: 'Scrie articole direct pe template',
         body: isFull || emailLow === 'publicrelations@ro.elsa.org'
