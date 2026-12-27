@@ -3414,7 +3414,8 @@ ${areaSections}
           updatedBy: meta.name
         };
         ensureCustomDocs().unshift(newDoc);
-        save(true);
+        save(true, true);
+        scheduleCustomDocsPush(true);
         modal.classList.add('is-hidden');
         openCustomDocEditor(newDoc.id);
         toast(vis === 'shared' ? 'Document partajat creat!' : `Document salvat pe profilul ariei ${meta.docCode}.`, 'success');
@@ -4076,6 +4077,7 @@ ${areaSections}
       modal.classList.add('is-hidden');
       renderDocsHub();
       toast(doc.visibility === 'shared' ? 'Setări de partajare actualizate.' : `Mutat pe profilul ariei ${doc.ownerArea}.`, 'success');
+      scheduleCustomDocsPush(true);
     };
     modal.classList.remove('is-hidden');
   }
@@ -4130,14 +4132,16 @@ ${areaSections}
       doc.title = e.target.value.trim() || 'Document';
       doc.updatedAt = Date.now();
       recordLastDocForRole({ kind: 'custom', id: doc.id, title: doc.title });
-      save();
+      save(false, true);
+      scheduleCustomDocsPush(false);
     });
     const bodyEl = shell.querySelector('#cdocBody');
     bodyEl?.addEventListener('input', () => {
       doc.bodyHtml = bodyEl.innerHTML;
       doc.updatedAt = Date.now();
       doc.updatedBy = currentUserMeta().name;
-      save();
+      save(false, true);
+      scheduleCustomDocsPush(false);
     });
     shell.querySelectorAll('[data-cdoc-cmd]').forEach(btn => {
       btn.addEventListener('mousedown', e => e.preventDefault());
@@ -4162,7 +4166,8 @@ ${areaSections}
         const gdoc = await window.ELSA_API.createGoogleDocFromHtml(cfg, doc.title, html);
         doc.googleDocUrl = gdoc.url;
         doc.updatedAt = Date.now();
-        save(true);
+        save(true, true);
+        scheduleCustomDocsPush(true);
         openCustomDocEditor(doc.id);
         window.open(gdoc.url, '_blank', 'noopener');
       } catch (err) { toast(`Google Doc: ${err.message}`, 'warn'); }
@@ -4266,8 +4271,11 @@ ${areaSections}
       const id = b.dataset.dhubDelCdoc;
       const hit = ensureCustomDocs().find(d => d.id === id);
       if (!hit) return;
+      if (!docState.deletedCustomDocIds) docState.deletedCustomDocIds = {};
+      docState.deletedCustomDocIds[id] = Date.now();
       docState.customDocs = ensureCustomDocs().filter(d => d.id !== id);
-      save(true);
+      save(true, true);
+      scheduleCustomDocsPush(true);
       renderDocsHub();
       window.elsaRefreshHomeDocButton?.();
       toast(`Documentul „${hit.title}” a fost șters.`, 'info');
@@ -4280,6 +4288,7 @@ ${areaSections}
     document.getElementById('customDocEditorShell')?.classList.add('is-hidden');
     document.getElementById('docsHubShell')?.classList.remove('is-hidden');
     renderDocsHub();
+    syncCustomDocsNow(false);
   }
 
   function openStudio() {
@@ -4388,6 +4397,127 @@ ${areaSections}
     };
   }
 
+  // ---------------- CUSTOM DOCS LIVE DRIVE SYNC (custom-docs.json + APPEND-SAFE FEEDBACK) ----------------
+  let cdocsSync = { lastModTime: '', busy: false, dirty: false, pushTimer: 0, pollTimer: 0, started: false };
+
+  function renderFeedbackBodyHtml(items) {
+    const sorted = [...(items || [])].sort((a, b) => Number(b.at || 0) - Number(a.at || 0));
+    return sorted.map(it => {
+      const col = it.kind === 'bug' ? '#ef4444' : '#0d99ff';
+      const msgHtml = esc(it.message || '').replace(/\r?\n/g, '<br/>');
+      return `<div style="border-left:3px solid ${col};padding:8px 12px;margin:10px 0;background:#f8fafc;border-radius:4px;">
+<p style="margin:0 0 4px;"><strong>${esc(it.fromLabel || 'BN')}</strong> · <span style="color:#64748b;font-size:12px;">${esc(it.stamp || '')}</span></p>
+<p style="margin:0;">${msgHtml}</p>
+</div>`;
+    }).join('');
+  }
+
+  function mergeRemoteCustomDocs(remote) {
+    if (!remote || typeof remote !== 'object') return false;
+    const cutoff = Date.now() - 60 * 86400000;
+    const delIds = Object.assign({}, remote.deletedIds || {}, docState.deletedCustomDocIds || {});
+    Object.keys(delIds).forEach(k => { if (Number(delIds[k]) < cutoff) delete delIds[k]; });
+    docState.deletedCustomDocIds = delIds;
+
+    const map = new Map();
+    let changed = false;
+    ensureCustomDocs().forEach(d => {
+      if (d?.id && !delIds[d.id]) map.set(d.id, d);
+      else changed = true;
+    });
+    const rList = Array.isArray(remote.docs) ? remote.docs : [];
+    rList.forEach(rd => {
+      if (!rd?.id || delIds[rd.id]) return;
+      const ld = map.get(rd.id);
+      const isFeedback = rd.id === 'cdoc-mkt-requested-features' || rd.id === 'cdoc-mkt-bug-reports';
+      if (!ld) {
+        map.set(rd.id, rd);
+        changed = true;
+      } else if (isFeedback && (Array.isArray(rd.items) || Array.isArray(ld.items))) {
+        const iMap = new Map();
+        (ld.items || []).forEach(it => { if (it?.id) iMap.set(it.id, it); });
+        const before = iMap.size;
+        (rd.items || []).forEach(it => { if (it?.id && !iMap.has(it.id)) iMap.set(it.id, it); });
+        if (iMap.size > before || Number(rd.updatedAt || 0) > Number(ld.updatedAt || 0)) {
+          ld.items = Array.from(iMap.values()).sort((a, b) => Number(b.at || 0) - Number(a.at || 0));
+          ld.bodyHtml = renderFeedbackBodyHtml(ld.items);
+          ld.updatedAt = Math.max(Number(ld.updatedAt || 0), Number(rd.updatedAt || 0));
+          ld.updatedBy = ld.items[0]?.fromLabel || rd.updatedBy || ld.updatedBy;
+          changed = true;
+        }
+      } else if (Number(rd.updatedAt || 0) > Number(ld.updatedAt || 0)) {
+        map.set(rd.id, rd);
+        changed = true;
+      }
+    });
+    if (changed) {
+      docState.customDocs = Array.from(map.values()).sort((a, b) => Number(b.updatedAt || 0) - Number(a.updatedAt || 0));
+    }
+    return changed;
+  }
+
+  async function syncCustomDocsNow(forcePush = false) {
+    if (!window.ELSA_API?.accessToken || cdocsSync.busy) return;
+    cdocsSync.busy = true;
+    try {
+      const cfg = window.ELSA_API.loadConfig();
+      const remoteObj = await window.ELSA_API.loadCustomDocsFromDrive(cfg);
+      if (remoteObj?.data) {
+        cdocsSync.lastModTime = remoteObj.modifiedTime || cdocsSync.lastModTime;
+        const changed = mergeRemoteCustomDocs(remoteObj.data);
+        if (changed) {
+          localStorage.setItem(DOCS_KEY, JSON.stringify(docState));
+          if (document.getElementById('view-docs')?.classList.contains('is-active') && !document.getElementById('docsHubShell')?.classList.contains('is-hidden')) {
+            renderDocsHub();
+          }
+          window.elsaRefreshHomeHub?.();
+        }
+      }
+      if (cdocsSync.dirty || forcePush) {
+        cdocsSync.dirty = false;
+        const payload = {
+          docs: ensureCustomDocs(),
+          deletedIds: docState.deletedCustomDocIds || {},
+          updatedAt: Date.now()
+        };
+        const saved = await window.ELSA_API.saveCustomDocsToDrive(cfg, payload);
+        if (saved?.modifiedTime) cdocsSync.lastModTime = saved.modifiedTime;
+      }
+    } catch (_) {
+      // Keep local dirty flag so next cycle retries cleanly
+      if (forcePush) cdocsSync.dirty = true;
+    } finally {
+      cdocsSync.busy = false;
+    }
+  }
+
+  function scheduleCustomDocsPush(immediate = false) {
+    cdocsSync.dirty = true;
+    if (!window.ELSA_API?.accessToken) return;
+    clearTimeout(cdocsSync.pushTimer);
+    cdocsSync.pushTimer = setTimeout(() => { syncCustomDocsNow(true); }, immediate ? 80 : 1200);
+  }
+
+  async function pollCustomDocsChanges() {
+    if (document.hidden || !window.ELSA_API?.accessToken || cdocsSync.busy) return;
+    if (cdocsSync.dirty) { syncCustomDocsNow(true); return; }
+    try {
+      const cfg = window.ELSA_API.loadConfig();
+      const meta = await window.ELSA_API.getCustomDocsMetaFromDrive(cfg);
+      if (meta?.modifiedTime && meta.modifiedTime !== cdocsSync.lastModTime) {
+        await syncCustomDocsNow(false);
+      }
+    } catch (_) {}
+  }
+
+  function startCustomDocsSync() {
+    if (!cdocsSync.started) {
+      cdocsSync.started = true;
+      cdocsSync.pollTimer = setInterval(pollCustomDocsChanges, 15000);
+    }
+    if (window.ELSA_API?.accessToken) syncCustomDocsNow(false);
+  }
+
   function appendFeedbackNote({ kind = 'feature', message = '', fromLabel = 'BN' } = {}) {
     const cleanMsg = String(message || '').trim();
     if (!cleanMsg) return null;
@@ -4405,6 +4535,7 @@ ${areaSections}
         ownerEmail: 'marketing@ro.elsa.org',
         visibility: 'private',
         sharedAreas: [],
+        items: [],
         bodyHtml: '',
         googleDocUrl: '',
         updatedAt: Date.now(),
@@ -4412,17 +4543,22 @@ ${areaSections}
       };
       list.unshift(doc);
     }
-    const stamp = formatShortStamp();
-    const borderCol = isBug ? '#ef4444' : '#0d99ff';
-    const msgHtml = esc(cleanMsg).replace(/\r?\n/g, '<br/>');
-    const entryHtml = `<div style="border-left:3px solid ${borderCol};padding:8px 12px;margin:10px 0;background:#f8fafc;border-radius:4px;">
-<p style="margin:0 0 4px;"><strong>${esc(fromLabel)}</strong> · <span style="color:#64748b;font-size:12px;">${esc(stamp)}</span></p>
-<p style="margin:0;">${msgHtml}</p>
-</div>`;
-    doc.bodyHtml = entryHtml + (doc.bodyHtml || '');
+    if (!Array.isArray(doc.items)) doc.items = [];
+    doc.items.unshift({
+      id: 'fb-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6),
+      kind: isBug ? 'bug' : 'feature',
+      fromLabel,
+      stamp: formatShortStamp(),
+      message: cleanMsg,
+      at: Date.now()
+    });
+    doc.bodyHtml = renderFeedbackBodyHtml(doc.items);
     doc.updatedAt = Date.now();
     doc.updatedBy = fromLabel;
-    save(true);
+    // Un-tombstone in case Marketing previously deleted the note before a new report arrived
+    if (docState.deletedCustomDocIds) delete docState.deletedCustomDocIds[docId];
+    save(true, true);
+    scheduleCustomDocsPush(true);
     if (document.getElementById('view-docs')?.classList.contains('is-active') && !document.getElementById('docsHubShell')?.classList.contains('is-hidden')) {
       renderDocsHub();
     }
@@ -4443,6 +4579,8 @@ ${areaSections}
     getActiveDocCountForArea,
     getRecentCustomDocsForArea,
     appendFeedbackNote,
+    syncCustomDocsNow,
+    startCustomDocsSync,
     openAreaPage,
     getHubSummary,
     renderAll,
