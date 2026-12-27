@@ -40,8 +40,8 @@
           <p class="muted small">${isScoped ? `Vezi și editezi documentele aferente ariei ${esc(allowedDocAreas.join(', '))}.` : 'Adaugă, editează sau etichetează documentele pe toate ariile și categoriile.'}</p>
         </div>
         <div class="head-actions">
-          <button class="btn-secondary" id="pushDocsBloggerBtn" type="button">Publish</button>
-          <button class="btn-primary" id="btnAddDoc" type="button">+ Adaugă document</button>
+          <button class="btn-secondary" id="btnAddDoc" type="button">+ Adaugă document</button>
+          <button class="btn-primary" id="pushDocsBloggerBtn" type="button">Publish</button>
         </div>
       </div>
 
