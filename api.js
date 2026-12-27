@@ -52,6 +52,7 @@
       name: profile.name || email,
       role: profile.role || 'Member',
       initials: profile.initials || 'ER',
+      picture: profile.picture || '',
       startedAt: now,
       expiresAt: now + SESSION_MAX_MS
     };
@@ -966,12 +967,24 @@ ${linksHtml}
 
   async function syncCmsDataWithDrive(cfg, state) {
     const { rootId } = await ensureDriveStructure(cfg);
-    const [remoteUsers, remoteReviews, remoteFolders, remoteBrands] = await Promise.all([
+    const [remoteUsers, remoteReviews, remoteFolders, remoteBrands, remoteMeta] = await Promise.all([
       readJsonFromDrive('users-roles.json', rootId),
       readJsonFromDrive('reviews.json', rootId),
       readJsonFromDrive('folders.json', rootId),
-      readJsonFromDrive('brands.json', rootId)
+      readJsonFromDrive('brands.json', rootId),
+      readJsonFromDrive('mandate-meta.json', rootId)
     ]);
+    if (remoteMeta && typeof remoteMeta === 'object') {
+      if (Number(remoteMeta.tutorialEpoch) > Number(state.tutorialEpoch || 0)) {
+        state.tutorialEpoch = Number(remoteMeta.tutorialEpoch);
+      }
+      if (remoteMeta.currentMandate) state.currentMandate = remoteMeta.currentMandate;
+    } else {
+      await writeJsonToDrive('mandate-meta.json', rootId, {
+        tutorialEpoch: state.tutorialEpoch || 1,
+        currentMandate: state.currentMandate || '26/27'
+      });
+    }
     if (Array.isArray(remoteUsers) && remoteUsers.length) {
       const officialSeed = JSON.parse(JSON.stringify(window.ELSA_SEED_DATA.users));
       const officialEmails = new Set(officialSeed.map(u => u.email.toLowerCase()));
@@ -1020,6 +1033,11 @@ ${linksHtml}
     if (!window.ELSA_API.accessToken) return;
     const { rootId } = await ensureDriveStructure(cfg);
     await writeJsonToDrive('brands.json', rootId, brands);
+  }
+  async function saveMandateMetaToDrive(cfg, meta) {
+    if (!window.ELSA_API.accessToken) return;
+    const { rootId } = await ensureDriveStructure(cfg);
+    await writeJsonToDrive('mandate-meta.json', rootId, meta);
   }
   async function saveBackupToDrive(cfg, label, payloadObj) {
     if (!window.ELSA_API.accessToken) return;
@@ -1070,6 +1088,7 @@ ${linksHtml}
     saveReviewsToDrive,
     saveUsersToDrive,
     saveBrandsToDrive,
+    saveMandateMetaToDrive,
     saveBackupToDrive
   };
 })();
