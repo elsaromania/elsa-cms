@@ -109,7 +109,11 @@
   }
 
   function save() {
-    try { localStorage.setItem(DOCS_KEY, JSON.stringify(docState)); } catch (_) {}
+    try {
+      localStorage.setItem(DOCS_KEY, JSON.stringify(docState));
+    } catch (_) {
+      toast('Spațiul local al browserului este plin pentru imagini atât de mari. Coperta rămâne activă în sesiunea curentă până la sincronizarea pe Drive (Faza 6).', 'warn');
+    }
   }
 
   function esc(v) {
@@ -263,26 +267,12 @@
       </div>`;
   }
 
-  // Helper: resize uploaded cover image cleanly (lightweight WebP/JPEG dataURL for instant preview & storage)
-  function fileToCompactDataUrl(file, maxW = 900) {
+  // Keep original cover file verbatim (PNG / JPG / WebP / SVG) with zero compression or conversion
+  function readFileOriginalDataUrl(file) {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
       reader.onerror = reject;
-      reader.onload = () => {
-        const img = new Image();
-        img.onerror = () => resolve(String(reader.result));
-        img.onload = () => {
-          const scale = Math.min(1, maxW / img.width);
-          const cw = Math.round(img.width * scale);
-          const ch = Math.round(img.height * scale);
-          const c = document.createElement('canvas');
-          c.width = cw; c.height = ch;
-          c.getContext('2d').drawImage(img, 0, 0, cw, ch);
-          try { resolve(c.toDataURL('image/webp', 0.82)); }
-          catch (_) { resolve(c.toDataURL('image/jpeg', 0.82)); }
-        };
-        img.src = String(reader.result);
-      };
+      reader.onload = () => resolve(String(reader.result));
       reader.readAsDataURL(file);
     });
   }
@@ -384,13 +374,13 @@
     const applyCoverFile = async (key, file) => {
       if (!file || !file.type.startsWith('image/')) return;
       try {
-        const dataUrl = await fileToCompactDataUrl(file, 960);
+        const dataUrl = await readFileOriginalDataUrl(file);
         docState.icn.covers[key] = dataUrl;
         save();
         renderCanvas();
-        toast(`Coperta ${key === 'main' ? 'principală' : key} salvată!`, 'success');
+        toast(`Coperta ${key === 'main' ? 'principală' : key} încărcată la calitate originală (${file.name})!`, 'success');
       } catch (err) {
-        toast('Nu s-a putut procesa imaginea.', 'warn');
+        toast('Nu s-a putut citi fișierul.', 'warn');
       }
     };
     canvas.querySelectorAll('[data-cover-upload]').forEach(inp => {
