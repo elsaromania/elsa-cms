@@ -980,16 +980,40 @@
         drawModal();
       }));
       form.querySelector('[data-cancel-form]').addEventListener('click', closeFormModalClean);
-      form.querySelector('#pmDelTaskBtn')?.addEventListener('click', async () => {
-        if (!confirm(`Ștergi taskul „${existing.title}”?`)) return;
-        if (existing.googleEventId && window.ELSA_API?.accessToken) {
-          window.ELSA_API.deleteGoogleCalendarEvent(pmState.settings.calendarId || 'primary', existing.googleEventId);
-        }
-        pmState.tasks = pmState.tasks.filter(x => x.id !== existing.id);
-        saveLocal();
-        closeFormModalClean();
-        render();
-        toast('Task șters!', 'success');
+      form.querySelector('#pmDelTaskBtn')?.addEventListener('click', () => {
+        const idx = pmState.tasks.findIndex(x => x.id === existing.id);
+        if (idx < 0) return;
+        const removed = pmState.tasks[idx];
+        const rowEl = document.querySelector(`.pm-list-row[data-pm-open="${existing.id}"], .pm-card[data-pm-card="${existing.id}"]`);
+        if (rowEl) rowEl.classList.add('motion-row-exit');
+
+        setTimeout(() => {
+          pmState.tasks = pmState.tasks.filter(x => x.id !== existing.id);
+          saveLocal();
+          closeFormModalClean();
+          render();
+
+          let restored = false;
+          const deleteTimer = setTimeout(() => {
+            if (!restored && removed.googleEventId && window.ELSA_API?.accessToken) {
+              window.ELSA_API.deleteGoogleCalendarEvent(pmState.settings.calendarId || 'primary', removed.googleEventId);
+            }
+          }, 6200);
+
+          if (typeof window.elsaUndoToast === 'function') {
+            window.elsaUndoToast(`Task șters: „${esc(removed.title)}”`, () => {
+              restored = true;
+              clearTimeout(deleteTimer);
+              pmState.tasks.splice(Math.min(idx, pmState.tasks.length), 0, removed);
+              saveLocal();
+              render();
+              const restoredEl = document.querySelector(`.pm-list-row[data-pm-open="${removed.id}"], .pm-card[data-pm-card="${removed.id}"]`);
+              restoredEl?.classList.add('motion-row-enter');
+            });
+          } else {
+            toast('Task șters!', 'success');
+          }
+        }, rowEl ? 150 : 0);
       });
 
       form.onsubmit = e => {
