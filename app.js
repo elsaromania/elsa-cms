@@ -112,17 +112,16 @@
       const allowed = p.tabs.includes(btn.dataset.tab);
       btn.classList.toggle('is-hidden', !allowed);
     });
-    // 2. Conexiune Blogger & Drive API — vizibilă DOAR pentru VP Marketing & President
+    // 2. Conexiune Blogger & Drive API + Mandat & Reset — vizibile DOAR pentru Marketing & President
     const showApi = isFullAdminSession();
     const apiTabBtn = document.querySelector('[data-admin-tab="api"]');
     if (apiTabBtn) apiTabBtn.classList.toggle('is-hidden', !showApi);
+    const mandateTabBtn = document.querySelector('[data-admin-tab="mandate"]');
+    if (mandateTabBtn) mandateTabBtn.classList.toggle('is-hidden', !showApi);
     const scConnectBtn = document.getElementById('scConnectGoogle');
     if (scConnectBtn) scConnectBtn.classList.toggle('is-hidden', !showApi);
     const adminBtn = document.getElementById('openAdminBtn');
     if (adminBtn) adminBtn.classList.toggle('is-hidden', !showApi);
-    // 3. Global Publish button
-    const pubBtn = document.getElementById('globalPublishBtn');
-    if (pubBtn) pubBtn.classList.toggle('is-hidden', !p.canPublish);
 
     // 4. CMS sidebar collections + ascundere automată a grupurilor goale
     const sideWrap = document.getElementById('cmsSide-collections');
@@ -208,6 +207,15 @@
     return map;
   }
 
+  function renderAvatarHtml(user, fallbackInitials = 'ER') {
+    const pic = user && user.picture;
+    const init = esc((user && user.initials) || fallbackInitials);
+    if (pic) {
+      return `<img src="${esc(pic)}" alt="${esc(user.name || '')}" referrerpolicy="no-referrer" onerror="this.remove();this.parentNode.textContent='${init}'" />`;
+    }
+    return init;
+  }
+
   function refreshCounters() {
     const reviewCount = state.articles.filter(a => a.status === 'review').length;
     document.getElementById('reviewCountBadge').textContent = reviewCount;
@@ -221,23 +229,23 @@
     document.getElementById('mediaCountBadge').textContent = `${state.media.length} fișiere`;
 
     const u = getActiveUser();
-    document.getElementById('activeUserAvatar').textContent = u.initials || 'ER';
+    const sess = api.loadStoredSession();
+    const avatarUser = (sess && sess.email === (u.email || '').toLowerCase() && sess.picture)
+      ? Object.assign({}, u, { picture: sess.picture })
+      : u;
+    document.getElementById('activeUserAvatar').innerHTML = renderAvatarHtml(avatarUser);
     document.getElementById('activeUserRole').textContent = u.name || u.role;
 
-    const pill = document.getElementById('connectionPill');
-    const lbl = document.getElementById('connectionLabel');
-    const sess = api.loadStoredSession();
-    pill.classList.toggle('is-live', !!api.accessToken);
+    const accBtn = document.getElementById('openAccountBtn');
+    accBtn.classList.toggle('is-live', !!api.accessToken);
+    accBtn.classList.toggle('is-stale', !api.accessToken && !!sess);
     if (api.accessToken) {
       const hrsLeft = sess ? Math.max(1, Math.ceil((sess.expiresAt - Date.now()) / 3600000)) : 1;
-      lbl.textContent = 'Google Live';
-      pill.title = `Conectat live · Sesiune validă încă ~${hrsLeft}h`;
+      accBtn.title = `${u.name} · Google Live (sesiune ~${hrsLeft}h)`;
     } else if (sess) {
-      lbl.textContent = 'Reconectează Google';
-      pill.title = 'Sesiunea CMS (12h) este activă, dar tokenul Google API (1h) a expirat. Click pentru reîmprospătare rapidă.';
+      accBtn.title = `${u.name} · Token Google expirat (click pentru reconectare rapidă)`;
     } else {
-      lbl.textContent = 'Deconectat';
-      pill.title = 'Neconectat la Google Blogger & Drive';
+      accBtn.title = `${u.name} · Deconectat`;
     }
     applyPermissionsToUI();
   }
@@ -440,22 +448,6 @@
   }
 
   document.querySelectorAll('.tab-btn').forEach(btn => btn.addEventListener('click', () => switchTab(btn.dataset.tab)));
-  document.getElementById('connectionPill').addEventListener('click', async () => {
-    const sess = api.loadStoredSession();
-    if (sess && !api.accessToken) {
-      try {
-        await api.connectGoogleOAuth(config, { silent: false, loginHint: sess.email });
-        refreshCounters();
-        toast('Token Google reîmprospătat!', 'success');
-        return;
-      } catch (err) {
-        toast(err.message, 'warn');
-        return;
-      }
-    }
-    if (isFullAdminSession()) openAdminModal('api');
-    else toast('Conexiunea Google Live este activă.', 'success');
-  });
 
   // Escape closes modals; Ctrl+K / Cmd+K opens Command Palette
   document.addEventListener('keydown', e => {
@@ -1781,24 +1773,53 @@
     });
   }
 
+  let activePageCat = 'all';
+  function classifyPageCategory(p) {
+    if (p.pageCategory) return p.pageCategory;
+    const s = (p.slug || '').toLowerCase();
+    const areaSlugs = window.ELSA_AREAS.map(a => (a.slug || '').toLowerCase());
+    if (areaSlugs.some(as => as && s === as)) return 'arii';
+    if (p.builderDraft || s.includes('campani') || s.includes('human-rights')) return 'campanii';
+    if (s.includes('moot') || s.includes('law-review') || s.includes('law-school') || s.includes('traineeship') || s.includes('delegation') || s.includes('research-group') || s.includes('project')) return 'proiecte';
+    return 'sistem';
+  }
+
   function renderPagesList(container) {
     const canPub = canPublish();
+    const cats = [
+      { key: 'all', label: 'Toate' },
+      { key: 'arii', label: 'Arii' },
+      { key: 'proiecte', label: 'Proiecte' },
+      { key: 'campanii', label: 'Campanii' },
+      { key: 'sistem', label: 'Sistem' }
+    ];
+    const filtered = activePageCat === 'all'
+      ? state.pages
+      : state.pages.filter(p => classifyPageCategory(p) === activePageCat);
+
     container.innerHTML = `
       <div class="cms-header-row">
         <div>
           <h1>Pagini Statice</h1>
-          <p class="muted small">Paginile noi din Page Builder stau în Draft aici (cu Preview complet) până la publicarea live.</p>
+          <p class="muted small">Paginile sunt grupate pe Arii, Proiecte, Campanii și Sistem ca Dashboard-ul să rămână curat.</p>
         </div>
         <button class="btn-primary" id="btnAddPage" type="button">+ Pagină nouă</button>
       </div>
+      <div class="page-cat-tabs" role="tablist">
+        ${cats.map(c => {
+          const cnt = c.key === 'all' ? state.pages.length : state.pages.filter(p => classifyPageCategory(p) === c.key).length;
+          return `<button class="route-pill ${activePageCat === c.key ? 'is-active' : ''}" data-pg-cat="${c.key}" type="button">${c.label} (${cnt})</button>`;
+        }).join('')}
+      </div>
+      <div class="table-scroll-wrap">
       <table class="list-table">
-        <thead><tr><th>Titlu</th><th>URL</th><th>Șablon</th><th>Status</th><th></th></tr></thead>
+        <thead><tr><th>Titlu</th><th>URL</th><th>Categorie</th><th>Status</th><th></th></tr></thead>
         <tbody>
-          ${state.pages.map(p => `
+          ${filtered.map(p => `
             <tr>
               <td><strong>${esc(p.title)}</strong></td>
               <td><code>${esc(p.slug || '—')}</code></td>
-              <td><span class="badge-soft">${esc(p.template)}</span></td>
+              <td><span class="badge-soft">${esc(classifyPageCategory(p))}</span></td>
               <td><span class="status-badge ${p.status}">${esc(p.status)}</span></td>
               <td style="text-align:right;">
                 <div class="panel-actions" style="justify-content:flex-end;gap:6px;">
@@ -1808,10 +1829,15 @@
                 </div>
               </td>
             </tr>
-          `).join('')}
+          `).join('') || '<tr><td colspan="5" class="muted">Nicio pagină în această categorie.</td></tr>'}
         </tbody>
       </table>
+      </div>
     `;
+    container.querySelectorAll('[data-pg-cat]').forEach(b => b.addEventListener('click', () => {
+      activePageCat = b.dataset.pgCat;
+      renderPagesList(container);
+    }));
     container.querySelectorAll('[data-open-editor]').forEach(b => b.addEventListener('click', () => jumpToCollection(b.dataset.openEditor)));
     container.querySelectorAll('[data-pg-preview]').forEach(b => b.addEventListener('click', () => {
       const pg = state.pages.find(x => x.id === b.dataset.pgPreview);
@@ -2501,10 +2527,15 @@
 
   // ---------------- ADMIN MODAL & ACCOUNT SWITCHER ----------------
   function openAdminModal(tab = 'users') {
-    if (tab === 'api' && !isFullAdminSession()) tab = 'users';
+    if ((tab === 'api' || tab === 'mandate') && !isFullAdminSession()) tab = 'users';
     document.getElementById('adminModal').classList.remove('is-hidden');
     document.querySelectorAll('[data-admin-tab]').forEach(b => b.classList.toggle('is-active', b.dataset.adminTab === tab));
-    ['users', 'api', 'backups'].forEach(t => document.getElementById(`adminTab-${t}`).classList.toggle('is-hidden', t !== tab));
+    ['users', 'api', 'mandate', 'backups'].forEach(t => {
+      const el = document.getElementById(`adminTab-${t}`);
+      if (el) el.classList.toggle('is-hidden', t !== tab);
+    });
+    const mandInp = document.getElementById('mandateArchiveLabel');
+    if (mandInp && state.currentMandate) mandInp.value = state.currentMandate;
 
     document.getElementById('cfgClientId').value = config.clientId;
     document.getElementById('cfgBlogId').value = config.blogId;
@@ -2783,20 +2814,43 @@
     ensureOfficialUsers();
     const list = document.getElementById('accountSwitchList');
     const canSwitchRoles = isFullAdminSession();
-    list.innerHTML = (canSwitchRoles
+    const sess = api.loadStoredSession();
+    const needsReconnect = sess && !api.accessToken;
+    list.innerHTML = (needsReconnect
+      ? `<button class="btn-primary btn-full" id="reconnectGoogleQuickBtn" type="button" style="margin-bottom:6px;">Reconectează Google Live</button>`
+      : '')
+      + (canSwitchRoles
       ? `
         <div class="account-switch-scroll">
           ${state.users.map(u => `
             <button class="account-card ${u.id === activeUserId ? 'is-active' : ''}" data-pick-user="${u.id}" type="button">
-              <div><strong>${esc(u.name)}</strong><div class="muted small">${esc(u.email)}</div></div>
+              <div class="account-card-left">
+                <span class="avatar-circle">${renderAvatarHtml(u)}</span>
+                <div><strong>${esc(u.name)}</strong><div class="muted small">${esc(u.email)}</div></div>
+              </div>
               <span class="badge-soft">${esc(u.role)}</span>
             </button>
           `).join('')}
         </div>
         <button class="btn-secondary btn-full" id="quickInviteAsstBtn" type="button" style="margin-top:8px;">+ Invită asistent</button>
       `
-      : `<div class="account-card is-active"><div><strong>${esc(getActiveUser().name)}</strong><div class="muted small">${esc(getActiveUser().email)}</div></div><span class="badge-soft">${esc(getActiveUser().role)}</span></div>`)
-      + `<button class="btn-danger btn-full" id="logoutGoogleBtn" type="button" style="margin-top:8px;">Deconectează-te (Sign out)</button>`;
+      : `<div class="account-card is-active"><div class="account-card-left"><span class="avatar-circle">${renderAvatarHtml(getActiveUser())}</span><div><strong>${esc(getActiveUser().name)}</strong><div class="muted small">${esc(getActiveUser().email)}</div></div></div><span class="badge-soft">${esc(getActiveUser().role)}</span></div>`)
+      + `<button class="btn-secondary btn-full" id="replayTutorialBtn" type="button" style="margin-top:6px;">Reia tutorialul de setup</button>`
+      + `<button class="btn-danger btn-full" id="logoutGoogleBtn" type="button" style="margin-top:6px;">Deconectează-te (Sign out)</button>`;
+
+    list.querySelector('#reconnectGoogleQuickBtn')?.addEventListener('click', async () => {
+      try {
+        await api.connectGoogleOAuth(config, { silent: false, loginHint: sess.email });
+        document.getElementById('accountModal').classList.add('is-hidden');
+        refreshCounters();
+        toast('Google Live reconectat!', 'success');
+      } catch (err) { toast(err.message, 'warn'); }
+    });
+
+    list.querySelector('#replayTutorialBtn')?.addEventListener('click', () => {
+      document.getElementById('accountModal').classList.add('is-hidden');
+      startOnboarding(true);
+    });
 
     list.querySelectorAll('[data-pick-user]').forEach(b => b.addEventListener('click', () => {
       activeUserId = b.dataset.pickUser;
@@ -2821,6 +2875,249 @@
       if (st) { st.textContent = 'Te-ai deconectat.'; st.className = 'auth-status is-info'; }
     });
     document.getElementById('accountModal').classList.remove('is-hidden');
+  });
+
+  // ---------------- ROLE-TAILORED SETUP TUTORIAL (ONBOARDING) ----------------
+  const ONB_STORAGE_PREFIX = 'elsa_onb_done_';
+
+  function buildTutorialSteps() {
+    const u = getActiveUser();
+    const p = getActiveProfile();
+    const steps = [
+      {
+        badge: u.name || u.role,
+        title: `Bun venit în ELSA Studio, ${u.name || 'ELSA'}!`,
+        body: 'Acesta este panoul intern prin care administrezi site-ul ELSA România fără să atingi codul din Blogger. Trecem în câteva secunde prin instrumentele disponibile pentru rolul tău.',
+        tip: 'Poți relua acest ghid oricând din meniul contului (dreapta-sus).',
+        selector: '#openAccountBtn'
+      }
+    ];
+
+    if (p.canWriteArticles) {
+      steps.push({
+        badge: 'Conținut',
+        title: 'Articole Blog & Easy Mode',
+        body: 'Din „Articol nou” scrii direct pe template-ul real al articolului. Pozele sunt convertite automat în WebP, iar aria ta este filtrată automat.',
+        tip: 'Poți vizualiza toate articolele din site, dar editezi strict articolele din aria ta.',
+        selector: '#scNewArticle'
+      });
+    }
+
+    if (p.tabs.includes('review')) {
+      steps.push({
+        badge: 'Review',
+        title: 'Coada de Review & Aprobare',
+        body: p.canApproveReview
+          ? 'În tab-ul Review citești, comentezi și aprobi articolele colegilor înainte să ajungă live pe site.'
+          : 'În tab-ul Review poți citi și lăsa comentarii pe articole înainte de publicare.',
+        tip: 'Numărul portocaliu din tab arată câte articole așteaptă verificare.',
+        selector: '[data-tab="review"]'
+      });
+    }
+
+    if (canAccessCollection('documents')) {
+      const areas = getAllowedDocAreas();
+      steps.push({
+        badge: 'Documente',
+        title: 'National Documents',
+        body: areas === '*'
+          ? 'Ai acces complet la documentele tuturor departamentelor — poți adăuga, edita și eticheta orice PDF din Google Drive.'
+          : `Ai acces dedicat pentru documentele din aria ${areas.join(', ')}. Modificările se sincronizează cu pagina live de documente.`,
+        tip: 'Poți adăuga sau modifica taguri și după publicarea documentului.',
+        selector: '[data-tab="cms"]'
+      });
+    }
+
+    if (canAccessCollection('partners')) {
+      steps.push({
+        badge: 'Parteneri',
+        title: 'Sigle Parteneri (Partnerships)',
+        body: 'Încarcă siglele partenerilor (WebP sau SVG păstrat vector), editează linkurile și reordonează-le cu săgețile ← → pentru banda Partnerships.',
+        selector: '[data-tab="cms"]'
+      });
+    }
+
+    if (canAccessCollection('header-footer')) {
+      steps.push({
+        badge: 'Structură',
+        title: 'Header, Footer & Social Media',
+        body: 'Trage de iconița cu 6 puncte pentru reordonare drag & drop, adaugă submeniuri și activează oricare dintre cele 13 platforme Social Media.',
+        selector: '[data-tab="cms"]'
+      });
+    }
+
+    if (canAccessCollection('board')) {
+      steps.push({
+        badge: 'Echipă',
+        title: 'National Board, Team & Legal',
+        body: 'Actualizează pozele și rolurile echipei, grupurile locale, pagina Contact & FAQ sau documentele GDPR cu cuprins automat.',
+        selector: '[data-tab="cms"]'
+      });
+    }
+
+    steps.push({
+      badge: 'Media',
+      title: 'Files & WebP Automat',
+      body: 'În tab-ul Files încarci imagini și imporți text curat din Google Docs. Toate pozele sunt comprimate automat în format WebP pentru viteză maximă.',
+      selector: '[data-tab="files"]'
+    });
+
+    if (isFullAdminSession()) {
+      steps.push({
+        badge: 'Admin',
+        title: 'Admin Console & Reset Mandat',
+        body: 'Din rotița de setări gestionezi asistenții, conexiunea Google API, backup-urile și funcția „Mandat & Reset” care arhivează automat membrii BN în Former Board History.',
+        tip: 'Bulina verde de lângă numele tău confirmă conexiunea activă cu Google Blogger & Drive.',
+        selector: '#openAdminBtn'
+      });
+    } else {
+      steps.push({
+        badge: 'Gata',
+        title: 'Ești gata de lucru!',
+        body: 'Bulina verde de lângă numele tău confirmă conexiunea live. Folosește Ctrl+K oricând pentru căutare instantă în site.',
+        selector: '#openCmdPaletteBtn'
+      });
+    }
+
+    return steps;
+  }
+
+  let onbSteps = [];
+  let onbIdx = 0;
+
+  function clearOnbHighlight() {
+    document.querySelectorAll('.onb-highlight').forEach(el => el.classList.remove('onb-highlight'));
+  }
+
+  function renderOnboardingStep() {
+    const overlay = document.getElementById('onboardingOverlay');
+    const step = onbSteps[onbIdx];
+    if (!step) { closeOnboarding(true); return; }
+
+    clearOnbHighlight();
+    if (step.selector) {
+      const target = document.querySelector(step.selector);
+      if (target && !target.classList.contains('is-hidden')) {
+        target.classList.add('onb-highlight');
+      }
+    }
+
+    document.getElementById('onbRoleBadge').textContent = step.badge || 'Setup';
+    document.getElementById('onbStepCounter').textContent = `${onbIdx + 1} / ${onbSteps.length}`;
+    document.getElementById('onbTitle').textContent = step.title;
+    document.getElementById('onbBody').textContent = step.body;
+
+    const tipEl = document.getElementById('onbTip');
+    if (step.tip) { tipEl.textContent = step.tip; tipEl.classList.remove('is-hidden'); }
+    else tipEl.classList.add('is-hidden');
+
+    document.getElementById('onbDots').innerHTML = onbSteps.map((_, i) =>
+      `<span class="onb-dot ${i === onbIdx ? 'is-active' : ''}"></span>`
+    ).join('');
+
+    document.getElementById('onbPrevBtn').classList.toggle('is-hidden', onbIdx === 0);
+    document.getElementById('onbNextBtn').textContent = onbIdx === onbSteps.length - 1 ? 'Finalizează' : 'Înainte';
+    overlay.classList.remove('is-hidden');
+  }
+
+  function closeOnboarding(markDone = true) {
+    clearOnbHighlight();
+    document.getElementById('onboardingOverlay').classList.add('is-hidden');
+    if (markDone) {
+      const email = (authenticatedEmail || getActiveUser()?.email || '').toLowerCase();
+      const epoch = state.tutorialEpoch || 1;
+      if (email) localStorage.setItem(`${ONB_STORAGE_PREFIX}${email}_v${epoch}`, '1');
+    }
+  }
+
+  function startOnboarding(force = false) {
+    const email = (authenticatedEmail || getActiveUser()?.email || '').toLowerCase();
+    const epoch = state.tutorialEpoch || 1;
+    if (!force && email && localStorage.getItem(`${ONB_STORAGE_PREFIX}${email}_v${epoch}`) === '1') return;
+    onbSteps = buildTutorialSteps();
+    onbIdx = 0;
+    renderOnboardingStep();
+  }
+
+  document.getElementById('onbPrevBtn')?.addEventListener('click', () => {
+    if (onbIdx > 0) { onbIdx--; renderOnboardingStep(); }
+  });
+  document.getElementById('onbNextBtn')?.addEventListener('click', () => {
+    if (onbIdx < onbSteps.length - 1) { onbIdx++; renderOnboardingStep(); }
+    else closeOnboarding(true);
+  });
+  document.getElementById('onbSkipBtn')?.addEventListener('click', () => closeOnboarding(true));
+
+  // ---------------- MANDAT & RESET (ADMIN ONLY) ----------------
+  document.getElementById('previewTutorialNowBtn')?.addEventListener('click', () => {
+    document.getElementById('adminModal').classList.add('is-hidden');
+    startOnboarding(true);
+  });
+
+  document.getElementById('resetTutorialAllBtn')?.addEventListener('click', () => {
+    if (!isFullAdminSession()) return toast('Doar Marketing și President pot reseta tutorialul.', 'warn');
+    state.tutorialEpoch = (Number(state.tutorialEpoch) || 1) + 1;
+    persist();
+    api.saveMandateMetaToDrive(config, {
+      tutorialEpoch: state.tutorialEpoch,
+      currentMandate: state.currentMandate || '26/27'
+    }).catch(() => {});
+    toast(`Tutorial resetat pentru toți utilizatorii (versiunea ${state.tutorialEpoch})!`, 'success');
+  });
+
+  document.getElementById('executeMandateResetBtn')?.addEventListener('click', async () => {
+    if (!isFullAdminSession()) return toast('Doar Marketing și President pot arhiva mandatul.', 'warn');
+    const confirmTxt = (document.getElementById('mandateConfirmInput').value || '').trim().toUpperCase();
+    if (confirmTxt !== 'RESET') {
+      return toast('Scrie RESET în câmpul de confirmare pentru a continua.', 'warn');
+    }
+    const label = (document.getElementById('mandateArchiveLabel').value || '26/27').trim();
+
+    // 1. Backup complet automat înainte de arhivare
+    addBackup(`Pre-Reset Mandat ${label}`);
+
+    // 2. Arhivăm toți membrii actuali din National Board în Former Board History
+    const outgoingMembers = (state.nationalBoard || [])
+      .filter(m => m && (m.name || '').trim())
+      .map(m => ({ role: m.role, name: m.name.trim(), linkedin: m.linkedin || '' }));
+
+    if (outgoingMembers.length) {
+      if (!Array.isArray(state.formerBoards)) state.formerBoards = [];
+      state.formerBoards.unshift({
+        year: label,
+        members: outgoingMembers
+      });
+    }
+
+    // 3. Resetăm sloturile din National Board (păstrăm funcțiile, emailurile și ordinea!)
+    state.nationalBoard = (state.nationalBoard || []).map(m => ({
+      id: m.id,
+      role: m.role,
+      email: m.email,
+      name: '',
+      imgUrl: '',
+      linkedin: ''
+    }));
+
+    // 4. Incrementăm tutorialEpoch ca noua generație să treacă prin setup
+    state.tutorialEpoch = (Number(state.tutorialEpoch) || 1) + 1;
+    state.currentMandate = label;
+    document.getElementById('mandateConfirmInput').value = '';
+    persist();
+
+    // 5. Sincronizăm metadata și Former Board live dacă există conexiune Google
+    api.saveMandateMetaToDrive(config, {
+      tutorialEpoch: state.tutorialEpoch,
+      currentMandate: state.currentMandate
+    }).catch(() => {});
+
+    if (api.accessToken && config.blogId) {
+      pushStaticPage('istoric-membrii-bn', 'Former Board Members', api.compileFormerBoardsHtml(state.formerBoards), { allowCreate: false }).catch(() => {});
+    }
+
+    document.getElementById('adminModal').classList.add('is-hidden');
+    if (activeTab === 'cms') renderCmsMain();
+    toast(`Mandatul ${label} a fost arhivat în Former Board History (${outgoingMembers.length} membri), BN resetat și tutorialul reactivat!`, 'success');
   });
 
   // ---------------- AUTH GATE (WHITELIST STRICT PE CELE 11 ADRESE BN + ASISTENȚI INVITAȚI · SESIUNE 12H) ----------------
@@ -2898,8 +3195,11 @@
       return false;
     }
 
-    const { profile } = ensureUserForEmail(emailLow);
-    const session = api.saveStoredSession(emailLow, profile);
+    const { matched, profile } = ensureUserForEmail(emailLow);
+    if (gUser && gUser.picture && matched) {
+      matched.picture = gUser.picture;
+    }
+    const session = api.saveStoredSession(emailLow, Object.assign({}, profile, { picture: gUser?.picture || '' }));
     scheduleSessionExpiry(session);
 
     setGateMsg('Se încarcă datele ELSA România...', true);
@@ -2908,6 +3208,7 @@
     document.body.classList.remove('is-locked');
     refreshCounters();
     renderBrowserPreview();
+    setTimeout(() => startOnboarding(false), 350);
     return true;
   }
 
@@ -2989,11 +3290,9 @@
     toast('Link preview copiat!', 'success');
   });
 
-  document.getElementById('globalPublishBtn').addEventListener('click', () => {
-    if (!canPublish()) return toast('Rolul tău actual nu poate publica direct. Trimite la Review.', 'warn');
-    toast(api.accessToken ? 'Sincronizare live activă.' : 'Mod Demo: conectează Google API din rotiță pentru publicare live.', 'success');
-  });
-
   refreshCounters();
   renderBrowserPreview();
+  if (!document.body.classList.contains('is-locked')) {
+    setTimeout(() => startOnboarding(false), 450);
+  }
 })();
