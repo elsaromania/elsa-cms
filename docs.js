@@ -98,20 +98,33 @@
   const GENERAL_KEYS = new Set(GENERAL_PAGES.map(p => p.key));
   const AREA_KEYS = new Set(AREA_PAGES.map(p => p.key));
 
-  const RO_WEEKDAYS = ['Luni', 'Marți', 'Miercuri', 'Joi', 'Vineri', 'Sâmbătă', 'Duminică'];
   const RO_MONTHS = ['ianuarie', 'februarie', 'martie', 'aprilie', 'mai', 'iunie', 'iulie', 'august', 'septembrie', 'octombrie', 'noiembrie', 'decembrie'];
+  const RO_WEEKDAYS_JS = ['Duminică', 'Luni', 'Marți', 'Miercuri', 'Joi', 'Vineri', 'Sâmbătă'];
 
-  function parseDayLabel(str, fallbackIdx = 0) {
-    const defW = RO_WEEKDAYS[Math.min(6, 3 + fallbackIdx)] || 'Joi';
-    const defN = Math.min(31, 19 + fallbackIdx);
-    const defM = 'noiembrie';
-    const raw = String(str || '').trim();
-    const m = raw.match(/^([^,\d]+?)\s*,\s*(\d{1,2})\s+(.+)$/i);
-    if (!m) return { weekday: defW, num: defN, month: defM };
-    const wHit = RO_WEEKDAYS.find(w => w.toLowerCase() === m[1].trim().toLowerCase()) || defW;
-    const nVal = Math.max(1, Math.min(31, parseInt(m[2], 10) || defN));
-    const mHit = RO_MONTHS.find(mo => mo.toLowerCase() === m[3].trim().toLowerCase()) || defM;
-    return { weekday: wHit, num: nVal, month: mHit };
+  function buildFourDaysFromIso(isoStr) {
+    const m = String(isoStr || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!m) return null;
+    const out = [];
+    for (let i = 0; i < 4; i++) {
+      const dt = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]) + i);
+      out.push(`${RO_WEEKDAYS_JS[dt.getDay()]}, ${dt.getDate()} ${RO_MONTHS[dt.getMonth()]}`);
+    }
+    return out;
+  }
+
+  function inferStartDateIso() {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(docState?.icn?.startDate || '')) return docState.icn.startDate;
+    const first = String(docState?.icn?.days?.[0] || '');
+    const m = first.match(/(\d{1,2})\s+([a-zăâîșț]+)/i);
+    if (m) {
+      const moIdx = RO_MONTHS.findIndex(x => x.toLowerCase() === m[2].toLowerCase());
+      const yrMatch = String(docState?.icn?.term || '').match(/(20\d{2})/);
+      const yr = yrMatch ? Number(yrMatch[1]) : new Date().getFullYear();
+      if (moIdx >= 0) {
+        return `${yr}-${String(moIdx + 1).padStart(2, '0')}-${String(Math.min(31, Number(m[1]))).padStart(2, '0')}`;
+      }
+    }
+    return '2026-11-19';
   }
 
   // Per-page review / approval workflow (restricted silently to designated accounts)
@@ -375,6 +388,7 @@
         edition: 'LVIII',
         location: 'BUZIAȘ',
         term: '2026/2027',
+        startDate: '2026-11-19',
         days: ['Joi, 19 noiembrie', 'Vineri, 20 noiembrie', 'Sâmbătă, 21 noiembrie', 'Duminică, 22 noiembrie'],
         colorScheme: { ...DEFAULT_COLOR_SCHEME },
         covers,
@@ -516,7 +530,7 @@
     const lTs = docState.icn.fieldTs;
     let changed = false;
 
-    const scalarKeys = ['eventName', 'edition', 'location', 'term', 'days', 'colorScheme', 'scheduleBlocks', 'openingLetterHtml', 'openingSignName', 'openingSignRole', 'infoIcnHtml', 'infoSpiritHtml'];
+    const scalarKeys = ['eventName', 'edition', 'location', 'term', 'startDate', 'days', 'colorScheme', 'scheduleBlocks', 'openingLetterHtml', 'openingSignName', 'openingSignRole', 'infoIcnHtml', 'infoSpiritHtml'];
     scalarKeys.forEach(k => {
       if (remote[k] === undefined) return;
       const rt = Number(rTs[k] || 0);
@@ -1061,7 +1075,7 @@ ${areaSections}
               <thead>
                 <tr>
                   <th class="ds-sg-time">Ora</th>
-                  ${docState.icn.days.map((day, di) => `<th><button type="button" class="ds-sg-day-btn" data-sg-day-pick="${di}" title="Alege ziua săptămânii, data și luna">${esc(day)}</button></th>`).join('')}
+                  ${docState.icn.days.map((day, di) => `<th data-sg-day-th="${di}">${esc(day)}</th>`).join('')}
                 </tr>
               </thead>
               <tbody>${rowsHtml}</tbody>
@@ -1095,6 +1109,15 @@ ${areaSections}
               <button class="btn-secondary btn-sm" id="dsSgUnmergeBtn" type="button" ${info.canUnmerge ? '' : 'disabled'}>Unmerge</button>
             </div>
             <p class="muted small ds-sg-hint">Trage cu mouse-ul în jos pe celule pentru selecție multiplă. Click pe textul selectat (sau dublu-click) pentru editare directă pe tabel.</p>
+          </div>
+
+          <div class="ds-sg-card" id="dsSgDateCard">
+            <div class="group-label" style="margin:0;">Perioada evenimentului</div>
+            <label class="field">
+              <span>Prima zi (restul se completează automat)</span>
+              <input type="date" id="dsSgStartDateInp" value="${esc(inferStartDateIso())}" />
+            </label>
+            <div class="ds-day-preview-range" id="dsSgDateRange">${esc(docState.icn.days[0] || '')} → ${esc(docState.icn.days[3] || '')}</div>
           </div>
 
           <div class="ds-sg-card">
@@ -1213,59 +1236,48 @@ ${areaSections}
       spanEl.addEventListener('blur', onBlur);
     };
 
-    canvas.querySelectorAll('[data-sg-day-pick]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const di = Number(btn.dataset.sgDayPick);
-        const curStr = docState.icn.days[di] || '';
-        const parsed = parseDayLabel(curStr, di);
-        const modal = document.getElementById('formModal');
-        const form = document.getElementById('formModalBody');
-        if (!modal || !form) return;
-        modal.querySelector('.modal-dialog')?.classList.remove('pm-task-dialog');
-        document.getElementById('formModalTitle').textContent = `Data zilei ${di + 1}`;
-        form.innerHTML = `
-          <div class="ds-day-picker-grid">
-            <label class="field"><span>Ziua săptămânii</span>
-              <select id="dsDpWeek">${RO_WEEKDAYS.map(w => `<option value="${w}" ${parsed.weekday === w ? 'selected' : ''}>${w}</option>`).join('')}</select>
-            </label>
-            <label class="field"><span>Zi (1–31)</span>
-              <select id="dsDpNum">${Array.from({ length: 31 }, (_, i) => i + 1).map(n => `<option value="${n}" ${parsed.num === n ? 'selected' : ''}>${n}</option>`).join('')}</select>
-            </label>
-            <label class="field"><span>Luna</span>
-              <select id="dsDpMonth">${RO_MONTHS.map(m => `<option value="${m}" ${parsed.month === m ? 'selected' : ''}>${m}</option>`).join('')}</select>
-            </label>
-          </div>
-          <div class="ds-day-preview">Afișat în orar: <strong id="dsDpPreview">${parsed.weekday}, ${parsed.num} ${parsed.month}</strong></div>
-          <div class="panel-actions" style="justify-content:flex-end;gap:8px;margin-top:12px;">
-            <button class="btn-secondary btn-sm" type="button" data-dp-cancel>Anulează</button>
-            <button class="btn-primary btn-sm" type="submit">Salvează data</button>
-          </div>`;
-        const wSel = form.querySelector('#dsDpWeek');
-        const nSel = form.querySelector('#dsDpNum');
-        const mSel = form.querySelector('#dsDpMonth');
-        const prevEl = form.querySelector('#dsDpPreview');
-        const syncPrev = () => { if (prevEl) prevEl.textContent = `${wSel.value}, ${nSel.value} ${mSel.value}`; };
-        wSel.addEventListener('change', syncPrev);
-        nSel.addEventListener('change', syncPrev);
-        mSel.addEventListener('change', syncPrev);
-        form.querySelector('[data-dp-cancel]')?.addEventListener('click', () => modal.classList.add('is-hidden'));
-        form.onsubmit = ev => {
-          ev.preventDefault();
-          const newDay = `${wSel.value}, ${nSel.value} ${mSel.value}`;
-          const dupIdx = docState.icn.days.findIndex((d, idx) => idx !== di && d === newDay);
-          if (dupIdx >= 0) {
-            return toast(`Ziua „${newDay}” este deja setată la coloana ${dupIdx + 1}.`, 'warn');
+    const startDateInp = canvas.querySelector('#dsSgStartDateInp');
+    if (startDateInp) {
+      startDateInp.addEventListener('change', () => {
+        const iso = startDateInp.value;
+        const newDays = buildFourDaysFromIso(iso);
+        if (!newDays) return;
+        const oldDays = [...(docState.icn.days || [])];
+        docState.icn.startDate = iso;
+        docState.icn.days = newDays;
+        // Keep workshops attached to their column index silently (never vanish!)
+        (docState.icn.workshops || []).forEach(ws => {
+          const idx = oldDays.indexOf(ws.day);
+          if (idx >= 0 && newDays[idx] && newDays[idx] !== ws.day) {
+            ws.day = newDays[idx];
+            ws.updatedAt = Date.now();
           }
-          if (newDay !== curStr) {
-            docState.icn.days[di] = newDay;
-            (docState.icn.workshops || []).forEach(ws => { if (ws.day === curStr) { ws.day = newDay; ws.updatedAt = Date.now(); } });
-            touchField('days');
-            save(true);
-            renderCanvas();
-          }
-          modal.classList.add('is-hidden');
-        };
-        modal.classList.remove('is-hidden');
+        });
+        touchField('startDate');
+        touchField('days');
+        newDays.forEach((lbl, di) => {
+          const th = canvas.querySelector(`[data-sg-day-th="${di}"]`);
+          if (th) th.textContent = lbl;
+        });
+        const rngEl = canvas.querySelector('#dsSgDateRange');
+        if (rngEl) rngEl.textContent = `${newDays[0]} → ${newDays[3]}`;
+        save(true);
+        syncInspectorFromSelection(canvas);
+      });
+    }
+    canvas.querySelectorAll('[data-sg-day-th]').forEach(th => {
+      th.title = 'Schimbă perioada din panoul din dreapta';
+      th.style.cursor = 'pointer';
+      th.addEventListener('click', () => {
+        const card = canvas.querySelector('#dsSgDateCard');
+        const inp = canvas.querySelector('#dsSgStartDateInp');
+        if (card) {
+          card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          card.classList.remove('is-pulse-focus');
+          void card.offsetWidth;
+          card.classList.add('is-pulse-focus');
+        }
+        inp?.focus?.();
       });
     });
 
@@ -3720,9 +3732,10 @@ ${areaSections}
       },
       {
         badge: 'Program General · 3/4',
-        title: 'Data zilelor din program',
-        body: 'Apasă pe orice zi din capul tabelului ca să alegi din listă ziua săptămânii (Luni–Duminică), data (1–31) și luna (ianuarie–decembrie).',
-        selector: '.ds-sched-grid thead',
+        title: 'Perioada evenimentului',
+        body: 'Alege o singură dată prima zi în panoul din dreapta — celelalte 3 zile se calculează și se completează automat în tabel (și în toate orarele de arie).',
+        selector: '#dsSgDateCard',
+        preferSide: 'left',
         beforeShow: () => jump('GENERAL', 'general-schedule')
       },
       {
