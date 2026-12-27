@@ -42,6 +42,56 @@
     free: '#FFFFFF'
   };
 
+  const CAT_META = [
+    { key: 'arrival', label: 'Sosire / Plecare' },
+    { key: 'meals', label: 'Mese & Pauze' },
+    { key: 'plenary', label: 'Plenare' },
+    { key: 'workshops', label: 'Ateliere' },
+    { key: 'training', label: 'Training' },
+    { key: 'auth', label: 'Autorizare' },
+    { key: 'party', label: 'Party / Gală' },
+    { key: 'free', label: 'Liber' }
+  ];
+
+  const PRESET_ACTIVITIES = [
+    { label: 'Sosire Participanți', cat: 'arrival' },
+    { label: 'Trezire Participanți', cat: 'free' },
+    { label: 'Mic Dejun', cat: 'meals' },
+    { label: 'Prânz', cat: 'meals' },
+    { label: 'Cină', cat: 'meals' },
+    { label: 'Coffee Break', cat: 'meals' },
+    { label: 'Scrisoarea de Autorizare', cat: 'auth' },
+    { label: 'Plenara de Deschidere', cat: 'plenary' },
+    { label: 'Plenara de Închidere', cat: 'plenary' },
+    { label: 'Ateliere', cat: 'workshops' },
+    { label: 'Ateliere Officers/Newbies', cat: 'workshops' },
+    { label: 'Training', cat: 'training' },
+    { label: 'Free Time', cat: 'free' },
+    { label: 'Reporting Time', cat: 'free' },
+    { label: 'Pregătire Gală', cat: 'free' },
+    { label: 'Party', cat: 'party' },
+    { label: 'Gala', cat: 'party' },
+    { label: 'Plecare Participanți', cat: 'arrival' }
+  ];
+
+  // 32 half-hour rows: 08:00 - 08:30 through 23:30 - 00:00
+  const TIME_SLOTS = Array.from({ length: 32 }, (_, i) => {
+    const startMin = 8 * 60 + i * 30;
+    const endMin = startMin + 30;
+    const fmt = m => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+    return `${fmt(startMin)} - ${fmt(endMin)}`;
+  });
+
+  function defaultScheduleBlocks() {
+    const mk = (s, span, label, cat) => ({ id: `b-${s}-${Math.random().toString(36).slice(2, 6)}`, start: s, span, label, cat });
+    return [
+      [mk(0, 10, 'Sosire Participanți', 'arrival'), mk(10, 2, 'Scrisoarea de Autorizare', 'auth'), mk(12, 10, 'Plenara de Deschidere', 'plenary'), mk(22, 3, 'Ateliere', 'workshops'), mk(25, 1, 'Ateliere Officers/Newbies', 'workshops'), mk(26, 2, 'Cină', 'meals'), mk(28, 2, 'Reporting Time', 'free'), mk(30, 2, 'Party', 'party')],
+      [mk(0, 2, 'Trezire Participanți', 'free'), mk(2, 2, 'Mic Dejun', 'meals'), mk(4, 4, 'Training', 'training'), mk(8, 4, 'Ateliere', 'workshops'), mk(12, 2, 'Prânz', 'meals'), mk(14, 4, 'Ateliere', 'workshops'), mk(18, 1, 'Coffee Break', 'meals'), mk(19, 7, 'Ateliere', 'workshops'), mk(26, 2, 'Cină', 'meals'), mk(28, 2, 'Reporting Time', 'free'), mk(30, 2, 'Party', 'party')],
+      [mk(0, 2, 'Mic Dejun', 'meals'), mk(2, 10, 'Plenara de Închidere', 'plenary'), mk(12, 2, 'Prânz', 'meals'), mk(14, 12, 'Plenara de Închidere', 'plenary'), mk(26, 2, 'Cină', 'meals'), mk(28, 1, 'Pregătire Gală', 'free'), mk(29, 3, 'Gala', 'party')],
+      [mk(0, 2, 'Trezire Participanți', 'free'), mk(2, 2, 'Mic Dejun', 'meals'), mk(4, 28, 'Plecare Participanți', 'arrival')]
+    ];
+  }
+
   function defaultState() {
     const areaLetters = {};
     const covers = { main: '' };
@@ -66,6 +116,7 @@
         colorScheme: { ...DEFAULT_COLOR_SCHEME },
         covers,
         signatures,
+        scheduleBlocks: defaultScheduleBlocks(),
         generalSlots: [],
         openingLetter: 'Dragii ELSAci,\n\n[Scrie aici scrisoarea de deschidere]\n\nCu drag,',
         infoIcn: 'Întrunirea Consiliului Național (ICN) reprezintă adunarea reprezentanților și membrilor Grupurilor Locale ELSA România și a Biroului Național, ce are loc de două ori pe an, în fiecare semestru al anului universitar.',
@@ -102,18 +153,230 @@
       const raw = JSON.parse(localStorage.getItem(DOCS_KEY) || 'null');
       if (raw && raw.icn && raw.report) {
         if (!Array.isArray(raw.liveDocs)) raw.liveDocs = [];
+        if (!Array.isArray(raw.icn.scheduleBlocks) || raw.icn.scheduleBlocks.length !== 4) {
+          raw.icn.scheduleBlocks = defaultScheduleBlocks();
+        }
+        if (!raw.icn.colorScheme) raw.icn.colorScheme = { ...DEFAULT_COLOR_SCHEME };
         return raw;
       }
     } catch (_) {}
     return defaultState();
   }
 
-  function save() {
-    try {
-      localStorage.setItem(DOCS_KEY, JSON.stringify(docState));
-    } catch (_) {
-      toast('Spațiul local al browserului este plin pentru imagini atât de mari. Coperta rămâne activă în sesiunea curentă până la sincronizarea pe Drive (Faza 6).', 'warn');
+  let saveTimer = 0;
+  let saveDirty = false;
+  function save(immediate = false) {
+    saveDirty = true;
+    const flush = () => {
+      if (!saveDirty) return;
+      saveDirty = false;
+      try {
+        localStorage.setItem(DOCS_KEY, JSON.stringify(docState));
+      } catch (_) {
+        toast('Spațiul local al browserului este plin pentru imagini atât de mari. Coperta rămâne activă în sesiunea curentă până la sincronizarea pe Drive (Faza 6).', 'warn');
+      }
+    };
+    clearTimeout(saveTimer);
+    if (immediate) flush();
+    else saveTimer = setTimeout(flush, 180);
+  }
+  window.addEventListener('beforeunload', () => save(true));
+
+  function contrastText(hex) {
+    const clean = String(hex || '').replace('#', '');
+    if (clean.length !== 6) return '#0f172a';
+    const r = parseInt(clean.slice(0, 2), 16);
+    const g = parseInt(clean.slice(2, 4), 16);
+    const b = parseInt(clean.slice(4, 6), 16);
+    return (0.299 * r + 0.587 * g + 0.114 * b) < 145 ? '#ffffff' : '#0f172a';
+  }
+
+  // Selection state for Program General Merge/Unmerge
+  let selState = { dayIdx: -1, startRow: -1, endRow: -1 };
+
+  function buildDayCellMap(dayIdx) {
+    const blocks = docState.icn.scheduleBlocks[dayIdx] || [];
+    const byStart = new Map();
+    const covered = new Set();
+    for (const b of blocks) {
+      byStart.set(b.start, b);
+      for (let r = b.start + 1; r < Math.min(32, b.start + b.span); r++) covered.add(r);
     }
+    return { byStart, covered };
+  }
+
+  function getSelectedRange() {
+    if (selState.dayIdx < 0) return null;
+    const lo = Math.min(selState.startRow, selState.endRow);
+    const hi = Math.max(selState.startRow, selState.endRow);
+    return { dayIdx: selState.dayIdx, lo, hi, span: hi - lo + 1 };
+  }
+
+  function renderGeneralScheduleHtml() {
+    const cs = docState.icn.colorScheme || DEFAULT_COLOR_SCHEME;
+    const maps = [0, 1, 2, 3].map(buildDayCellMap);
+    const rng = getSelectedRange();
+
+    let selLabel = 'Click pe o celulă (sau Shift+Click pentru interval)';
+    let canMerge = false;
+    let canUnmerge = false;
+    let activeText = '';
+    let activeCat = 'free';
+
+    if (rng) {
+      const blocks = docState.icn.scheduleBlocks[rng.dayIdx] || [];
+      const exactBlk = blocks.find(b => b.start === rng.lo && b.start + b.span - 1 === rng.hi);
+      if (exactBlk) {
+        activeText = exactBlk.label;
+        activeCat = exactBlk.cat || 'free';
+        canUnmerge = exactBlk.span > 1;
+        selLabel = `${docState.icn.days[rng.dayIdx].split(',')[0]} · ${TIME_SLOTS[exactBlk.start].slice(0, 5)}–${TIME_SLOTS[Math.min(31, exactBlk.start + exactBlk.span - 1)].slice(-5)}`;
+      } else {
+        canMerge = rng.span > 1;
+        selLabel = `${docState.icn.days[rng.dayIdx].split(',')[0]} · ${rng.span} sloturi selectate`;
+      }
+    }
+
+    const rowsHtml = TIME_SLOTS.map((slot, r) => {
+      const cells = [0, 1, 2, 3].map(d => {
+        if (maps[d].covered.has(r)) return '';
+        const b = maps[d].byStart.get(r);
+        const span = b ? b.span : 1;
+        const cat = b ? (b.cat || 'free') : 'free';
+        const bg = cs[cat] || '#FFFFFF';
+        const isSel = rng && rng.dayIdx === d && r <= rng.hi && (r + span - 1) >= rng.lo;
+        return `<td rowspan="${span}" class="ds-sg-cell ${isSel ? 'is-sel' : ''}" data-sg-d="${d}" data-sg-r="${r}" data-sg-span="${span}" data-sg-cat="${cat}" style="background:${bg};color:${contrastText(bg)};">${esc(b?.label || '')}</td>`;
+      }).join('');
+      return `<tr><th class="ds-sg-time">${slot}</th>${cells}</tr>`;
+    }).join('');
+
+    return `
+      <div class="ds-sg-toolbar">
+        <div class="ds-sg-sel-info"><strong>${esc(selLabel)}</strong></div>
+        <div class="ds-sg-actions">
+          <input type="text" id="dsSgTextInp" placeholder="Text celulă..." value="${esc(activeText)}" ${rng ? '' : 'disabled'} />
+          <select id="dsSgPresetSel" ${rng ? '' : 'disabled'}>
+            <option value="">Preset...</option>
+            ${PRESET_ACTIVITIES.map(p => `<option value="${esc(p.label)}|${p.cat}">${esc(p.label)}</option>`).join('')}
+          </select>
+          <select id="dsSgCatSel" ${rng ? '' : 'disabled'}>
+            ${CAT_META.map(c => `<option value="${c.key}" ${activeCat === c.key ? 'selected' : ''}>${c.label}</option>`).join('')}
+          </select>
+          <button class="btn-primary btn-sm" id="dsSgMergeBtn" type="button" ${canMerge ? '' : 'disabled'}>Merge</button>
+          <button class="btn-secondary btn-sm" id="dsSgUnmergeBtn" type="button" ${canUnmerge ? '' : 'disabled'}>Unmerge</button>
+        </div>
+      </div>
+      <div class="ds-sg-palette-bar">
+        <span class="muted small">Culori unitare (toate orarele):</span>
+        ${CAT_META.map(c => `
+          <label class="ds-color-chip" title="${c.label}">
+            <input type="color" data-ds-color="${c.key}" value="${cs[c.key] || '#FFFFFF'}" />
+            <span>${c.label}</span>
+          </label>`).join('')}
+      </div>
+      ${a4Wrap(`
+        <h2 class="ds-a4-h-center" style="margin-bottom:10px;">PROGRAM GENERAL</h2>
+        <table class="ds-sched-grid">
+          <thead>
+            <tr>
+              <th class="ds-sg-time">Ora</th>
+              ${docState.icn.days.map((day, di) => `<th><input class="ds-sg-day-inp" data-sg-day-lbl="${di}" value="${esc(day)}" /></th>`).join('')}
+            </tr>
+          </thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
+      `, 'ds-a4-schedule')}`;
+  }
+
+  function bindGeneralSchedule(canvas) {
+    canvas.querySelectorAll('[data-sg-day-lbl]').forEach(inp => {
+      inp.addEventListener('change', () => {
+        docState.icn.days[Number(inp.dataset.sgDayLbl)] = inp.value.trim() || docState.icn.days[Number(inp.dataset.sgDayLbl)];
+        save(true);
+      });
+    });
+
+    canvas.querySelectorAll('[data-ds-color]').forEach(inp => {
+      inp.addEventListener('input', () => {
+        const cat = inp.dataset.dsColor;
+        const val = inp.value;
+        docState.icn.colorScheme[cat] = val;
+        const fg = contrastText(val);
+        // Patch matching cells in place so dragging the native color picker never tears down the DOM
+        canvas.querySelectorAll(`.ds-sg-cell[data-sg-cat="${cat}"]`).forEach(td => {
+          td.style.background = val;
+          td.style.color = fg;
+        });
+        save();
+      });
+    });
+
+    canvas.querySelectorAll('.ds-sg-cell').forEach(td => {
+      td.addEventListener('click', e => {
+        const d = Number(td.dataset.sgD);
+        const r = Number(td.dataset.sgR);
+        const span = Number(td.dataset.sgSpan || 1);
+        if (e.shiftKey && selState.dayIdx === d) {
+          selState.endRow = r + span - 1;
+        } else {
+          selState.dayIdx = d;
+          selState.startRow = r;
+          selState.endRow = r + span - 1;
+        }
+        renderCanvas();
+      });
+    });
+
+    const applyToSelection = (label, cat) => {
+      const rng = getSelectedRange();
+      if (!rng) return;
+      const list = (docState.icn.scheduleBlocks[rng.dayIdx] || []).filter(b => b.start + b.span - 1 < rng.lo || b.start > rng.hi);
+      list.push({ id: `b-${rng.lo}-${Date.now().toString(36)}`, start: rng.lo, span: rng.span, label, cat });
+      list.sort((a, b) => a.start - b.start);
+      docState.icn.scheduleBlocks[rng.dayIdx] = list;
+      save();
+      renderCanvas();
+    };
+
+    const txtInp = canvas.querySelector('#dsSgTextInp');
+    const catSel = canvas.querySelector('#dsSgCatSel');
+    txtInp?.addEventListener('change', () => applyToSelection(txtInp.value.trim(), catSel?.value || 'free'));
+    txtInp?.addEventListener('keydown', e => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        applyToSelection(txtInp.value.trim(), catSel?.value || 'free');
+      }
+    });
+    catSel?.addEventListener('change', () => applyToSelection(txtInp?.value.trim() || '', catSel.value));
+    canvas.querySelector('#dsSgPresetSel')?.addEventListener('change', e => {
+      if (!e.target.value) return;
+      const [label, cat] = e.target.value.split('|');
+      applyToSelection(label, cat);
+    });
+    canvas.querySelector('#dsSgMergeBtn')?.addEventListener('click', () => {
+      const rng = getSelectedRange();
+      if (!rng || rng.span < 2) return;
+      const existing = (docState.icn.scheduleBlocks[rng.dayIdx] || []).find(b => b.start === rng.lo);
+      applyToSelection(existing?.label || txtInp?.value.trim() || 'Activitate', existing?.cat || catSel?.value || 'free');
+      save(true);
+      toast('Celule unite (Merge)!', 'success');
+    });
+    canvas.querySelector('#dsSgUnmergeBtn')?.addEventListener('click', () => {
+      const rng = getSelectedRange();
+      if (!rng) return;
+      const targetBlk = (docState.icn.scheduleBlocks[rng.dayIdx] || []).find(b => b.start === rng.lo && b.start + b.span - 1 === rng.hi);
+      const list = (docState.icn.scheduleBlocks[rng.dayIdx] || []).filter(b => b !== targetBlk);
+      for (let r = rng.lo; r <= rng.hi; r++) {
+        const keep = r === rng.lo && targetBlk;
+        list.push({ id: `b-${r}-${Math.random().toString(36).slice(2, 5)}`, start: r, span: 1, label: keep ? targetBlk.label : '', cat: keep ? targetBlk.cat : 'free' });
+      }
+      list.sort((a, b) => a.start - b.start);
+      docState.icn.scheduleBlocks[rng.dayIdx] = list;
+      selState.endRow = rng.lo;
+      save(true);
+      renderCanvas();
+      toast('Celule separate (Unmerge)!', 'info');
+    });
   }
 
   function esc(v) {
@@ -307,7 +570,7 @@
           ${AREAS.map(a => slotCard(a.code, a.code, a.label.split(' (')[0])).join('')}
         </div>`;
     } else if (pg === 'general-schedule') {
-      bodyHtml = a4Wrap(`<h2 class="ds-a4-h-center">PROGRAM GENERAL</h2><p class="ds-a4-p" style="text-align:center;color:#475569;">Grila 08:00–00:00 (32 sloturi × 4 zile) cu <strong>Merge / Unmerge</strong>, preseturi și schemă unică de culori se activează în <strong>Faza 3</strong>.</p>`);
+      bodyHtml = renderGeneralScheduleHtml();
     } else if (pg === 'letter' || pg === 'info-icn' || pg === 'info-spirit') {
       const textMap = { letter: docState.icn.openingLetter, 'info-icn': docState.icn.infoIcn, 'info-spirit': docState.icn.infoSpirit };
       bodyHtml = a4Wrap(`<div class="ds-a4-text">${esc(textMap[pg]).replace(/\n/g, '<br>')}</div>`);
@@ -393,10 +656,11 @@
     canvas.querySelector('#dsClearCoversBtn')?.addEventListener('click', () => {
       docState.icn.covers = { main: '' };
       AREAS.forEach(a => { docState.icn.covers[a.code] = ''; });
-      save();
+      save(true);
       renderCanvas();
       toast('Coperțile au fost golite.', 'info');
     });
+    if (pg === 'general-schedule') bindGeneralSchedule(canvas);
   }
 
   function openNewDocSetup() {
