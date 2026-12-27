@@ -75,18 +75,18 @@
   const WELCOME_BY_EMAIL = {
     'president@ro.elsa.org': {
       title: 'Ești președinte, dar acum și project manager!',
-      body: 'Din president@ro.elsa.org urmărești dintr-un singur loc activitatea întregului Birou Național, deadline-uri setate și calendarul de organizare sincronizat cu Google Calendars.'
+      body: 'Din president@ro.elsa.org urmărești dintr-un singur loc activitatea întregului Birou Național, deadline-uri setate și calendarul de organizare sincronizat cu Google Calendar.'
     },
     'marketing@ro.elsa.org': {
-      title: 'Ești marketeer',
-      body: 'Din marketing@ro.elsa.org coordonezi campaniile vizuale, urmărești activitatea întregului Birou Național, deadline-uri importante și calendarul de organizare sincronizat cu Google Calendars.'
+      title: 'Ești marketeer, dar acum și project manager!',
+      body: 'Din marketing@ro.elsa.org coordonezi campaniile vizuale, urmărești activitatea întregului Birou Național, deadline-uri importante și calendarul de organizare sincronizat cu Google Calendar.'
     },
     'publicrelations@ro.elsa.org': {
-      title: 'Ești PR-ist',
-      body: 'Din publicrelations@ro.elsa.org urmărești dintr-un singur loc activitatea întregului Birou Național, planifici campanii, programezi articole, vizualizezi deadline-uri importante și calendarul de organizare sincronizat cu Google Calendars.'
+      title: 'Ești PR-ist, dar acum și project manager!',
+      body: 'Din publicrelations@ro.elsa.org urmărești dintr-un singur loc activitatea întregului Birou Național, planifici campanii, programezi articole, vizualizezi deadline-uri importante și calendarul de organizare sincronizat cu Google Calendar.'
     },
     'academicactivities@ro.elsa.org': {
-      title: 'A.A. (those who know)',
+      title: 'A.A. (those who know), dar acum și project manager!',
       body: 'Din academicactivities@ro.elsa.org gestionezi proiectele ariei, articolele și urmărești dintr-un singur loc activitatea întregului Birou Național, deadline-uri importante și calendarul comun sincronizat cu Google Calendar.'
     },
     'competitions@ro.elsa.org': {
@@ -98,11 +98,11 @@
       body: 'Din seminarsconferences@ro.elsa.org gestionezi și planifici activitatea ariei, urmărești activitatea întregului Birou Național, deadline-uri importante și calendarul de organizare sincronizat cu Google Calendar.'
     },
     'professionaldevelopment@ro.elsa.org': {
-      title: 'Ești PD-ist',
+      title: 'Ești PD-ist, dar acum și project manager!',
       body: 'Din professionaldevelopment@ro.elsa.org coordonezi stagiile și activitatea ariei, urmărești activitatea întregului Birou Național, deadline-uri importante și calendarul de organizare sincronizat cu Google Calendar.'
     },
     'humanresources@ro.elsa.org': {
-      title: 'Ești capul Resurselor Umane',
+      title: 'Ești capul Resurselor Umane, dar acum și project manager!',
       body: 'Din humanresources@ro.elsa.org gestionezi și planifici training-uri, activitatea ariei, urmărești activitatea întregului Birou Național, deadline-uri importante și calendarul de organizare sincronizat cu Google Calendar.'
     },
     'fundraising@ro.elsa.org': {
@@ -110,12 +110,13 @@
       body: 'Din fundraising@ro.elsa.org gestionezi activitatea ariei, organizezi contactarea de parteneri, urmărești activitatea întregului Birou Național, deadline-uri importante și calendarul de organizare sincronizat cu Google Calendar.'
     },
     'treasurer@ro.elsa.org': {
-      title: 'Ești trezo',
+      title: 'Ești trezo, dar acum și project manager!',
       body: 'Din treasurer@ro.elsa.org gestionezi și planifici activitatea ariei, monitorizezi termene fiscale, urmărești activitatea întregului Birou Național, deadline-uri importante și calendarul de organizare sincronizat cu Google Calendar.'
     },
     'secgen@ro.elsa.org': {
-      title: 'Ești Sec Gen........(nu ești sec, gen)',
-      body: 'Din secgen@ro.elsa.org gestionezi, planifici și urmărești activitatea întregului Birou Național, deadline-uri importante (precum materialele de lucru) și calendarul de organizare sincronizat cu Google Calendar.'
+      title: 'Ești Sec Gen, dar acum și project manager!',
+      body: 'Din secgen@ro.elsa.org gestionezi, planifici și urmărești activitatea întregului Birou Național, deadline-uri importante (precum materialele de lucru) și calendarul de organizare sincronizat cu Google Calendar.',
+      disclaimer: '(nu ești sec, gen)'
     }
   };
 
@@ -1497,6 +1498,7 @@
         badge: 'Management · 1/6',
         title: welcomeTitle,
         body: welcomeBody,
+        disclaimer: custom?.disclaimer || '',
         selector: null
       },
       {
