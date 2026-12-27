@@ -1054,8 +1054,6 @@
 
     function drawModal() {
       const isDone = t.status === 'done';
-      const stDone = t.subtasks.filter(s => s.done).length;
-      const stPct = t.subtasks.length ? Math.round((stDone / t.subtasks.length) * 100) : 0;
 
       form.innerHTML = `
         <div class="pm-modal-topbar">
@@ -1063,78 +1061,53 @@
             ${CHECK_SVG}
             <span>${isDone ? 'Finalizat' : 'Marchează finalizat'}</span>
           </button>
-          ${t.googleEventId ? '<span class="pm-gcal-chip">Sincronizat cu Google Calendar</span>' : ''}
+          ${t.googleEventId ? '<span class="pm-gcal-chip">Sincronizat Google Calendar</span>' : ''}
         </div>
 
         <input class="pm-modal-title-input" type="text" id="pmfTitle" value="${esc(t.title)}" required placeholder="Scrie titlul taskului..." />
 
-        <div class="pm-modal-props">
-          <div class="form-grid-2">
+        <div class="pm-modal-grid">
+          <div class="pm-modal-col-main">
+            <label class="field"><span>Descriere</span><textarea class="pm-desc-area" id="pmfDesc" placeholder="Adaugă detalii, context sau note pentru colegi...">${esc(t.desc || '')}</textarea></label>
+
+            <div class="pm-links-box">
+              <div class="card-head" style="margin-bottom:6px;">
+                <strong class="small">Documente &amp; linkuri (${t.links.length})</strong>
+                <span class="muted small">Docs · Sheets · Slides · Drive</span>
+              </div>
+              <div id="pmLinksList">
+                ${t.links.map((lnk, i) => {
+                  const m = detectLinkMeta(lnk.url);
+                  return `
+                    <div class="pm-link-row">
+                      <span class="pm-doc-dot" style="background:${m.color}"></span>
+                      <a href="${esc(safeHref(lnk.url))}" target="_blank" rel="noopener">${esc(lnk.label || m.label)} ↗</a>
+                      <span class="muted small">${esc(m.label)}</span>
+                      <button class="btn-danger btn-sm" data-pm-lnk-del="${i}" type="button" aria-label="Elimină link">×</button>
+                    </div>`;
+                }).join('') || '<div class="muted small" style="padding:2px 0;">Niciun document atașat încă.</div>'}
+              </div>
+              <div class="pm-link-add-grid">
+                <input type="url" id="pmNewLinkUrl" placeholder="Link Google Docs / Sheets / Slides..." />
+                <input type="text" id="pmNewLinkLabel" placeholder="Etichetă (opțional)" />
+                <button class="btn-secondary btn-sm" id="pmAddLinkBtn" type="button">+ Atașează</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="pm-modal-props">
             <label class="field"><span>Status</span><select id="pmfStatus">${STATUSES.map(s => `<option value="${s.key}" ${t.status === s.key ? 'selected' : ''}>${s.label}</option>`).join('')}</select></label>
             <label class="field"><span>Prioritate</span><select id="pmfPrio">${PRIORITIES.map(p => `<option value="${p.key}" ${t.priority === p.key ? 'selected' : ''}>${p.label}</option>`).join('')}</select></label>
-          </div>
-          <div class="form-grid-2">
             <label class="field"><span>Arie</span><select id="pmfArea">${AREAS.map(a => `<option value="${a}" ${t.area === a ? 'selected' : ''}>${a}</option>`).join('')}</select></label>
             <label class="field"><span>Responsabil</span><input type="text" id="pmfAssignee" list="pmAssignDl" value="${esc(t.assignee || '')}" placeholder="Alege sau scrie..." /><datalist id="pmAssignDl">${members.map(m => `<option value="${esc(m)}"></option>`).join('')}</datalist></label>
-          </div>
-          <div class="form-grid-2">
-            <label class="field"><span>Start</span><input type="date" id="pmfStart" value="${esc(t.startDate || '')}" /></label>
-            <label class="field"><span>Deadline</span><input type="date" id="pmfDue" value="${esc(t.dueDate || '')}" /></label>
-          </div>
-          <label class="pm-milestone-toggle">
-            <div><strong>Milestone (jalon ◆)</strong><small>Evidențiat cu chihlimbar pe Calendar &amp; Timeline</small></div>
-            <input type="checkbox" id="pmfMilestone" ${t.milestone ? 'checked' : ''} />
-          </label>
-        </div>
-
-        <label class="field"><span>Descriere</span><textarea class="compact" id="pmfDesc" placeholder="Adaugă detalii, linkuri sau note pentru colegi...">${esc(t.desc || '')}</textarea></label>
-
-        <div class="pm-links-box">
-          <div class="card-head" style="margin-bottom:6px;">
-            <strong class="small">Documente &amp; linkuri (${t.links.length})</strong>
-            <span class="muted small">Docs · Sheets · Slides · Drive</span>
-          </div>
-          <div id="pmLinksList">
-            ${t.links.map((lnk, i) => {
-              const m = detectLinkMeta(lnk.url);
-              return `
-                <div class="pm-link-row">
-                  <span class="pm-doc-dot" style="background:${m.color}"></span>
-                  <a href="${esc(safeHref(lnk.url))}" target="_blank" rel="noopener">${esc(lnk.label || m.label)} ↗</a>
-                  <span class="muted small">${esc(m.label)}</span>
-                  <button class="btn-danger btn-sm" data-pm-lnk-del="${i}" type="button" aria-label="Elimină link">×</button>
-                </div>`;
-            }).join('') || '<div class="muted small" style="padding:2px 0;">Niciun document atașat încă.</div>'}
-          </div>
-          <div class="pm-link-add-grid">
-            <input type="url" id="pmNewLinkUrl" placeholder="Lipește link Google Docs / Sheets / Slides..." />
-            <input type="text" id="pmNewLinkLabel" placeholder="Nume scurt (opțional)" />
-            <button class="btn-secondary btn-sm" id="pmAddLinkBtn" type="button">+ Atașează</button>
+            <div class="form-grid-2">
+              <label class="field"><span>Start</span><input type="date" id="pmfStart" value="${esc(t.startDate || '')}" /></label>
+              <label class="field"><span>Deadline</span><input type="date" id="pmfDue" value="${esc(t.dueDate || '')}" /></label>
+            </div>
           </div>
         </div>
 
-        <div class="pm-subtasks-box">
-          <div class="card-head" style="margin-bottom:6px;">
-            <strong class="small">Subtaskuri (${stDone}/${t.subtasks.length})</strong>
-            ${t.subtasks.length ? `<span class="muted small">${stPct}%</span>` : ''}
-          </div>
-          ${t.subtasks.length ? `<div class="pm-sub-progress"><span style="width:${stPct}%"></span></div>` : ''}
-          <div id="pmSubList">
-            ${t.subtasks.map((s, i) => `
-              <div class="pm-sub-row">
-                <input type="checkbox" data-pm-st-toggle="${i}" ${s.done ? 'checked' : ''} />
-                <span class="${s.done ? 'is-done' : ''}">${esc(s.text)}</span>
-                <button class="btn-danger btn-sm" data-pm-st-del="${i}" type="button" aria-label="Șterge subtask">×</button>
-              </div>
-            `).join('')}
-          </div>
-          <div class="input-with-upload" style="margin-top:8px;">
-            <input type="text" id="pmNewSubInp" placeholder="Adaugă un pas (subtask) și apasă Enter..." />
-            <button class="btn-secondary btn-sm" id="pmAddSubBtn" type="button">+ Adaugă</button>
-          </div>
-        </div>
-
-        <div class="panel-actions" style="justify-content:space-between;margin-top:12px;">
+        <div class="panel-actions" style="justify-content:space-between;margin-top:14px;padding-top:10px;border-top:1px solid var(--border);">
           ${existing ? '<button class="btn-danger btn-sm" id="pmDelTaskBtn" type="button">Șterge task</button>' : '<span></span>'}
           <div class="panel-actions" style="gap:8px;">
             <button class="btn-secondary btn-sm" type="button" data-cancel-form>Anulează</button>
@@ -1152,16 +1125,6 @@
         t.assignee = form.querySelector('#pmfAssignee').value;
         t.startDate = form.querySelector('#pmfStart').value;
         t.dueDate = form.querySelector('#pmfDue').value;
-        t.milestone = form.querySelector('#pmfMilestone').checked;
-      };
-
-      const addSub = () => {
-        syncFields();
-        const txt = form.querySelector('#pmNewSubInp').value.trim();
-        if (!txt) return;
-        t.subtasks.push({ id: 'st-' + Date.now(), text: txt, done: false });
-        drawModal();
-        form.querySelector('#pmNewSubInp')?.focus();
       };
 
       const addLink = () => {
@@ -1193,20 +1156,6 @@
         t.status = t.status === 'done' ? 'todo' : 'done';
         drawModal();
       });
-      form.querySelector('#pmAddSubBtn').addEventListener('click', addSub);
-      form.querySelector('#pmNewSubInp').addEventListener('keydown', e => {
-        if (e.key === 'Enter') { e.preventDefault(); addSub(); }
-      });
-      form.querySelectorAll('[data-pm-st-toggle]').forEach(cb => cb.addEventListener('change', () => {
-        syncFields();
-        t.subtasks[Number(cb.dataset.pmStToggle)].done = cb.checked;
-        drawModal();
-      }));
-      form.querySelectorAll('[data-pm-st-del]').forEach(btn => btn.addEventListener('click', () => {
-        syncFields();
-        t.subtasks.splice(Number(btn.dataset.pmStDel), 1);
-        drawModal();
-      }));
       form.querySelector('[data-cancel-form]').addEventListener('click', closeFormModalClean);
       form.querySelector('#pmDelTaskBtn')?.addEventListener('click', () => {
         const idx = pmState.tasks.findIndex(x => x.id === existing.id);
@@ -1551,8 +1500,8 @@
       },
       {
         badge: 'Management · 3/5',
-        title: 'Taskuri, Subtaskuri & Milestone-uri',
-        body: 'Apasă „+ Task nou” pentru a seta responsabilul, prioritatea, data limită, subtaskurile cu progres automat și marcajul Milestone (◆).',
+        title: 'Taskuri & Documente atașate',
+        body: 'Apasă „+ Task nou” pentru a seta responsabilul, prioritatea, datele și linkurile directe către Google Docs, Sheets sau Slides.',
         selector: '#pmNewTaskBtn'
       },
       {
