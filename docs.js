@@ -255,11 +255,36 @@
           }).join('')}
         </div>
         <div class="ds-strip-actions">
+          <button class="btn-secondary btn-sm" id="dsSwitchToSiteBtn" type="button" title="Comută temporar pe site fără a pierde munca din document">Site live</button>
           ${docUrl
-            ? `<a class="btn-secondary btn-sm" href="${esc(docUrl)}" target="_blank" rel="noopener" style="text-decoration:none;">Google Docs ↗</a>`
-            : `<button class="btn-secondary btn-sm" id="dsStripNewDoc" type="button">+ Google Docs ↗</button>`}
+            ? `<a class="btn-primary btn-sm" href="${esc(docUrl)}" target="_blank" rel="noopener" style="text-decoration:none;">Google Docs ↗</a>`
+            : `<button class="btn-primary btn-sm" id="dsStripNewDoc" type="button">+ Google Docs ↗</button>`}
         </div>
       </div>`;
+  }
+
+  // Helper: resize uploaded cover image cleanly (lightweight WebP/JPEG dataURL for instant preview & storage)
+  function fileToCompactDataUrl(file, maxW = 900) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = reject;
+      reader.onload = () => {
+        const img = new Image();
+        img.onerror = () => resolve(String(reader.result));
+        img.onload = () => {
+          const scale = Math.min(1, maxW / img.width);
+          const cw = Math.round(img.width * scale);
+          const ch = Math.round(img.height * scale);
+          const c = document.createElement('canvas');
+          c.width = cw; c.height = ch;
+          c.getContext('2d').drawImage(img, 0, 0, cw, ch);
+          try { resolve(c.toDataURL('image/webp', 0.82)); }
+          catch (_) { resolve(c.toDataURL('image/jpeg', 0.82)); }
+        };
+        img.src = String(reader.result);
+      };
+      reader.readAsDataURL(file);
+    });
   }
 
   function renderCanvas() {
@@ -274,13 +299,35 @@
     if (docState.activeTpl === 'report') {
       bodyHtml = a4Wrap(`<h2 class="ds-sec-title">Activity Report ICN ${esc(docState.report.edition)}</h2><p class="ds-a4-p">Mandat ${esc(docState.report.term)} — format A4 gata de completare. Toate secțiunile BN se extind în Fazele 4–6.</p>`);
     } else if (pg === 'covers') {
+      const covers = docState.icn.covers || (docState.icn.covers = { main: '' });
+      const uploadedCount = (covers.main ? 1 : 0) + AREAS.filter(a => covers[a.code]).length;
+      const slotCard = (key, title, sub, isMain = false) => {
+        const imgUrl = covers[key] || '';
+        return `
+          <div class="ds-cover-slot ${isMain ? 'is-main' : ''} ${imgUrl ? 'has-img' : ''}" data-cover-drop="${key}">
+            ${imgUrl
+              ? `<img class="ds-cover-thumb" src="${esc(imgUrl)}" alt="${esc(title)}" />
+                 <div class="ds-cover-overlay">
+                   <label class="btn-secondary btn-sm file-upload-label">Înlocuiește<input type="file" accept="image/*" data-cover-upload="${key}" hidden /></label>
+                   <button class="btn-danger btn-sm" data-cover-del="${key}" type="button">×</button>
+                 </div>
+                 <div class="ds-cover-cap"><strong>${esc(title)}</strong></div>`
+              : `<span class="ds-cover-badge">${esc(title)}</span>
+                 <small>${esc(sub)}</small>
+                 <label class="btn-secondary btn-sm file-upload-label" style="margin-top:8px;">↑ Încarcă copertă<input type="file" accept="image/*" data-cover-upload="${key}" hidden /></label>`}
+          </div>`;
+      };
       bodyHtml = `
         <div class="ds-phase-banner">
-          <div><strong>1. Coperți (12 sloturi)</strong><small class="muted">1 copertă principală + 11 coperți arii (BEE → PR). Upload-ul drag &amp; drop se activează în Faza 2.</small></div>
+          <div>
+            <strong>1. Coperți (${uploadedCount} / 12 încărcate)</strong>
+            <small class="muted">Se inserează automat în ordinea exactă (Copertă eveniment → BEE → IM → ... → PR) la export. Poți da și drag &amp; drop.</small>
+          </div>
+          ${uploadedCount ? '<button class="btn-secondary btn-sm" id="dsClearCoversBtn" type="button">Golește toate</button>' : ''}
         </div>
         <div class="ds-covers-grid">
-          <div class="ds-cover-slot is-main"><span>Copertă eveniment</span><small>${esc(docState.icn.eventName)} ${esc(docState.icn.edition)}</small></div>
-          ${AREAS.map(a => `<div class="ds-cover-slot"><span>${a.code}</span><small>${esc(a.label.split(' (')[0])}</small></div>`).join('')}
+          ${slotCard('main', 'Copertă eveniment', `${docState.icn.eventName} ${docState.icn.edition}`, true)}
+          ${AREAS.map(a => slotCard(a.code, a.code, a.label.split(' (')[0])).join('')}
         </div>`;
     } else if (pg === 'general-schedule') {
       bodyHtml = a4Wrap(`<h2 class="ds-a4-h-center">PROGRAM GENERAL</h2><p class="ds-a4-p" style="text-align:center;color:#475569;">Grila 08:00–00:00 (32 sloturi × 4 zile) cu <strong>Merge / Unmerge</strong>, preseturi și schemă unică de culori se activează în <strong>Faza 3</strong>.</p>`);
@@ -331,6 +378,48 @@
       renderAll();
     }));
     canvas.querySelector('#dsStripNewDoc')?.addEventListener('click', openNewDocSetup);
+    canvas.querySelector('#dsSwitchToSiteBtn')?.addEventListener('click', () => window.elsaOpenSiteFromDocs?.());
+
+    // Bind Faza 2: Covers upload + drag & drop + delete
+    const applyCoverFile = async (key, file) => {
+      if (!file || !file.type.startsWith('image/')) return;
+      try {
+        const dataUrl = await fileToCompactDataUrl(file, 960);
+        docState.icn.covers[key] = dataUrl;
+        save();
+        renderCanvas();
+        toast(`Coperta ${key === 'main' ? 'principală' : key} salvată!`, 'success');
+      } catch (err) {
+        toast('Nu s-a putut procesa imaginea.', 'warn');
+      }
+    };
+    canvas.querySelectorAll('[data-cover-upload]').forEach(inp => {
+      inp.addEventListener('change', () => applyCoverFile(inp.dataset.coverUpload, inp.files?.[0]));
+    });
+    canvas.querySelectorAll('[data-cover-del]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        docState.icn.covers[btn.dataset.coverDel] = '';
+        save();
+        renderCanvas();
+      });
+    });
+    canvas.querySelectorAll('[data-cover-drop]').forEach(slot => {
+      slot.addEventListener('dragover', e => { e.preventDefault(); slot.classList.add('is-drag-over'); });
+      slot.addEventListener('dragleave', () => slot.classList.remove('is-drag-over'));
+      slot.addEventListener('drop', e => {
+        e.preventDefault();
+        slot.classList.remove('is-drag-over');
+        const f = e.dataTransfer?.files?.[0];
+        if (f) applyCoverFile(slot.dataset.coverDrop, f);
+      });
+    });
+    canvas.querySelector('#dsClearCoversBtn')?.addEventListener('click', () => {
+      docState.icn.covers = { main: '' };
+      AREAS.forEach(a => { docState.icn.covers[a.code] = ''; });
+      save();
+      renderCanvas();
+      toast('Coperțile au fost golite.', 'info');
+    });
   }
 
   function openNewDocSetup() {
@@ -386,6 +475,10 @@
     renderCanvas();
   }
 
+  function hasActiveDocument() {
+    return true; // Collaborative Materiale de lucru workspace is always ready as primary Home view
+  }
+
   function openStudio() {
     document.getElementById('browserSidebarDefault')?.classList.add('is-hidden');
     document.getElementById('browserSidebarContextual')?.classList.remove('is-hidden');
@@ -393,8 +486,9 @@
     document.getElementById('pageBuilderCanvas')?.classList.add('is-hidden');
     document.getElementById('easyArticleCanvas')?.classList.add('is-hidden');
     document.getElementById('docStudioCanvas')?.classList.remove('is-hidden');
+    try { localStorage.setItem('elsa_home_mode_v1', 'docs'); } catch (_) {}
     renderAll();
   }
 
-  window.ELSA_DOCS = { open: openStudio, openStudio, renderAll, openNewDocSetup };
+  window.ELSA_DOCS = { open: openStudio, openStudio, renderAll, openNewDocSetup, hasActiveDocument };
 })();
