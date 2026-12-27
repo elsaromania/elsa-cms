@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,600;0,700;0,800;1,400;1,700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=88" />
+  <link rel="stylesheet" href="styles.css?v=89" />
 </head>
 <body class="is-locked">
   <script>
@@ -79,12 +79,6 @@
     </div>
 
     <div class="topbar-right">
-      <button class="cmd-trigger" id="openCmdPaletteBtn" type="button" title="Căutare rapidă și comenzi (Ctrl+K)">
-        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
-        <span>Caută…</span>
-        <kbd>Ctrl K</kbd>
-      </button>
-
       <button class="avatar-btn" id="openAccountBtn" type="button" aria-label="Cont activ și stare conexiune" title="Cont activ">
         <span class="avatar-circle" id="activeUserAvatar">MK</span>
         <span class="avatar-meta">
@@ -93,11 +87,11 @@
         <span class="status-dot account-status-dot" id="accountStatusDot" aria-hidden="true"></span>
       </button>
 
-      <button class="icon-btn" id="openAdminBtn" type="button" aria-label="Admin Console și Setări" title="Admin Console &amp; Setări">
-        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      <button class="cmd-trigger" id="openCmdPaletteBtn" type="button" title="Căutare rapidă și comenzi (Ctrl+K)">
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+        <span>Caută…</span>
+        <kbd>Ctrl K</kbd>
       </button>
-
-      <button class="btn-secondary btn-sm" id="sharePreviewBtn" type="button">Share</button>
     </div>
   </header>
 
@@ -107,67 +101,67 @@
     <!-- ---------- VIEW 1: HOME HUB (+ SITE PREVIEW / EASY EDITORS) ---------- -->
     <section class="view is-active" id="view-browser" aria-label="Home și scurtături">
       <div class="split-layout">
-        <aside class="sidebar sidebar-tools" aria-label="Scurtături rapide">
-          <div id="browserSidebarDefault" class="sidebar-default-wrap">
-          <div class="sidebar-intro">
-            <h2>Spațiu de lucru</h2>
-            <p class="muted small" id="homeSidebarSubtitle">Activitatea ariei tale dintr-un singur loc.</p>
-          </div>
+        <aside class="sidebar sidebar-tools home-rail" id="homeSidebar" aria-label="Scurtături rapide">
+          <div id="browserSidebarDefault" class="sidebar-default-wrap rail-wrap">
+            <div class="rail-head">
+              <span class="rail-label rail-head-title">Acțiuni</span>
+              <button class="rail-toggle-btn" id="homeRailToggleBtn" type="button" title="Restrânge / extinde bara" aria-label="Restrânge / extinde bara">
+                <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+              </button>
+            </div>
 
-          <div class="tool-group">
-            <div class="group-label">Creează</div>
-            <button class="shortcut-btn is-primary" id="scNewArticle" type="button">
-              <span class="shortcut-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
-              </span>
-              <span class="shortcut-copy">
-                <strong>Articol nou</strong>
-                <small>Editor vizual, Hero &amp; Taguri</small>
-              </span>
-            </button>
-            <button class="shortcut-btn" id="scNewPage" type="button">
-              <span class="shortcut-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/><path d="M9 21V9"/></svg>
-              </span>
-              <span class="shortcut-copy">
-                <strong>Pagină nouă</strong>
-                <small>Builder cu blocuri modulare</small>
-              </span>
-            </button>
-            <button class="shortcut-btn" id="scNewDocument" type="button">
-              <span class="shortcut-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
-              </span>
-              <span class="shortcut-copy">
-                <strong>Document nou</strong>
-                <small>Materiale ICN &amp; Activity Report</small>
-              </span>
-            </button>
-          </div>
+            <div class="tool-group rail-group">
+              <div class="group-label rail-label">Creează</div>
+              <button class="shortcut-btn is-primary rail-item" id="scNewArticle" type="button" title="Articol nou">
+                <span class="shortcut-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+                </span>
+                <span class="rail-item-text">Articol nou</span>
+              </button>
+              <button class="shortcut-btn rail-item" id="scNewPage" type="button" title="Pagină nouă">
+                <span class="shortcut-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/><path d="M9 21V9"/></svg>
+                </span>
+                <span class="rail-item-text">Pagină nouă</span>
+              </button>
+              <button class="shortcut-btn rail-item" id="scNewDocument" type="button" title="Document nou">
+                <span class="shortcut-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+                </span>
+                <span class="rail-item-text" id="scNewDocumentLabel">Document nou</span>
+              </button>
+            </div>
 
-          <div class="tool-group">
-            <div class="group-label">Secțiuni frecvente</div>
-            <div class="frequent-list" id="frequentSectionsList"></div>
-          </div>
+            <div class="tool-group rail-group">
+              <div class="group-label rail-label">Frecvente</div>
+              <div class="frequent-list" id="frequentSectionsList"></div>
+            </div>
 
-          <div class="tool-group" id="homeReviewGroup">
-            <div class="group-label">Flux de aprobare</div>
-            <button class="shortcut-btn" id="scOpenReview" type="button">
-              <span class="shortcut-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
-              </span>
-              <span class="shortcut-copy">
-                <strong>Coadă Review</strong>
-                <small id="scReviewSummary">0 articole așteaptă aprobare</small>
-              </span>
-            </button>
-          </div>
+            <div class="tool-group rail-group" id="homeReviewGroup">
+              <div class="group-label rail-label">Aprobare</div>
+              <button class="shortcut-btn rail-item" id="scOpenReview" type="button" title="Coadă Review">
+                <span class="shortcut-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+                </span>
+                <span class="rail-item-text">Review <span class="rail-count" id="scReviewSummary">0</span></span>
+              </button>
+            </div>
 
-          <div class="sidebar-footer" style="display:flex;flex-direction:column;gap:8px;">
-            <button class="btn-secondary btn-full" id="toggleSitePreviewBtn" type="button">Previzualizează site ↗</button>
-            <a class="btn-secondary btn-full mobile-live-site-btn" id="mobileLiveSiteBtn" href="https://elsaromania.blogspot.com/" target="_blank" rel="noopener">Deschide site-ul live ↗</a>
-            <button class="btn-secondary btn-full" id="scConnectGoogle" type="button">Setări conexiune</button>
-          </div>
+            <div class="sidebar-footer rail-footer">
+              <button class="shortcut-btn rail-item" id="toggleSitePreviewBtn" type="button" title="Previzualizează site">
+                <span class="shortcut-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+                </span>
+                <span class="rail-item-text" id="toggleSitePreviewLabel">Site live</span>
+              </button>
+              <a class="btn-secondary btn-full mobile-live-site-btn" id="mobileLiveSiteBtn" href="https://elsaromania.blogspot.com/" target="_blank" rel="noopener">Site live ↗</a>
+              <button class="shortcut-btn rail-item" id="openAdminBtn" type="button" title="Admin Console &amp; Setări">
+                <span class="shortcut-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+                </span>
+                <span class="rail-item-text">Setări &amp; Admin</span>
+              </button>
+            </div>
           </div>
           <div id="browserSidebarContextual" class="sidebar-contextual-wrap is-hidden"></div>
         </aside>
@@ -216,14 +210,16 @@
       </div>
     </section>
 
-    <!-- ---------- VIEW 1.5: DOCUMENTE (DEDICATED DOCUMENT STUDIO TAB) ---------- -->
+    <!-- ---------- VIEW 1.5: DOCUMENTE (HUB DASHBOARD + EDITOR A4 + CUSTOM DOCS) ---------- -->
     <section class="view" id="view-docs" aria-label="Documente și Materiale de lucru">
-      <div class="split-layout">
+      <div class="docs-hub-shell" id="docsHubShell"></div>
+      <div class="split-layout docs-editor-shell is-hidden" id="docsEditorShell">
         <aside class="sidebar sidebar-tools" id="docsSidebar" aria-label="Navigare document"></aside>
         <section class="preview-pane" aria-label="Editor A4 colaborativ">
           <div class="doc-studio-canvas" id="docStudioCanvas"></div>
         </section>
       </div>
+      <div class="custom-doc-editor-shell is-hidden" id="customDocEditorShell"></div>
     </section>
 
     <!-- ---------- VIEW 2: CMS (CONTENT & SITE MODULES) ---------- -->
@@ -530,9 +526,9 @@
   <script src="webp.js?v=62"></script>
   <script src="api.js?v=76"></script>
   <script src="editors.js?v=62"></script>
-  <script src="app.js?v=88"></script>
+  <script src="app.js?v=89"></script>
   <script src="pm.js?v=88"></script>
-  <script src="docs.js?v=88"></script>
+  <script src="docs.js?v=89"></script>
   <script src="jam.js?v=62"></script>
   <script src="motion.js?v=86"></script>
   <script src="themes.js?v=62"></script>
