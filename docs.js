@@ -1050,12 +1050,52 @@
     return defaultAreaLetterHtml(areaObj);
   }
 
+  function findScheduleConflict(day, timeStr, areaCodes, excludeWsId = '') {
+    const tr = parseTimeRangeToSlots(timeStr);
+    if (!tr) return null;
+    const targets = new Set((areaCodes || []).filter(Boolean));
+    for (const other of (docState.icn.workshops || [])) {
+      if (other.id === excludeWsId || other.day !== day) continue;
+      const otr = parseTimeRangeToSlots(other.time);
+      if (!otr) continue;
+      if (!(tr.start < otr.end && otr.start < tr.end)) continue;
+      const otherAreas = [other.ownerArea, ...(other.jointAreas || [])].filter(Boolean);
+      const hitArea = otherAreas.find(c => targets.has(c));
+      if (hitArea) return { area: hitArea, ws: other };
+    }
+    return null;
+  }
+
+  function findNextFreeWorkshopSlot(areaCode) {
+    // Prefer open general Ateliere windows (2 slots = 1h), then any non-locked 2-slot window
+    for (const pass of ['workshops', 'any']) {
+      for (let d = 0; d < docState.icn.days.length; d++) {
+        const dayName = docState.icn.days[d];
+        const genBlocks = docState.icn.scheduleBlocks[d] || [];
+        for (let r = 0; r <= 30; r++) {
+          const ok0 = pass === 'workshops'
+            ? genBlocks.some(b => b.cat === 'workshops' && r >= b.start && r < b.start + b.span)
+            : !isGeneralLockedRow(d, r);
+          const ok1 = pass === 'workshops'
+            ? genBlocks.some(b => b.cat === 'workshops' && r + 1 >= b.start && r + 1 < b.start + b.span)
+            : !isGeneralLockedRow(d, r + 1);
+          if (!ok0 || !ok1) continue;
+          const timeStr = slotsToTimeRange(r, r + 2);
+          if (!findScheduleConflict(dayName, timeStr, [areaCode])) {
+            return { day: dayName, time: timeStr };
+          }
+        }
+      }
+    }
+    return { day: docState.icn.days[1] || docState.icn.days[0], time: '10:00-11:00' };
+  }
+
   function workshopDisplayTitle(w) {
     const base = (w.title || 'Atelier fără titlu').trim();
     const joints = Array.isArray(w.jointAreas) ? w.jointAreas.filter(Boolean) : [];
     if (!joints.length || /joint/i.test(base)) return base;
     const all = [w.ownerArea, ...joints].filter(Boolean);
-    return `${base} (joint ${all.join(' x ')})`;
+    return `${base} (joint ${all.join(' × ')})`;
   }
 
   let activeWsId = '';
@@ -1211,7 +1251,14 @@
         <div class="ds-joint-box">
           <div class="ds-joint-label"><span>Joint cu alte arii</span><strong>${totalJoint} / 5</strong></div>
           <div class="ds-joint-chips">
-            ${otherAreas.map(a => `<button type="button" class="ds-joint-chip ${jointSet.has(a.code) ? 'is-on' : ''}" data-ds-joint="${a.code}">${a.code}</button>`).join('')}
+            ${otherAreas.map(a => {
+              const isOn = jointSet.has(a.code);
+              const clash = !isOn ? findScheduleConflict(w.day, w.time, [a.code], w.id) : null;
+              const tip = clash
+                ? `Ocupat: ${a.code} are deja „${clash.ws.title}” (${clash.ws.time})`
+                : (isOn ? `Click pentru a scoate ${a.code} din joint` : `Click pentru Joint cu ${a.code}`);
+              return `<button type="button" class="ds-joint-chip ${isOn ? 'is-on' : ''} ${clash ? 'is-busy' : ''}" data-ds-joint="${a.code}" title="${esc(tip)}">${a.code}</button>`;
+            }).join('')}
           </div>
           <small class="muted" style="font-size:10.5px;">Apare sincron în Orar &amp; Breakdown la toate ariile alese.</small>
         </div>
@@ -1288,9 +1335,11 @@
         if (cur.type === 'ws') {
           const bg = cs.workshops || '#FFBC85';
           const isSel = isRangeSel || (asSel.dayIdx < 0 && activeWs && activeWs.id === cur.ws.id);
-          const hasJoint = (cur.ws.jointAreas || []).length > 0;
+          const jointList = Array.isArray(cur.ws.jointAreas) ? cur.ws.jointAreas.filter(Boolean) : [];
+          const hasJoint = jointList.length > 0;
+          const jointLabel = hasJoint ? `joint ${[cur.ws.ownerArea, ...jointList].filter(Boolean).join(' × ')}` : '';
           const warnCls = cur.conflict ? 'is-conflict' : '';
-          return `<td rowspan="${span}" class="ds-as-cell is-ws ${isSel ? 'is-sel' : ''} ${warnCls}" data-as-d="${d}" data-as-r="${r}" data-as-span="${span}" data-as-ws="${esc(cur.ws.id)}" style="background:${bg};color:${contrastText(bg)};" title="${cur.conflict ? 'Atenție: se suprapune cu un bloc general! ' : ''}Trage pentru Merge · Dublu-click pentru redenumire"><span class="ds-sg-txt" contenteditable="false" spellcheck="false">${esc(cur.ws.title || 'Atelier')}</span>${hasJoint ? `<em class="ds-as-joint-tag">joint</em>` : ''}</td>`;
+          return `<td rowspan="${span}" class="ds-as-cell is-ws ${isSel ? 'is-sel' : ''} ${warnCls}" data-as-d="${d}" data-as-r="${r}" data-as-span="${span}" data-as-ws="${esc(cur.ws.id)}" style="background:${bg};color:${contrastText(bg)};" title="${cur.conflict ? 'Atenție: se suprapune cu un bloc general! ' : ''}${hasJoint ? jointLabel + ' · ' : ''}Trage pentru Merge · Dublu-click pentru redenumire"><span class="ds-sg-txt" contenteditable="false" spellcheck="false">${esc(cur.ws.title || 'Atelier')}</span>${hasJoint ? `<em class="ds-as-joint-tag">${esc(jointLabel)}</em>` : ''}</td>`;
         }
         if (cur.type === 'ws-empty') {
           const txt = span > 1 ? `+ Atelier (${rangeStr})` : '+';
@@ -1362,10 +1411,11 @@
     const w = findWorkshopById(activeWsId);
 
     canvas.querySelector('#dsAddWsBtn')?.addEventListener('click', () => {
-      createWorkshopForArea(areaObj.code, docState.icn.days[1] || docState.icn.days[0], '10:00-12:00');
+      const slot = findNextFreeWorkshopSlot(areaObj.code);
+      createWorkshopForArea(areaObj.code, slot.day, slot.time);
       renderCanvas();
       refreshAreaPillCounts(canvas);
-      toast(`Atelier adăugat în ${areaObj.code}!`, 'success');
+      toast(`Atelier adăugat în ${areaObj.code} (${slot.day.split(',')[0]}, ${slot.time}).`, 'success');
     });
 
     canvas.querySelector('#dsJumpBreakdownBtn')?.addEventListener('click', () => {
@@ -1393,16 +1443,34 @@
     });
 
     canvas.querySelector('#dsWsDaySel')?.addEventListener('change', e => {
-      w.day = e.target.value;
+      const nextDay = e.target.value;
+      const allAreas = [w.ownerArea, ...(w.jointAreas || [])];
+      const clash = findScheduleConflict(nextDay, w.time, allAreas, w.id);
+      if (clash) {
+        e.target.value = w.day;
+        return toast(`Nu se poate muta pe ${nextDay.split(',')[0]}: ${clash.area} are deja „${clash.ws.title}” (${clash.ws.time}).`, 'warn');
+      }
+      w.day = nextDay;
       save(true);
       renderCanvas();
     });
 
     const syncTime = () => {
-      const s = Number(canvas.querySelector('#dsWsStartSel')?.value ?? 4);
-      let e = Number(canvas.querySelector('#dsWsEndSel')?.value ?? 8);
+      const sSel = canvas.querySelector('#dsWsStartSel');
+      const eSel = canvas.querySelector('#dsWsEndSel');
+      const s = Number(sSel?.value ?? 4);
+      let e = Number(eSel?.value ?? 8);
       if (e <= s) e = Math.min(32, s + 1);
-      w.time = slotsToTimeRange(s, e);
+      const nextTime = slotsToTimeRange(s, e);
+      const allAreas = [w.ownerArea, ...(w.jointAreas || [])];
+      const clash = findScheduleConflict(w.day, nextTime, allAreas, w.id);
+      if (clash) {
+        const curTr = parseTimeRangeToSlots(w.time) || { start: 4, end: 8 };
+        if (sSel) sSel.value = String(curTr.start);
+        if (eSel) eSel.value = String(curTr.end);
+        return toast(`Conflict de orar: ${clash.area} are deja „${clash.ws.title}” (${clash.ws.time}).`, 'warn');
+      }
+      w.time = nextTime;
       save(true);
       renderCanvas();
     };
@@ -1420,6 +1488,10 @@
         } else {
           if (1 + w.jointAreas.length >= 5) {
             return toast('Maxim 5 arii pot participa la același atelier Joint.', 'warn');
+          }
+          const clash = findScheduleConflict(w.day, w.time, [code], w.id);
+          if (clash) {
+            return toast(`Joint blocat: ${code} are deja atelierul „${clash.ws.title}” pe ${w.day.split(',')[0]}, ${clash.ws.time}!`, 'warn');
           }
           w.jointAreas.push(code);
           toast(`Sincronizat Joint cu ${code}!`, 'success');
@@ -1488,8 +1560,6 @@
       const dayName = docState.icn.days[d];
       const removeRows = [];
       for (let r = asSel.lo; r <= asSel.hi; r++) removeRows.push(r);
-      updateAreaSplits(areaObj.code, d, [], removeRows);
-
       const rngStr = slotsToTimeRange(asSel.lo, asSel.hi + 1);
       const overlapping = getAreaWorkshops(areaObj.code).filter(w => {
         if (w.day !== dayName) return false;
@@ -1498,15 +1568,39 @@
       });
 
       if (!overlapping.length) {
+        const clash = findScheduleConflict(dayName, rngStr, [areaObj.code]);
+        if (clash) {
+          return toast(`Conflict: ${areaObj.code} are deja „${clash.ws.title}” (${clash.ws.time}).`, 'warn');
+        }
+        updateAreaSplits(areaObj.code, d, [], removeRows);
         createWorkshopForArea(areaObj.code, dayName, rngStr);
         toast(`Atelier creat & unit pe ${rngStr}!`, 'success');
       } else {
         const primary = overlapping[0];
+        const removed = overlapping.slice(1);
+        const jointInRemoved = removed.find(x => (x.jointAreas || []).length > 0 || x.ownerArea !== areaObj.code);
+        if (jointInRemoved) {
+          return toast(`Nu poți uni peste atelierul Joint „${jointInRemoved.title}” (${jointInRemoved.ownerArea}). Scoate-l din Joint sau ajustează-l separat.`, 'warn');
+        }
+        const removedIds = new Set(removed.map(x => x.id));
+        // Validate primary + ALL its Joint partners against every non-merged workshop!
+        const checkAreas = [primary.ownerArea, ...(primary.jointAreas || [])];
+        const trNew = parseTimeRangeToSlots(rngStr);
+        const partnerClash = (docState.icn.workshops || []).find(other => {
+          if (other.id === primary.id || removedIds.has(other.id) || other.day !== dayName) return false;
+          const otr = parseTimeRangeToSlots(other.time);
+          if (!otr || !(trNew.start < otr.end && otr.start < trNew.end)) return false;
+          const oa = [other.ownerArea, ...(other.jointAreas || [])];
+          return oa.some(c => checkAreas.includes(c));
+        });
+        if (partnerClash) {
+          const hitA = [partnerClash.ownerArea, ...(partnerClash.jointAreas || [])].find(c => checkAreas.includes(c));
+          return toast(`Nu se poate extinde: ${hitA} are deja „${partnerClash.title}” (${partnerClash.time}).`, 'warn');
+        }
+        updateAreaSplits(areaObj.code, d, [], removeRows);
         primary.time = rngStr;
         activeWsId = primary.id;
-        const removed = overlapping.slice(1);
         if (removed.length) {
-          const removedIds = new Set(removed.map(x => x.id));
           const snap = JSON.parse(JSON.stringify(removed));
           docState.icn.workshops = docState.icn.workshops.filter(x => !removedIds.has(x.id));
           if (typeof window.elsaUndoToast === 'function') {
