@@ -2002,6 +2002,10 @@
     return 'sistem';
   }
 
+  function isProtectedPage(p) {
+    return !p.editorKey && !p.builderDraft;
+  }
+
   function renderPagesList(container) {
     const canPub = canPublish();
     const cats = [
@@ -2009,25 +2013,32 @@
       { key: 'arii', label: 'Arii' },
       { key: 'proiecte', label: 'Proiecte' },
       { key: 'campanii', label: 'Campanii' },
-      { key: 'sistem', label: 'Sistem' }
+      { key: 'sistem', label: 'Sistem' },
+      { key: 'protejate', label: 'Protejate' }
     ];
     const visiblePages = state.pages.filter(p => canAccessPage(p));
     const filtered = activePageCat === 'all'
       ? visiblePages
-      : visiblePages.filter(p => classifyPageCategory(p) === activePageCat);
+      : activePageCat === 'protejate'
+        ? visiblePages.filter(isProtectedPage)
+        : visiblePages.filter(p => classifyPageCategory(p) === activePageCat);
     const isScopedPages = getAllowedPageAreas() !== '*';
 
     container.innerHTML = `
       <div class="cms-header-row">
         <div>
           <h1>Pagini Statice</h1>
-          <p class="muted small">${isScopedPages ? `Vezi și editezi strict paginile și campaniile asociate ariei ${esc(getAllowedPageAreas().join(', '))}.` : 'Paginile sunt grupate pe Arii, Proiecte, Campanii și Sistem ca Dashboard-ul să rămână curat.'}</p>
+          <p class="muted small">${isScopedPages ? `Vezi și editezi strict paginile și campaniile asociate ariei ${esc(getAllowedPageAreas().join(', '))}.` : 'Paginile sunt grupate pe Arii, Proiecte, Campanii, Sistem și Protejate ca Dashboard-ul să rămână curat.'}</p>
         </div>
         <button class="btn-primary" id="btnAddPage" type="button">+ Pagină nouă</button>
       </div>
       <div class="page-cat-tabs" role="tablist">
         ${cats.map(c => {
-          const cnt = c.key === 'all' ? visiblePages.length : visiblePages.filter(p => classifyPageCategory(p) === c.key).length;
+          const cnt = c.key === 'all'
+            ? visiblePages.length
+            : c.key === 'protejate'
+              ? visiblePages.filter(isProtectedPage).length
+              : visiblePages.filter(p => classifyPageCategory(p) === c.key).length;
           return `<button class="route-pill ${activePageCat === c.key ? 'is-active' : ''}" data-pg-cat="${c.key}" type="button">${c.label} (${cnt})</button>`;
         }).join('')}
       </div>
@@ -2035,21 +2046,26 @@
       <table class="list-table">
         <thead><tr><th>Titlu</th><th>URL</th><th>Categorie</th><th>Status</th><th></th></tr></thead>
         <tbody>
-          ${filtered.map(p => `
+          ${filtered.map(p => {
+            const prot = isProtectedPage(p);
+            const canModifyCampaign = !!p.builderDraft && canAccessPage(p);
+            return `
             <tr>
               <td><strong>${esc(p.title)}</strong></td>
               <td><code>${esc(p.slug || '—')}</code></td>
-              <td><span class="badge-soft">${esc(classifyPageCategory(p))}</span></td>
+              <td><span class="badge-soft">${prot ? 'protejat' : esc(classifyPageCategory(p))}</span></td>
               <td><span class="status-badge ${p.status}">${esc(p.status)}</span></td>
               <td style="text-align:right;">
-                <div class="panel-actions" style="justify-content:flex-end;gap:6px;">
-                  ${p.builderDraft ? `<button class="btn-secondary btn-sm" data-pg-preview="${p.id}" type="button">Preview</button>` : ''}
-                  ${p.builderDraft && p.status === 'draft' && canPub ? `<button class="btn-primary btn-sm" data-pg-publish="${p.id}" type="button">Publică live</button>` : ''}
-                  ${p.editorKey ? `<button class="btn-secondary btn-sm" data-open-editor="${p.editorKey}" type="button">Deschide editor</button>` : (!p.builderDraft ? '<span class="muted small">Protejat</span>' : '')}
+                <div class="panel-actions" style="justify-content:flex-end;gap:6px;flex-wrap:wrap;">
+                  ${canModifyCampaign ? `<button class="btn-secondary btn-sm" data-pg-preview="${p.id}" type="button">Editează</button>` : ''}
+                  ${canModifyCampaign && p.status === 'draft' && canPub ? `<button class="btn-primary btn-sm" data-pg-publish="${p.id}" type="button">Publică live</button>` : ''}
+                  ${canModifyCampaign ? `<button class="btn-danger btn-sm" data-pg-delete="${p.id}" type="button">Șterge</button>` : ''}
+                  ${p.editorKey ? `<button class="btn-secondary btn-sm" data-open-editor="${p.editorKey}" type="button">Deschide editor</button>` : ''}
+                  ${prot ? `<button class="btn-secondary btn-sm" data-pg-view="${p.id}" type="button">Vezi (read-only)</button>` : ''}
                 </div>
               </td>
-            </tr>
-          `).join('') || '<tr><td colspan="5" class="muted">Nicio pagină în această categorie.</td></tr>'}
+            </tr>`;
+          }).join('') || '<tr><td colspan="5" class="muted">Nicio pagină în această categorie.</td></tr>'}
         </tbody>
       </table>
       </div>
@@ -2070,6 +2086,38 @@
     container.querySelectorAll('[data-pg-publish]').forEach(b => b.addEventListener('click', () => {
       const pg = state.pages.find(x => x.id === b.dataset.pgPublish);
       publishDraftPageLive(pg, () => renderPagesList(container));
+    }));
+    container.querySelectorAll('[data-pg-delete]').forEach(b => b.addEventListener('click', () => {
+      const pg = state.pages.find(x => x.id === b.dataset.pgDelete);
+      if (!pg || !canAccessPage(pg)) return;
+      if (!confirm(`Ștergi definitiv pagina „${pg.title}” din consolă?`)) return;
+      state.pages = state.pages.filter(x => x.id !== pg.id);
+      addBackup(`Șters pagină: ${pg.title}`);
+      persist();
+      renderPagesList(container);
+      toast(`Pagina „${pg.title}” a fost ștearsă.`, 'success');
+    }));
+    container.querySelectorAll('[data-pg-view]').forEach(b => b.addEventListener('click', () => {
+      const pg = state.pages.find(x => x.id === b.dataset.pgView);
+      if (!pg) return;
+      const modal = document.getElementById('formModal');
+      const submitBtn = document.getElementById('formModalSubmit');
+      const formEl = document.getElementById('formModalForm');
+      const liveBase = (config.blogUrl || 'https://elsaromania.blogspot.com').replace(/\/$/, '');
+      const fullUrl = pg.slug ? (pg.slug.startsWith('http') ? pg.slug : `${liveBase}${pg.slug.startsWith('/') ? '' : '/'}${pg.slug}`) : liveBase;
+      document.getElementById('formModalTitle').textContent = `${pg.title} (Protejat · Doar citire)`;
+      document.getElementById('formModalFields').innerHTML = `
+        <p class="muted small" style="margin-bottom:10px;">Această pagină este protejată împotriva modificărilor manuale. Poți vizualiza conținutul mai jos fără opțiuni de editare.</p>
+        <div class="panel-actions" style="justify-content:space-between;margin-bottom:10px;">
+          <code style="font-size:12px;">${esc(pg.slug || '—')}</code>
+          <a class="btn-secondary btn-sm" href="${esc(fullUrl)}" target="_blank" rel="noopener">Deschide în tab nou ↗</a>
+        </div>
+        <iframe src="${esc(fullUrl)}" title="${esc(pg.title)}" style="width:100%;height:52vh;border:1px solid var(--border);border-radius:10px;background:#fff;"></iframe>
+      `;
+      submitBtn.classList.add('is-hidden');
+      formEl.onsubmit = e => { e.preventDefault(); modal.classList.add('is-hidden'); submitBtn.classList.remove('is-hidden'); };
+      modal.querySelectorAll('[data-close-modal="formModal"]').forEach(x => x.addEventListener('click', () => submitBtn.classList.remove('is-hidden'), { once: true }));
+      modal.classList.remove('is-hidden');
     }));
     container.querySelector('#btnAddPage').addEventListener('click', () => {
       pageBuilderDraft = null;
