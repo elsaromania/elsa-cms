@@ -382,7 +382,7 @@
       <div class="pm-header">
         <div>
           <h1>Management</h1>
-          <p class="muted small">Taskuri, jaloane și calendar comun al Biroului Național${overdueCount ? ` · <span class="pm-overdue-pill">${overdueCount} întârziate</span>` : ''}${pmState.settings.lastSyncAt ? ` · Ultimul sync: ${esc(pmState.settings.lastSyncAt)}` : ''}</p>
+          <p class="muted small">Organizarea taskurilor, activității și calendarul Biroului Național${overdueCount ? ` · <span class="pm-overdue-pill">${overdueCount} întârziate</span>` : ''}${pmState.settings.lastSyncAt ? ` · Ultimul sync: ${esc(pmState.settings.lastSyncAt)}` : ''}</p>
         </div>
         <div class="head-actions">
           <button class="btn-secondary btn-sm" id="pmCalCfgBtn" type="button" title="Configurează ID-ul Google Calendar al BN">Calendar BN</button>
