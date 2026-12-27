@@ -249,7 +249,7 @@
       note.innerHTML = html;
       note.classList.toggle('is-hidden', !html);
     }
-    document.querySelectorAll('#browserSidebarContextual [data-ds-page]').forEach(btn => {
+    document.querySelectorAll('#docsSidebar [data-ds-page]').forEach(btn => {
       const pgKey = btn.dataset.dsPage;
       const old = btn.querySelector('.ds-pg-rev');
       const html = pageRevBadgeChar(getReviewKey(docState.activeScope, pgKey));
@@ -3365,7 +3365,7 @@ ${areaSections}
   }
 
   function renderAll() {
-    const side = document.getElementById('browserSidebarContextual');
+    const side = document.getElementById('docsSidebar');
     if (side) renderSidebar(side);
     renderCanvas();
   }
@@ -3443,10 +3443,6 @@ ${areaSections}
 
   document.getElementById('dsFloatingTrashBtn')?.addEventListener('click', confirmDeleteCurrentDocument);
 
-  function openOrCreate() {
-    if (hasActiveDocument()) openStudio();
-    else openNewDocSetup();
-  }
 
   // ---------------- INTERACTIVE TUTORIAL (20 CRISP STEPS + DRAG CURSOR ANIMATION + DEMO JOINT CARD) ----------------
   const DS_ONB_PREFIX = 'elsa_docs_onb_done_';
@@ -3905,22 +3901,105 @@ ${areaSections}
 
   function openStudio() {
     docState.hasActiveDoc = true;
-    document.getElementById('browserSidebarDefault')?.classList.add('is-hidden');
-    document.getElementById('browserSidebarContextual')?.classList.remove('is-hidden');
-    document.getElementById('livePreviewIframe')?.classList.add('is-hidden');
-    document.getElementById('pageBuilderCanvas')?.classList.add('is-hidden');
-    document.getElementById('easyArticleCanvas')?.classList.add('is-hidden');
-    document.getElementById('docStudioCanvas')?.classList.remove('is-hidden');
-    try { localStorage.setItem('elsa_home_mode_v1', 'docs'); } catch (_) {}
+    window.elsaSwitchTab?.('docs', { fromDocs: true });
     window.elsaRefreshHomeDocButton?.();
     renderAll();
     startCollabSync();
     setTimeout(() => {
-      const dsVisible = !document.getElementById('docStudioCanvas')?.classList.contains('is-hidden');
+      const dsActive = document.getElementById('view-docs')?.classList.contains('is-active');
       const locked = document.body.classList.contains('is-locked');
-      if (dsVisible && !locked) startTutorial(false);
+      if (dsActive && !locked) startTutorial(false);
     }, 350);
   }
 
-  window.ELSA_DOCS = { open: openOrCreate, openStudio, renderAll, openNewDocSetup, hasActiveDocument, getActiveDocumentSummary, confirmDeleteCurrentDocument, syncWithDriveNow, startTutorial };
+  function openAreaPage(docAreaCode, pageKey = 'area-schedule') {
+    if (!hasActiveDocument()) {
+      openNewDocSetup();
+      return;
+    }
+    docState.activeTpl = 'icn';
+    if (docAreaCode === 'GENERAL') {
+      docState.activeScope = 'GENERAL';
+      docState.activeIcnPage = GENERAL_KEYS.has(pageKey) ? pageKey : 'covers';
+      docState.lastGeneralPage = docState.activeIcnPage;
+    } else {
+      const validArea = AREAS.some(a => a.code === docAreaCode) ? docAreaCode : 'BEE';
+      docState.activeScope = validArea;
+      docState.activeArea = validArea;
+      docState.activeIcnPage = AREA_KEYS.has(pageKey) ? pageKey : 'area-schedule';
+      docState.lastAreaPage = docState.activeIcnPage;
+    }
+    save(false, true);
+    openStudio();
+  }
+
+  function getHubSummary(docAreaCode) {
+    const active = hasActiveDocument();
+    const areaObj = AREAS.find(a => a.code === docAreaCode) || null;
+    const isRev = isDocReviewer();
+    const allProg = getApprovedPageProgress();
+    if (!active) {
+      return {
+        hasActiveDoc: false,
+        title: '',
+        edition: docState.icn.edition || '',
+        location: docState.icn.location || '',
+        docCode: docAreaCode,
+        wsCount: 0,
+        pages: [],
+        pagesApproved: 0,
+        pagesTotal: 3,
+        pendingJointRequests: [],
+        isReviewer: isRev,
+        allApproved: false,
+        allDone: allProg.done,
+        allTotal: allProg.total,
+        onlinePeersCount: onlinePeers.length
+      };
+    }
+    const targetCode = areaObj ? areaObj.code : 'BEE';
+    const pages = AREA_PAGES.map(p => {
+      const rev = getPageReview(getReviewKey(targetCode, p.key, 'icn'));
+      const status = rev?.status === 'approved' ? 'approved' : (rev?.modifiedAfterReview ? 'stale' : 'pending');
+      return { key: p.key, label: p.label.replace(/^\d+\.\s*/, ''), status };
+    });
+    const pendingJointRequests = areaObj ? getPendingJointRequestsFor(areaObj.code).map(r => {
+      const ws = findWorkshopById(r.wsId);
+      return {
+        id: r.id,
+        fromArea: r.fromArea || ws?.ownerArea || '?',
+        wsTitle: ws?.title || r.wsTitle || 'Atelier',
+        day: ws?.day || r.day || '',
+        time: ws?.time || r.time || ''
+      };
+    }) : [];
+    return {
+      hasActiveDoc: true,
+      title: getActiveDocumentSummary(),
+      edition: docState.icn.edition || '',
+      location: docState.icn.location || '',
+      docCode: targetCode,
+      wsCount: areaObj ? getAreaWorkshops(areaObj.code).length : 0,
+      pages,
+      pagesApproved: pages.filter(p => p.status === 'approved').length,
+      pagesTotal: pages.length,
+      pendingJointRequests,
+      isReviewer: isRev,
+      allApproved: allProg.total > 0 && allProg.done === allProg.total,
+      allDone: allProg.done,
+      allTotal: allProg.total,
+      onlinePeersCount: onlinePeers.length
+    };
+  }
+
+  function openOrCreate() {
+    if (hasActiveDocument()) openStudio();
+    else {
+      window.elsaSwitchTab?.('docs', { fromDocs: true });
+      renderAll();
+      openNewDocSetup();
+    }
+  }
+
+  window.ELSA_DOCS = { open: openOrCreate, openStudio, openAreaPage, getHubSummary, renderAll, openNewDocSetup, hasActiveDocument, getActiveDocumentSummary, confirmDeleteCurrentDocument, syncWithDriveNow, startTutorial };
 })();
