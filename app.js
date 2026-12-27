@@ -285,12 +285,16 @@
     const form = document.getElementById('formModalBody');
     document.getElementById('formModalTitle').textContent = title;
 
-    form.innerHTML = fields.map(f => {
+    form.innerHTML = fields.map((f, idx) => {
       if (f.type === 'select') {
         return `<label class="field"><span>${esc(f.label)}</span><select name="${esc(f.name)}">${f.options.map(o => `<option value="${esc(o.value)}" ${o.value === f.value ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}</select></label>`;
       }
       if (f.type === 'textarea') {
         return `<label class="field"><span>${esc(f.label)}</span><textarea class="compact" name="${esc(f.name)}" ${f.required ? 'required' : ''} placeholder="${esc(f.placeholder || '')}">${esc(f.value || '')}</textarea></label>`;
+      }
+      if (Array.isArray(f.datalist) && f.datalist.length) {
+        const dlId = `formModalDl_${idx}`;
+        return `<label class="field"><span>${esc(f.label)}</span><input type="${esc(f.type || 'text')}" name="${esc(f.name)}" list="${dlId}" value="${esc(f.value || '')}" ${f.required ? 'required' : ''} placeholder="${esc(f.placeholder || 'Alege sau scrie...')}" autocomplete="off" /><datalist id="${dlId}">${f.datalist.map(opt => `<option value="${esc(opt)}"></option>`).join('')}</datalist></label>`;
       }
       return `<label class="field"><span>${esc(f.label)}</span><input type="${esc(f.type || 'text')}" name="${esc(f.name)}" value="${esc(f.value || '')}" ${f.required ? 'required' : ''} placeholder="${esc(f.placeholder || '')}" /></label>`;
     }).join('') + `
@@ -1013,8 +1017,9 @@
 
     canvas.querySelector('#eaPickMediaBtn')?.addEventListener('click', () => {
       const modal = document.getElementById('formModal');
+      const form = document.getElementById('formModalBody');
       document.getElementById('formModalTitle').textContent = 'Alege din Biblioteca Media';
-      document.getElementById('formModalFields').innerHTML = `
+      form.innerHTML = `
         <p class="muted small" style="margin-bottom:10px;">Selectează o imagine salvată — descrierea (alt) și legenda/creditul foto se completează automat.</p>
         <div class="media-picker-grid">
           ${state.media.map(m => `
@@ -1025,14 +1030,13 @@
             </button>
           `).join('')}
         </div>
+        <div class="panel-actions" style="justify-content:flex-end;margin-top:10px;">
+          <button class="btn-secondary btn-sm" type="button" data-cancel-form>Închide</button>
+        </div>
       `;
-      const submitBtn = document.getElementById('formModalSubmit');
-      submitBtn.classList.add('is-hidden');
-      const closePicker = () => {
-        modal.classList.add('is-hidden');
-        submitBtn.classList.remove('is-hidden');
-      };
-      document.getElementById('formModalFields').querySelectorAll('[data-pick-media]').forEach(btn => {
+      const closePicker = () => modal.classList.add('is-hidden');
+      form.querySelector('[data-cancel-form]')?.addEventListener('click', closePicker);
+      form.querySelectorAll('[data-pick-media]').forEach(btn => {
         btn.addEventListener('click', () => {
           const m = state.media.find(x => x.id === btn.dataset.pickMedia);
           if (!m) return;
@@ -1045,9 +1049,7 @@
           toast('Imagine inserată cu metadatele salvate!', 'success');
         });
       });
-      const formEl = document.getElementById('formModalForm');
-      formEl.onsubmit = e => { e.preventDefault(); closePicker(); };
-      modal.querySelectorAll('[data-close-modal="formModal"]').forEach(x => x.addEventListener('click', () => submitBtn.classList.remove('is-hidden'), { once: true }));
+      form.onsubmit = e => { e.preventDefault(); closePicker(); };
       modal.classList.remove('is-hidden');
     });
 
@@ -2101,22 +2103,23 @@
       const pg = state.pages.find(x => x.id === b.dataset.pgView);
       if (!pg) return;
       const modal = document.getElementById('formModal');
-      const submitBtn = document.getElementById('formModalSubmit');
-      const formEl = document.getElementById('formModalForm');
+      const form = document.getElementById('formModalBody');
       const liveBase = (config.blogUrl || 'https://elsaromania.blogspot.com').replace(/\/$/, '');
       const fullUrl = pg.slug ? (pg.slug.startsWith('http') ? pg.slug : `${liveBase}${pg.slug.startsWith('/') ? '' : '/'}${pg.slug}`) : liveBase;
       document.getElementById('formModalTitle').textContent = `${pg.title} (Protejat · Doar citire)`;
-      document.getElementById('formModalFields').innerHTML = `
+      form.innerHTML = `
         <p class="muted small" style="margin-bottom:10px;">Această pagină este protejată împotriva modificărilor manuale. Poți vizualiza conținutul mai jos fără opțiuni de editare.</p>
         <div class="panel-actions" style="justify-content:space-between;margin-bottom:10px;">
           <code style="font-size:12px;">${esc(pg.slug || '—')}</code>
           <a class="btn-secondary btn-sm" href="${esc(fullUrl)}" target="_blank" rel="noopener">Deschide în tab nou ↗</a>
         </div>
         <iframe src="${esc(fullUrl)}" title="${esc(pg.title)}" style="width:100%;height:52vh;border:1px solid var(--border);border-radius:10px;background:#fff;"></iframe>
+        <div class="panel-actions" style="justify-content:flex-end;margin-top:10px;">
+          <button class="btn-secondary btn-sm" type="button" data-cancel-form>Închide</button>
+        </div>
       `;
-      submitBtn.classList.add('is-hidden');
-      formEl.onsubmit = e => { e.preventDefault(); modal.classList.add('is-hidden'); submitBtn.classList.remove('is-hidden'); };
-      modal.querySelectorAll('[data-close-modal="formModal"]').forEach(x => x.addEventListener('click', () => submitBtn.classList.remove('is-hidden'), { once: true }));
+      form.querySelector('[data-cancel-form]')?.addEventListener('click', () => modal.classList.add('is-hidden'));
+      form.onsubmit = e => { e.preventDefault(); modal.classList.add('is-hidden'); };
       modal.classList.remove('is-hidden');
     }));
     container.querySelector('#btnAddPage').addEventListener('click', () => {
@@ -2622,16 +2625,13 @@
     if (!mediaItem) return;
     const modal = document.getElementById('formModal');
     const titleEl = document.getElementById('formModalTitle');
-    const fieldsEl = document.getElementById('formModalFields');
-    const submitBtn = document.getElementById('formModalSubmit');
-    const formEl = document.getElementById('formModalForm');
+    const form = document.getElementById('formModalBody');
 
     const folders = Array.from(new Set([...(state.folders || []), mediaItem.folder].filter(Boolean)));
     const curFolder = mediaItem.folder || folders[0] || 'Articole 2026';
 
     titleEl.textContent = titleOverride;
-    submitBtn.classList.remove('is-hidden');
-    fieldsEl.innerHTML = `
+    form.innerHTML = `
       <label class="field">
         <span>Legendă / Credit foto (se inserează automat în articole)</span>
         <input type="text" id="mmCaption" value="${esc(mediaItem.caption || '')}" placeholder="ex: Foto: Marketing ELSA România" />
@@ -2651,21 +2651,26 @@
         <span>Nume categorie nouă</span>
         <input type="text" id="mmNewFolderInput" placeholder="ex: Conferințe 2027" />
       </label>
+      <div class="panel-actions" style="justify-content:flex-end;margin-top:4px;">
+        <button class="btn-secondary btn-sm" type="button" data-cancel-form>Anulează</button>
+        <button class="btn-primary btn-sm" type="submit">Salvează</button>
+      </div>
     `;
 
-    const sel = fieldsEl.querySelector('#mmFolderSelect');
-    const newWrap = fieldsEl.querySelector('#mmNewFolderWrap');
-    const newInp = fieldsEl.querySelector('#mmNewFolderInput');
+    const sel = form.querySelector('#mmFolderSelect');
+    const newWrap = form.querySelector('#mmNewFolderWrap');
+    const newInp = form.querySelector('#mmNewFolderInput');
     sel.addEventListener('change', () => {
       const isNew = sel.value === '__NEW__';
       newWrap.classList.toggle('is-hidden', !isNew);
       if (isNew) newInp.focus();
     });
+    form.querySelector('[data-cancel-form]').addEventListener('click', () => modal.classList.add('is-hidden'));
 
-    formEl.onsubmit = e => {
+    form.onsubmit = e => {
       e.preventDefault();
-      mediaItem.caption = fieldsEl.querySelector('#mmCaption').value.trim();
-      mediaItem.alt = fieldsEl.querySelector('#mmAlt').value.trim();
+      mediaItem.caption = form.querySelector('#mmCaption').value.trim();
+      mediaItem.alt = form.querySelector('#mmAlt').value.trim();
       if (sel.value === '__NEW__') {
         const added = newInp.value.trim();
         if (added) {
