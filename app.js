@@ -3084,10 +3084,7 @@
   }
 
   document.getElementById('openAdminBtn').addEventListener('click', () => openAdminModal('users'));
-  document.getElementById('openThemeFromAccountBtn')?.addEventListener('click', () => {
-    document.getElementById('accountModal')?.classList.add('is-hidden');
-    window.ELSA_THEMES?.openModal();
-  });
+  document.getElementById('openThemeTopbarBtn')?.addEventListener('click', () => window.ELSA_THEMES?.openModal());
   document.querySelectorAll('[data-admin-tab]').forEach(b => b.addEventListener('click', () => openAdminModal(b.dataset.adminTab)));
   document.querySelectorAll('[data-close-modal]').forEach(b => b.addEventListener('click', () => document.getElementById(b.dataset.closeModal).classList.add('is-hidden')));
 
@@ -3176,11 +3173,13 @@
             </button>
           `).join('')}
         </div>
-        <button class="btn-secondary btn-full" id="quickInviteAsstBtn" type="button" style="margin-top:8px;">+ Invită asistent</button>
       `
       : `<div class="account-card is-active"><div class="account-card-left"><span class="avatar-circle">${renderAvatarHtml(getActiveUser())}</span><div><strong>${esc(getActiveUser().name)}</strong><div class="muted small">${esc(getActiveUser().email)}</div></div></div><span class="badge-soft">${esc(getActiveUser().role)}</span></div>`)
-      + `<button class="btn-secondary btn-full" id="replayTutorialBtn" type="button" style="margin-top:6px;">Reia tutorialul de setup</button>`
-      + `<button class="btn-danger btn-full" id="logoutGoogleBtn" type="button" style="margin-top:6px;">Deconectează-te (Sign out)</button>`;
+      + `<div class="account-footer-bar">
+          ${canSwitch ? '<button class="btn-secondary btn-sm" id="quickInviteAsstBtn" type="button">+ Invită</button>' : ''}
+          <button class="btn-secondary btn-sm" id="replayTutorialBtn" type="button">Tutorial</button>
+          <button class="btn-danger btn-sm" id="logoutGoogleBtn" type="button">Sign out</button>
+        </div>`;
 
     list.querySelector('#reconnectGoogleQuickBtn')?.addEventListener('click', async () => {
       try {
