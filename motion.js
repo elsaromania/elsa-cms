@@ -208,7 +208,7 @@
       // Skip noise mutations inside large schedule grids, A4 pages, text editors, or our own indicator pill
       for (const m of muts) {
         const t = m.target;
-        if (t && t.closest && t.closest('.ds-sched-grid, .ds-a4-text, .ds-pages-stack, .motion-tab-indicator')) continue;
+        if (t && t.closest && t.closest('.ds-sched-grid, .ds-sg-layout, .ds-sg-inspector, .ds-a4-text, .ds-pages-stack, .motion-tab-indicator')) continue;
         schedule();
         return;
       }
