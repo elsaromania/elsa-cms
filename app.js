@@ -155,6 +155,12 @@
     if (scConnectBtn) scConnectBtn.classList.toggle('is-hidden', !showApi);
     const adminBtn = document.getElementById('openAdminBtn');
     if (adminBtn) adminBtn.classList.toggle('is-hidden', !showApi);
+    // 2b. Butonul „!” (Cere funcționalitate / Raportează bug) — vizibil tuturor mai puțin Marketing
+    const fbBtn = document.getElementById('openFeedbackBtn');
+    if (fbBtn) {
+      const curEmail = (getActiveUser()?.email || '').toLowerCase().trim();
+      fbBtn.classList.toggle('is-hidden', curEmail === 'marketing@ro.elsa.org');
+    }
 
     // 4. CMS sidebar collections + ascundere automată a grupurilor goale
     const sideWrap = document.getElementById('cmsSide-collections');
@@ -3450,6 +3456,42 @@
   }
 
   document.getElementById('openAdminBtn').addEventListener('click', () => openAdminModal('users'));
+  document.getElementById('openFeedbackBtn')?.addEventListener('click', () => {
+    const modal = document.getElementById('formModal');
+    const form = document.getElementById('formModalBody');
+    if (!modal || !form) return;
+    modal.querySelector('.modal-dialog')?.classList.remove('pm-task-dialog');
+    document.getElementById('formModalTitle').textContent = 'Feedback platformă';
+    const area = getActiveAreaInfo();
+    const u = getActiveUser();
+    const fromLabel = (u?.name && u.name.trim()) ? `${area.label}` : area.label;
+    form.innerHTML = `
+      <label class="field"><span>Tip mesaj</span>
+        <select id="fbKindSel">
+          <option value="feature">Cere o funcționalitate</option>
+          <option value="bug">Raportează un bug</option>
+        </select>
+      </label>
+      <label class="field"><span>Detalii</span>
+        <textarea id="fbMsgInp" rows="4" placeholder="Descrie ce ai vrea să vezi în platformă sau problema întâlnită..." required></textarea>
+      </label>
+      <div class="panel-actions" style="justify-content:flex-end;gap:8px;margin-top:10px;">
+        <button class="btn-secondary btn-sm" type="button" data-fb-cancel>Anulează</button>
+        <button class="btn-primary btn-sm" type="submit">Trimite</button>
+      </div>`;
+    form.querySelector('[data-fb-cancel]')?.addEventListener('click', () => modal.classList.add('is-hidden'));
+    form.onsubmit = e => {
+      e.preventDefault();
+      const kind = form.querySelector('#fbKindSel').value;
+      const msg = (form.querySelector('#fbMsgInp').value || '').trim();
+      if (!msg) return;
+      window.ELSA_DOCS?.appendFeedbackNote?.({ kind, message: msg, fromLabel });
+      modal.classList.add('is-hidden');
+      toast(kind === 'bug' ? 'Bug trimis către Marketing (Bug Reports).' : 'Cerere trimisă către Marketing (Requested Features).', 'success');
+    };
+    modal.classList.remove('is-hidden');
+    setTimeout(() => form.querySelector('#fbMsgInp')?.focus(), 40);
+  });
   document.querySelectorAll('[data-admin-tab]').forEach(b => b.addEventListener('click', () => openAdminModal(b.dataset.adminTab)));
   document.querySelectorAll('[data-close-modal]').forEach(b => b.addEventListener('click', () => document.getElementById(b.dataset.closeModal).classList.add('is-hidden')));
 
