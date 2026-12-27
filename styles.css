@@ -3665,7 +3665,7 @@ html[data-theme-mode="light"] .code, html[data-theme-mode="light"] code {
 .ds-as-cell.is-ws.is-sel { box-shadow: inset 0 0 0 2.5px #092F87 !important; }
 .ds-as-cell.is-ws.is-conflict { box-shadow: inset 0 0 0 2px #dc2626 !important; }
 .ds-as-cell.is-ws.is-editing .ds-sg-txt { outline: none; background: rgba(255,255,255,0.82); color: #0f172a; padding: 1px 4px; border-radius: 3px; user-select: text; }
-.ds-as-joint-tag { display: block; font-size: 9px; font-weight: 600; opacity: 0.72; line-height: 1; margin-top: 1px; }
+.ds-as-joint-tag { display: block; font-size: 9.5px; font-weight: 600; opacity: 0.85; line-height: 1.15; margin-top: 2px; font-style: italic; }
 .ds-as-cell.is-ws-empty { background: rgba(255, 188, 133, 0.24); color: #9a3412; font-style: italic; font-size: 10px; cursor: pointer; transition: background 0.12s; }
 .ds-as-cell.is-ws-empty:hover { background: rgba(255, 188, 133, 0.45); }
 .ds-as-cell.is-free-slot { background: #ffffff; cursor: pointer; }
@@ -3688,6 +3688,13 @@ html[data-theme-mode="light"] .code, html[data-theme-mode="light"] code {
 }
 .ds-joint-chip:hover { color: var(--text-primary); border-color: var(--elsa-blue); }
 .ds-joint-chip.is-on { background: var(--elsa-blue); color: #ffffff; border-color: var(--elsa-blue); }
+.ds-joint-chip.is-busy {
+  opacity: 0.5;
+  border-style: dashed;
+  border-color: #ef4444;
+  text-decoration: line-through;
+  cursor: not-allowed;
+}
 
 /* Covers 12-slot uploader (Faza 2) */
 .ds-phase-banner { background: var(--bg-panel); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 14px 16px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
