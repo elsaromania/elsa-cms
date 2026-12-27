@@ -3721,6 +3721,9 @@
   function clearOnbHighlight() {
     document.querySelectorAll('.onb-highlight').forEach(el => el.classList.remove('onb-highlight'));
     document.getElementById('ghostCursorDemo')?.remove();
+    document.querySelectorAll('.ds-demo-cursor, .ds-demo-sel-box, .ds-jr-card.is-demo').forEach(el => el.remove());
+    document.querySelectorAll('.is-jr-hover').forEach(el => el.classList.remove('is-jr-hover'));
+    document.querySelectorAll('.is-jr-time-hover').forEach(el => el.classList.remove('is-jr-time-hover'));
   }
 
   function showGhostCursorDemo() {
@@ -3884,6 +3887,7 @@
         }
         positionCoachCard(visibleTarget, step.preferSide || '');
         if (step.ghostCursorDemo) showGhostCursorDemo();
+        if (typeof step.afterShow === 'function') step.afterShow(visibleTarget);
       }, 110);
     });
   }
