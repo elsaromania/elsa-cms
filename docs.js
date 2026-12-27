@@ -3092,6 +3092,162 @@ ${areaSections}
     else openNewDocSetup();
   }
 
+  // ---------------- ULTRA-THOROUGH 16-STEP INTERACTIVE TUTORIAL (MATERIALE DE LUCRU) ----------------
+  const DS_ONB_PREFIX = 'elsa_docs_onb_done_';
+
+  function buildDocTutorialSteps() {
+    const jump = (scope, page) => {
+      docState.activeScope = scope;
+      if (scope !== 'GENERAL') docState.activeArea = scope;
+      docState.activeIcnPage = page;
+      renderAll();
+    };
+    const ensureDemoAreaWs = () => {
+      const hasBee = getAreaWorkshops('BEE').length > 0;
+      if (!hasBee) {
+        const firstWithWs = AREAS.find(a => getAreaWorkshops(a.code).length > 0);
+        return firstWithWs ? firstWithWs.code : 'BEE';
+      }
+      return 'BEE';
+    };
+
+    return [
+      {
+        badge: 'Materiale · 1/16',
+        title: 'Bun venit în Editorul Materialelor de Lucru',
+        body: 'De aici pregătește întreg Biroul Național materialele ICN direct pe format A4 real — fără Canva, fără PowerPoint și fără tabele rupte.\n\nTot ce editezi se salvează automat în Google Drive și se sincronizează cu ceilalți 10 membri BN.',
+        tip: 'Sfat: poți ieși oricând cu „Sari peste” și poți redeschide acest ghid complet apăsând pe butonul „?” din colțul dreapta-jos.',
+        selector: null
+      },
+      {
+        badge: 'Materiale · 2/16',
+        title: 'Bara de sus: General și cele 11 Arii',
+        body: 'Apasă „General” pentru paginile comune întregului eveniment (coperți, program general, scrisoare deschidere, informații ICN, lista atelierelor).\n\nApasă orice cod de arie (BEE → PR) pentru a lucra strict pe paginile ei. Cifra gri arată câte ateliere are aria; bulina galbenă arată că aria are cereri de Joint primite care așteaptă răspuns.',
+        selector: '.ds-area-pills',
+        beforeShow: () => jump('GENERAL', 'covers')
+      },
+      {
+        badge: 'Materiale · 3/16',
+        title: 'Zoom, Export PDF A4 și Google Docs',
+        body: '• „− / % / + / Fit” (sau Ctrl + Scroll): mărești foaia pentru editare fină sau revii instant la „Fit” ca să vezi toată pagina A4 pe ecran.\n• „Print / PDF ↗”: generează PDF-ul complet A4 cu toate cele 12 coperți, orarele, scrisorile și atelierele în ordine exactă.\n• „Google Docs ↗”: creează sau deschide varianta în Google Docs într-un tab nou (fără lag în browser).',
+        tip: 'Dacă browserul blochează fereastra la Print / PDF, permite pop-up-urile pentru acest site din bara de adrese.',
+        selector: '.ds-strip-actions'
+      },
+      {
+        badge: 'Materiale · 4/16',
+        title: 'Ediția și Locația evenimentului (Antet global)',
+        body: 'Doar în tab-ul „General” apar câmpurile Ediție (ex: LVIII) și Locație (ex: BUZIAȘ). Modifică-le o singură dată aici și se actualizează automat pe antetul fiecărei pagini A4 din întregul document.',
+        selector: '.ds-side-meta-grid',
+        beforeShow: () => jump('GENERAL', 'covers')
+      },
+      {
+        badge: 'Materiale · 5/16',
+        title: 'Meniul din stânga se adaptează automat',
+        body: 'Când ești pe „General”, vezi cele 6 secțiuni comune (1–6). Când selectezi o arie (ex: BEE, AA, MKT), aici rămân strict cele 3 pagini ale ei: 1. Orar arie, 2. Scrisoare arie și 3. Breakdown ateliere.',
+        selector: '.ds-page-nav',
+        beforeShow: () => jump('GENERAL', 'covers')
+      },
+      {
+        badge: 'Materiale · 6/16',
+        title: '1. Coperți (12 sloturi centralizate)',
+        body: 'Aici încarci coperta principală a evenimentului și cele 11 coperți de arie (click sau drag & drop direct pe chenar).\n\nImaginile se păstrează la calitate originală (fără compresie WebP) și se urcă în Google Drive (ELSA_CMS_DATA/covers/) ca să le vadă toată echipa și să intre automat în PDF-ul final.',
+        tip: 'Atenție: încarcă coperțile doar când ești conectat cu Google (bulina verde jos în stânga), altfel fișierele mari rămân doar pe calculatorul tău.',
+        selector: '.ds-covers-grid',
+        beforeShow: () => jump('GENERAL', 'covers')
+      },
+      {
+        badge: 'Materiale · 7/16',
+        title: '2. Program General (08:00–00:00)',
+        body: '• Click și tragi vertical peste mai multe ore (sau Shift+Click) → „Merge” unește celulele; „Unmerge” le separă din nou (păstrând textul în prima celulă).\n• Alege un „Preset rapid” sau scrie textul direct în câmpul live (ori dublu-click pe tabel).\n• Titlurile zilelor sunt editabile sus în tabel — dacă redenumești o zi, atelierele din ea se mută automat!\n• „Culori unitare” schimbă culorile simultan în toate cele 11 orare de arie.',
+        disclaimer: 'Regulă esențială: ariile își pot pune ateliere DOAR în ferestrele setate la categoria „Ateliere” (portocaliu) în Program General.',
+        selector: '.ds-sg-inspector',
+        beforeShow: () => jump('GENERAL', 'general-schedule')
+      },
+      {
+        badge: 'Materiale · 8/16',
+        title: '3. Scrisoare de deschidere & semnătură',
+        body: 'Dai click oriunde pe foaia A4 și scrii direct — fără casete de redimensionat. În dreapta ai formatare rapidă (B / I / U / • Listă), butonul „↑ Încarcă semnătură” (PNG transparent, calitate originală) și „↺ Restabilește textul template” dacă vrei să o iei de la zero.',
+        selector: '.ds-sg-inspector',
+        beforeShow: () => jump('GENERAL', 'letter')
+      },
+      {
+        badge: 'Materiale · 9/16',
+        title: '4–5. Ce este ICN? & ELSA Spirit / Regulile',
+        body: 'Aceste pagini sunt deja pre-populate cu textul oficial și formatarea exactă din template (inclusiv regulile de degete și ordinea de prioritate 1 → 4). Poți modifica orice frază direct pe pagină dacă apar schimbări de regulament.',
+        selector: '.ds-a4-frame',
+        beforeShow: () => jump('GENERAL', 'info-spirit')
+      },
+      {
+        badge: 'Materiale · 10/16',
+        title: '6. Lista atelierelor (toate cele 11 arii)',
+        body: 'Aici apare lista oficială a coordonatorilor. Apasă „↻ Preia numele din National Board” ca să completezi automat numele din CMS, sau dă click direct pe orice nume din foaie ca să îl corectezi pe loc.',
+        selector: '.ds-sg-inspector',
+        beforeShow: () => jump('GENERAL', 'areas-list')
+      },
+      {
+        badge: 'Materiale · 11/16',
+        title: '1. Orar arie (organizare pe sloturi de 30 min)',
+        body: 'Blocurile generale (mese, plenare, party, sosire, plecare) sunt preluate și protejate automat — nu le poți strica din greșeală.\n\nÎn sloturile portocalii de „Ateliere”:\n• Click pe un bloc → „Unmerge” îl împarte în bucăți de 30 min.\n• Tragi vertical peste sloturi libere → „Merge” le unește într-un atelier.\n• Dublu-click pe un slot liber creează un atelier nou; dublu-click pe un atelier existent îi schimbă titlul direct pe tabel.',
+        tip: 'Nu poți muta un atelier peste Plenară, Prânz sau alt bloc general — orele blocate sunt dezactivate automat în dropdown-uri.',
+        selector: '.ds-sched-grid',
+        beforeShow: () => jump(ensureDemoAreaWs(), 'area-schedule')
+      },
+      {
+        badge: 'Materiale · 12/16',
+        title: '2. Scrisoare arie & semnătură proprie',
+        body: 'Fiecare arie are propria pagină A4 de scrisoare cu același layout unitar. Editezi textul direct pe pagină, încarci semnătura ta PNG transparentă și poți corecta numele și funcția dedesubt.',
+        selector: '.ds-sg-inspector',
+        beforeShow: () => jump(ensureDemoAreaWs(), 'area-letter')
+      },
+      {
+        badge: 'Materiale · 13/16',
+        title: '3. Breakdown ateliere (paginare automată)',
+        body: 'Scrii titlul, „Scop:” și „Mijloace:” direct pe foaia A4 curată (fără chenar gri). La „Mijloace”, tasta Enter adaugă următorul rând cu bulină.\n\nSistemul paginează automat: maxim 2 ateliere / pagină, iar o zi nouă începe mereu pe o pagină nouă. Oricine din BN poate vedea și corecta și atelierele altor arii (primești avertisment portocaliu când editezi un atelier coordonat de altă arie).',
+        selector: '.ds-bd-stack',
+        beforeShow: () => jump(ensureDemoAreaWs(), 'breakdown')
+      },
+      {
+        badge: 'Materiale · 14/16',
+        title: 'Ateliere Joint (max 5 arii) & Cereri primite',
+        body: '• Apasă o arie liberă → atelierul apare instant în orarul și breakdown-ul ambelor arii, cu toate ariile afișate sub titlu.\n• Dacă aria are chenar galben punctat, e deja ocupată la acea oră! Click trimite o cerere de Joint (⏳).\n• Colegul primește o bulină galbenă sus și cardul „Cereri Joint primite”: la hover vede exact intervalul evidențiat pe orar, iar „Acceptă” înlocuiește atelierul vechi (cu Undo) sau „Refuză” închide cererea.',
+        selector: '.ds-joint-box',
+        beforeShow: () => jump(ensureDemoAreaWs(), 'area-schedule')
+      },
+      {
+        badge: 'Materiale · 15/16',
+        title: 'Sincronizare live cu echipa & prezență',
+        body: 'Bulina verde „Salvat Drive · HH:MM” confirmă că modificările sunt salvate în folderul comun ELSA_CMS_DATA. Ceilalți membri le primesc automat la ~12 secunde — sau instant când apeși „↻”. Tot aici apare lista „Online:” cu colegii activi chiar acum.',
+        tip: 'Dacă vezi „Token expirat — reconectează”, apasă pe numele tău sus → Sign out → Conectează-te cu Google. Important: folderul ELSA_CMS_DATA trebuie partajat ca Editor cu toate cele 11 adrese BN.',
+        selector: '#dsSyncStatusWrap'
+      },
+      {
+        badge: 'Materiale · 16/16',
+        title: 'Ștergere document & Ajutor rapid',
+        body: '• Coșul de gunoi roșu șterge Materialele de lucru curente doar după confirmare explicită, apoi te întoarce pe Homepage (unde butonul redevine „Document nou”).\n• Butonul „?” redeschide oricând acest ghid pas cu pas oriunde te-ai afla în editor.',
+        selector: '#dsFloatingTrashBtn'
+      }
+    ];
+  }
+
+  function startTutorial(force = false) {
+    const user = window.getElsaActiveUser?.() || {};
+    const key = DS_ONB_PREFIX + (user.email || 'anon').toLowerCase();
+    if (!force && localStorage.getItem(key) === '1') return;
+    if (typeof window.runCustomCoachTutorial !== 'function') return;
+
+    const prevScope = docState.activeScope;
+    const prevArea = docState.activeArea;
+    const prevPage = docState.activeIcnPage;
+
+    window.runCustomCoachTutorial(buildDocTutorialSteps(), () => {
+      try { localStorage.setItem(key, '1'); } catch (_) {}
+      docState.activeScope = prevScope;
+      docState.activeArea = prevArea;
+      docState.activeIcnPage = prevPage;
+      renderAll();
+    });
+  }
+
   function openStudio() {
     docState.hasActiveDoc = true;
     document.getElementById('browserSidebarDefault')?.classList.add('is-hidden');
@@ -3104,7 +3260,12 @@ ${areaSections}
     window.elsaRefreshHomeDocButton?.();
     renderAll();
     startCollabSync();
+    setTimeout(() => {
+      const dsVisible = !document.getElementById('docStudioCanvas')?.classList.contains('is-hidden');
+      const locked = document.body.classList.contains('is-locked');
+      if (dsVisible && !locked) startTutorial(false);
+    }, 350);
   }
 
-  window.ELSA_DOCS = { open: openOrCreate, openStudio, renderAll, openNewDocSetup, hasActiveDocument, getActiveDocumentSummary, confirmDeleteCurrentDocument, syncWithDriveNow };
+  window.ELSA_DOCS = { open: openOrCreate, openStudio, renderAll, openNewDocSetup, hasActiveDocument, getActiveDocumentSummary, confirmDeleteCurrentDocument, syncWithDriveNow, startTutorial };
 })();
