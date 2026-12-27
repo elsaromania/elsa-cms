@@ -3236,14 +3236,155 @@ html.theme-transitioning .theme-preset-card {
   border-radius: var(--radius-sm);
 }
 
-/* Light-mode surface polish */
+/* Light-mode surface, button, badge & visual hierarchy audit (WCAG AA+) */
+html[data-theme-mode="light"] .topbar {
+  box-shadow: 0 1px 0 rgba(15, 23, 42, 0.06);
+}
+html[data-theme-mode="light"] .tab-btn.tab-write {
+  color: var(--elsa-blue);
+  background: rgba(13, 153, 255, 0.1);
+  border: 1px solid rgba(13, 153, 255, 0.22);
+}
+html[data-theme-mode="light"] .tab-btn.tab-write.is-active {
+  background: var(--elsa-blue);
+  color: var(--elsa-on-accent, #ffffff);
+  border-color: var(--elsa-blue);
+}
+html[data-theme-mode="light"] .motion-tab-indicator {
+  background: #ffffff;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.1), inset 0 0 0 1px rgba(15, 23, 42, 0.08);
+}
+html[data-theme-mode="light"] #pmScopeSwitch.has-motion-indicator .motion-tab-indicator {
+  background: rgba(13, 153, 255, 0.13);
+  box-shadow: inset 0 0 0 1px var(--elsa-blue);
+}
+html[data-theme-mode="light"] .route-pill {
+  background: #ffffff;
+  color: #334155;
+  border-color: #d5dce6;
+}
+html[data-theme-mode="light"] .route-pill:hover {
+  background: #eef2f7;
+  color: #0f172a;
+}
+html[data-theme-mode="light"] .route-pill.is-active {
+  background: rgba(13, 153, 255, 0.12);
+  border-color: var(--elsa-blue);
+  color: var(--elsa-blue);
+  font-weight: 600;
+}
+html[data-theme-mode="light"] .group-label {
+  color: #64748b;
+  border-top-color: rgba(15, 23, 42, 0.08);
+}
+html[data-theme-mode="light"] .shortcut-btn {
+  background: #ffffff;
+  border-color: #dce2ec;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+html[data-theme-mode="light"] .shortcut-btn:hover {
+  background: #f1f5f9;
+  border-color: #cbd5e1;
+}
+html[data-theme-mode="light"] .shortcut-btn .shortcut-icon {
+  background: rgba(15, 23, 42, 0.06);
+  color: #0f172a;
+}
+html[data-theme-mode="light"] .shortcut-btn.is-primary {
+  background: linear-gradient(135deg, var(--elsa-blue) 0%, var(--elsa-blue-hover) 100%);
+  border-color: transparent;
+  box-shadow: 0 4px 12px rgba(10, 48, 135, 0.2);
+}
+html[data-theme-mode="light"] .shortcut-btn.is-primary strong,
+html[data-theme-mode="light"] .shortcut-btn.is-primary small,
+html[data-theme-mode="light"] .shortcut-btn.is-primary .shortcut-icon {
+  color: var(--elsa-on-accent, #ffffff);
+}
+html[data-theme-mode="light"] .shortcut-btn.is-primary .shortcut-icon {
+  background: rgba(255, 255, 255, 0.2);
+}
+html[data-theme-mode="light"] .shortcut-btn.is-primary small { opacity: 0.9; }
+html[data-theme-mode="light"] .btn-secondary {
+  background: #ffffff;
+  color: #0f172a;
+  border-color: #cbd5e1;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+html[data-theme-mode="light"] .btn-secondary:hover:not(:disabled) {
+  background: #f1f5f9;
+  border-color: #94a3b8;
+}
+html[data-theme-mode="light"] .btn-danger {
+  background: rgba(220, 38, 38, 0.08);
+  color: #b91c1c;
+  border-color: rgba(220, 38, 38, 0.28);
+}
+html[data-theme-mode="light"] .btn-danger:hover:not(:disabled) {
+  background: rgba(220, 38, 38, 0.15);
+}
+html[data-theme-mode="light"] .badge-soft,
+html[data-theme-mode="light"] .count-chip {
+  background: rgba(15, 23, 42, 0.07);
+  color: #334155;
+}
+html[data-theme-mode="light"] .pm-gcal-chip {
+  background: rgba(16, 185, 129, 0.12);
+  color: #047857;
+  border-color: rgba(16, 185, 129, 0.35);
+}
+html[data-theme-mode="light"] .pm-overdue-pill,
+html[data-theme-mode="light"] .pm-due.is-overdue {
+  color: #b91c1c;
+}
+html[data-theme-mode="light"] .pm-modal-complete-btn.is-done {
+  background: rgba(16, 185, 129, 0.14);
+  color: #047857;
+  border-color: rgba(16, 185, 129, 0.45);
+}
+html[data-theme-mode="light"] .preview-canvas {
+  background-image: radial-gradient(rgba(15, 23, 42, 0.08) 1px, transparent 1px);
+}
+html[data-theme-mode="light"] .preview-frame {
+  box-shadow: 0 12px 36px rgba(15, 23, 42, 0.12);
+  border-color: #d5dce6;
+}
 html[data-theme-mode="light"] .pm-list-head:hover,
-html[data-theme-mode="light"] .pm-list-row:hover { background: rgba(15, 23, 42, 0.04); }
-html[data-theme-mode="light"] .pm-list-group.is-open .pm-list-head { background: rgba(15, 23, 42, 0.03); }
+html[data-theme-mode="light"] .pm-list-row:hover,
+html[data-theme-mode="light"] .pm-tl-group-head:hover { background: rgba(15, 23, 42, 0.04); }
+html[data-theme-mode="light"] .pm-list-group.is-open .pm-list-head,
+html[data-theme-mode="light"] .pm-tl-head-row,
+html[data-theme-mode="light"] .pm-cal-dow,
+html[data-theme-mode="light"] .pm-week-head { background: rgba(15, 23, 42, 0.03); }
+html[data-theme-mode="light"] .pm-list-row { border-bottom-color: rgba(15, 23, 42, 0.06); }
 html[data-theme-mode="light"] .pm-modal-props { background: rgba(15, 23, 42, 0.035); }
 html[data-theme-mode="light"] .pm-cal-cell.is-empty { background: rgba(15, 23, 42, 0.04); }
 html[data-theme-mode="light"] .pm-cal-event { color: #0f172a; }
-html[data-theme-mode="light"] code { background: rgba(15, 23, 42, 0.07); color: #1e293b; }
+html[data-theme-mode="light"] .pm-card {
+  background: #ffffff;
+  border-color: #dce2ec;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+}
+html[data-theme-mode="light"] .pm-card:hover { box-shadow: 0 8px 20px rgba(15, 23, 42, 0.1); }
+html[data-theme-mode="light"] .pm-tl-bar-date { color: #ffffff; text-shadow: 0 1px 2px rgba(0,0,0,0.28); }
+html[data-theme-mode="light"] .pm-tl-day.is-today { color: var(--elsa-blue); background: rgba(13, 153, 255, 0.14); }
+html[data-theme-mode="light"] .modal-backdrop { background: rgba(15, 23, 42, 0.35); }
+html[data-theme-mode="light"] .modal-dialog { box-shadow: 0 24px 60px rgba(15, 23, 42, 0.18); }
+html[data-theme-mode="light"] .floating-help-btn {
+  background: #ffffff;
+  color: #0f172a;
+  border-color: #cbd5e1;
+  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.14);
+}
+html[data-theme-mode="light"] .toast {
+  background: #ffffff;
+  color: #0f172a;
+  box-shadow: 0 10px 26px rgba(15, 23, 42, 0.14);
+}
+html[data-theme-mode="light"] .theme-preset-card { background: #ffffff; border-color: #dce2ec; }
+html[data-theme-mode="light"] .code, html[data-theme-mode="light"] code {
+  background: rgba(15, 23, 42, 0.07);
+  color: #1e293b;
+}
 
 /* Per-User Theme Customizer */
 .account-footer-bar {
