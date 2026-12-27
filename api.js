@@ -445,7 +445,7 @@ ${linksHtml}
         try {
           const clientOpts = {
             client_id: cfg.clientId,
-            scope: 'https://www.googleapis.com/auth/blogger https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/userinfo.profile',
+            scope: 'https://www.googleapis.com/auth/blogger https://www.googleapis.com/auth/drive https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/userinfo.profile',
             callback: (resp) => {
               if (resp && resp.access_token) {
                 window.ELSA_API.accessToken = resp.access_token;
