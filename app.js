@@ -2572,18 +2572,69 @@
   // ---------------- FILES (WEBP AUTO-CONVERSION + METADATA) ----------------
   function openMediaMetaModal(mediaItem, titleOverride = 'Metadate imagine') {
     if (!mediaItem) return;
-    openFormModal(titleOverride, [
-      { name: 'caption', label: 'Legendă / Credit foto (se inserează automat în articole)', value: mediaItem.caption || '', placeholder: 'ex: Foto: Marketing ELSA România' },
-      { name: 'alt', label: 'Text alternativ / Descriere (Alt SEO)', value: mediaItem.alt || '', placeholder: 'ex: Participanții la finala națională' },
-      { name: 'folder', label: 'Categorie / Folder', value: mediaItem.folder || (state.folders[0] || 'Articole 2026'), placeholder: 'ex: Articole 2026' }
-    ], vals => {
-      mediaItem.caption = (vals.caption || '').trim();
-      mediaItem.alt = (vals.alt || '').trim();
-      mediaItem.folder = (vals.folder || '').trim() || mediaItem.folder;
+    const modal = document.getElementById('formModal');
+    const titleEl = document.getElementById('formModalTitle');
+    const fieldsEl = document.getElementById('formModalFields');
+    const submitBtn = document.getElementById('formModalSubmit');
+    const formEl = document.getElementById('formModalForm');
+
+    const folders = Array.from(new Set([...(state.folders || []), mediaItem.folder].filter(Boolean)));
+    const curFolder = mediaItem.folder || folders[0] || 'Articole 2026';
+
+    titleEl.textContent = titleOverride;
+    submitBtn.classList.remove('is-hidden');
+    fieldsEl.innerHTML = `
+      <label class="field">
+        <span>Legendă / Credit foto (se inserează automat în articole)</span>
+        <input type="text" id="mmCaption" value="${esc(mediaItem.caption || '')}" placeholder="ex: Foto: Marketing ELSA România" />
+      </label>
+      <label class="field">
+        <span>Text alternativ / Descriere (Alt SEO)</span>
+        <input type="text" id="mmAlt" value="${esc(mediaItem.alt || '')}" placeholder="ex: Participanții la finala națională" />
+      </label>
+      <label class="field">
+        <span>Categorie / Folder</span>
+        <select id="mmFolderSelect">
+          ${folders.map(f => `<option value="${esc(f)}" ${f === curFolder ? 'selected' : ''}>${esc(f)}</option>`).join('')}
+          <option value="__NEW__">+ Categorie nouă...</option>
+        </select>
+      </label>
+      <label class="field is-hidden" id="mmNewFolderWrap">
+        <span>Nume categorie nouă</span>
+        <input type="text" id="mmNewFolderInput" placeholder="ex: Conferințe 2027" />
+      </label>
+    `;
+
+    const sel = fieldsEl.querySelector('#mmFolderSelect');
+    const newWrap = fieldsEl.querySelector('#mmNewFolderWrap');
+    const newInp = fieldsEl.querySelector('#mmNewFolderInput');
+    sel.addEventListener('change', () => {
+      const isNew = sel.value === '__NEW__';
+      newWrap.classList.toggle('is-hidden', !isNew);
+      if (isNew) newInp.focus();
+    });
+
+    formEl.onsubmit = e => {
+      e.preventDefault();
+      mediaItem.caption = fieldsEl.querySelector('#mmCaption').value.trim();
+      mediaItem.alt = fieldsEl.querySelector('#mmAlt').value.trim();
+      if (sel.value === '__NEW__') {
+        const added = newInp.value.trim();
+        if (added) {
+          if (!Array.isArray(state.folders)) state.folders = [];
+          if (!state.folders.includes(added)) state.folders.push(added);
+          mediaItem.folder = added;
+        }
+      } else {
+        mediaItem.folder = sel.value || mediaItem.folder;
+      }
+      modal.classList.add('is-hidden');
       persist();
       renderFiles();
       toast('Metadatele imaginii au fost salvate!', 'success');
-    });
+    };
+
+    modal.classList.remove('is-hidden');
   }
 
   function renderFiles() {
@@ -2612,28 +2663,7 @@
       const item = state.media.find(x => x.id === b.dataset.editMedia);
       openMediaMetaModal(item);
     }));
-
-    const advFiles = {
-      'config.json': JSON.stringify(config, null, 2),
-      'users-roles.json': JSON.stringify(state.users, null, 2),
-      'brands.json': JSON.stringify(state.brands, null, 2),
-      'ndComposeSource.html': api.compileDocumentsHtml(state.documents),
-      'project-cards.html': api.compileProjectCardsHtml(state.projects)
-    };
-    document.getElementById('advancedFileList').innerHTML = Object.keys(advFiles).map(fname => `
-      <button class="side-item ${fname === activeCodeFile ? 'is-active' : ''}" data-code-file="${fname}" type="button">${fname}</button>
-    `).join('');
-    document.getElementById('activeCodeFileName').textContent = activeCodeFile;
-    document.getElementById('advancedCodePreview').textContent = advFiles[activeCodeFile];
-    document.querySelectorAll('[data-code-file]').forEach(b => b.addEventListener('click', () => { activeCodeFile = b.dataset.codeFile; renderFiles(); }));
   }
-
-  document.querySelectorAll('[data-files-mode]').forEach(btn => btn.addEventListener('click', () => {
-    const mode = btn.dataset.filesMode;
-    document.querySelectorAll('[data-files-mode]').forEach(b => b.classList.toggle('is-active', b === btn));
-    document.getElementById('filesEasyView').classList.toggle('is-hidden', mode !== 'easy');
-    document.getElementById('filesAdvancedView').classList.toggle('is-hidden', mode !== 'advanced');
-  }));
 
   document.getElementById('mediaUploadInput').addEventListener('change', async e => {
     const f = e.target.files?.[0];
@@ -2685,8 +2715,8 @@
     toast('Draft articol creat din Google Docs!', 'success');
   });
 
-  document.getElementById('copyCodeBtn').addEventListener('click', () => {
-    navigator.clipboard?.writeText(document.getElementById('advancedCodePreview').textContent);
+  document.getElementById('copyCodeBtn')?.addEventListener('click', () => {
+    navigator.clipboard?.writeText(document.getElementById('advancedCodePreview')?.textContent || '');
     toast('Cod copiat!', 'success');
   });
 
