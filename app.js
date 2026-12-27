@@ -1746,7 +1746,6 @@
             <h1>Dashboard</h1>
             <p class="muted small">Panoul central pentru conținutul site-ului ELSA România. Apasă <kbd>Ctrl K</kbd> pentru căutare instant.</p>
           </div>
-          ${p.canWriteArticles ? '<button class="btn-primary" id="dashNewArticle" type="button">+ Articol nou</button>' : ''}
         </div>
 
         <div class="stats-strip">
