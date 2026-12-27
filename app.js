@@ -53,15 +53,18 @@
     const u = getActiveUser();
     const email = (u?.email || '').toLowerCase().trim();
     const mapped = window.ELSA_EMAIL_PROFILES && window.ELSA_EMAIL_PROFILES[email];
-    if (mapped) return mapped;
+    if (mapped) {
+      const mTabs = mapped.tabs.includes('projects') ? mapped.tabs : [...mapped.tabs, 'projects'];
+      return { ...mapped, tabs: mTabs };
+    }
 
     // Permisiuni granulare pentru asistenții invitați manual
     const perms = Array.isArray(u?.permissions) ? u.permissions : ['documents'];
     const canWrite = perms.includes('articles');
     const canRev = perms.includes('review') || perms.includes('approveReview');
     const canApprove = perms.includes('approveReview');
-    const tabs = ['browser', 'cms', 'files'];
-    if (canWrite) tabs.push('write');
+    const tabs = ['browser', 'cms', 'projects'];
+    if (canWrite) tabs.push('files', 'write');
     if (canRev) tabs.push('review');
     const cols = ['dashboard'].concat(perms.filter(k => k !== 'review' && k !== 'approveReview'));
 
@@ -415,6 +418,7 @@
     document.querySelectorAll('.view').forEach(v => v.classList.toggle('is-active', v.id === `view-${tab}`));
     if (tab === 'browser') renderBrowserPreview();
     if (tab === 'cms') renderCmsMain();
+    if (tab === 'projects') window.ELSA_PM?.open();
     if (tab === 'files') renderFiles();
     if (tab === 'write') {
       if (!editingArticleId) editingArticleId = 'NEW';
@@ -3860,18 +3864,40 @@
   document.getElementById('onbPrevBtn')?.addEventListener('click', () => {
     if (onbIdx > 0) { onbIdx--; renderOnboardingStep(); }
   });
+  window.elsaToast = toast;
   window.getElsaActiveUser = () => getActiveUser();
+
+  let customOnbDone = null;
+  window.runCustomCoachTutorial = (steps, onDone) => {
+    customOnbDone = typeof onDone === 'function' ? onDone : null;
+    onbIsContextual = false;
+    onbSteps = Array.isArray(steps) ? steps : [];
+    onbIdx = 0;
+    renderOnboardingStep();
+  };
 
   document.getElementById('onbNextBtn')?.addEventListener('click', () => {
     if (onbIdx < onbSteps.length - 1) { onbIdx++; renderOnboardingStep(); }
     else {
       const celebrate = !onbIsContextual;
-      closeOnboarding(true);
+      const doneCb = customOnbDone;
+      customOnbDone = null;
+      closeOnboarding(!doneCb);
+      if (doneCb) doneCb();
       if (celebrate) window.ELSAJam?.celebrateTutorialComplete?.();
     }
   });
-  document.getElementById('onbSkipBtn')?.addEventListener('click', () => closeOnboarding(true));
+  document.getElementById('onbSkipBtn')?.addEventListener('click', () => {
+    const doneCb = customOnbDone;
+    customOnbDone = null;
+    closeOnboarding(!doneCb);
+    if (doneCb) doneCb();
+  });
   document.getElementById('floatingHelpBtn')?.addEventListener('click', () => {
+    if (activeTab === 'projects') {
+      window.ELSA_PM?.startTutorial(true);
+      return;
+    }
     const allSteps = buildTutorialSteps();
     let contextual = [];
 
