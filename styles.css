@@ -2765,29 +2765,37 @@ select {
 .pm-modal-complete-btn svg { width: 13px; height: 13px; flex-shrink: 0; }
 .pm-modal-complete-btn:hover { border-color: #10b981; color: #6ee7b7; }
 .pm-modal-complete-btn.is-done { background: rgba(16, 185, 129, 0.18); border-color: rgba(16, 185, 129, 0.45); color: #6ee7b7; }
+.pm-modal-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
 .pm-modal-title-input {
+  flex: 1;
   width: 100%;
-  background: transparent;
-  border: 1px solid transparent;
+  background: var(--bg-input);
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm);
-  padding: 5px 8px;
-  margin: 0 -8px 10px;
-  font-size: 19px;
+  padding: 9px 12px;
+  margin: 0;
+  font-size: 16.5px;
   font-weight: 700;
   color: var(--text-primary);
   letter-spacing: -0.015em;
-  transition: background 0.14s, border-color 0.14s;
+  transition: border-color 0.14s, box-shadow 0.14s;
 }
-.pm-modal-title-input:hover { background: rgba(255, 255, 255, 0.03); }
-.pm-modal-title-input:focus { background: var(--bg-input); border-color: var(--elsa-blue); outline: none; }
+.pm-modal-title-input:focus { border-color: var(--elsa-blue); box-shadow: 0 0 0 3px rgba(13, 153, 255, 0.15); outline: none; }
 .pm-modal-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.95fr);
   gap: 14px;
-  align-items: start;
+  align-items: stretch;
 }
 .pm-modal-col-main { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
-.field textarea.pm-desc-area { min-height: 112px; max-height: 180px; }
+.pm-desc-field { flex: 1; display: flex; flex-direction: column; }
+.field textarea.pm-desc-area { flex: 1; min-height: 140px; max-height: 240px; }
+.pm-links-box { margin-top: 0 !important; }
 .pm-modal-props {
   background: rgba(0, 0, 0, 0.18);
   border: 1px solid var(--border);
@@ -2795,11 +2803,22 @@ select {
   padding: 12px;
   display: flex;
   flex-direction: column;
+  justify-content: space-between;
   gap: 9px;
 }
 .pm-modal-props .field { gap: 4px; }
 .pm-modal-props .field input,
 .pm-modal-props .field select { padding: 6px 9px; font-size: 12.5px; }
+.pm-modal-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
 @media (max-width: 720px) {
   .pm-modal-grid { grid-template-columns: 1fr; }
 }
