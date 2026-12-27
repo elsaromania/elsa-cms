@@ -758,14 +758,34 @@
   }
 
   let a4ResizeObs = null;
+  let lastComputedScale = 1;
+  function getZoomMode() { return docState.zoomMode === 'manual' ? 'manual' : 'fit'; }
+  function getZoomLevel() {
+    const v = Number(docState.zoomLevel);
+    return Number.isFinite(v) ? Math.max(0.4, Math.min(1.6, v)) : 1;
+  }
+
+  function updateZoomReadout() {
+    const canvas = document.getElementById('docStudioCanvas');
+    if (!canvas) return;
+    const isFit = getZoomMode() === 'fit';
+    const pct = Math.round(lastComputedScale * 100);
+    const pctBtn = canvas.querySelector('#dsZoomPct');
+    const fitBtn = canvas.querySelector('#dsZoomFitBtn');
+    if (pctBtn) pctBtn.textContent = `${pct}%`;
+    if (fitBtn) fitBtn.classList.toggle('is-active', isFit);
+  }
+
   function fitA4Frames() {
     const scrollEl = document.getElementById('dsPagesScroll');
     const canvas = document.getElementById('docStudioCanvas');
     if (!scrollEl || !canvas || canvas.classList.contains('is-hidden')) return;
-    // Exact inner viewport height inside scroll pane (20px top + 24px bottom guaranteed margin)
     const availH = Math.max(360, scrollEl.clientHeight - 44);
     const isDesktopSide = window.innerWidth > 1180;
+    const isManual = getZoomMode() === 'manual';
+    const manualScale = getZoomLevel();
 
+    let firstScale = null;
     canvas.querySelectorAll('.ds-a4-frame').forEach(frame => {
       const a4 = frame.querySelector('.ds-a4');
       if (!a4) return;
@@ -773,16 +793,24 @@
       const natW = 794; // Exact ISO A4 width at 96 DPI (210mm)
       const natH = Math.max(1123, a4.scrollHeight); // Exact ISO A4 height at 96 DPI (297mm)
 
-      const layout = frame.closest('.ds-sg-layout');
-      const inspectorW = (layout && isDesktopSide) ? 276 : 0; // 256px card + 20px gap
-      const availW = Math.max(300, scrollEl.clientWidth - 48 - inspectorW);
+      let scale = manualScale;
+      if (!isManual) {
+        const layout = frame.closest('.ds-sg-layout');
+        const inspectorW = (layout && isDesktopSide) ? 276 : 0; // 256px card + 20px gap
+        const availW = Math.max(300, scrollEl.clientWidth - 48 - inspectorW);
+        scale = Math.max(0.32, Math.min(1, availH / natH, availW / natW));
+      }
 
-      const scale = Math.max(0.32, Math.min(1, availH / natH, availW / natW));
+      if (firstScale === null) firstScale = scale;
       frame.style.width = `${Math.round(natW * scale)}px`;
       frame.style.height = `${Math.round(natH * scale)}px`;
-      a4.style.transform = scale < 0.999 ? `scale(${scale.toFixed(4)})` : '';
+      a4.style.transform = Math.abs(scale - 1) > 0.001 ? `scale(${scale.toFixed(4)})` : '';
       frame.dataset.scale = scale.toFixed(4);
     });
+    if (firstScale !== null) {
+      lastComputedScale = firstScale;
+      updateZoomReadout();
+    }
   }
 
   function ensureA4ResizeObserver() {
@@ -886,10 +914,12 @@
     side.querySelector('#dsExitBtn')?.addEventListener('click', () => window.exitElsaDocStudio?.());
   }
 
-  // ---------------- TOP BAR: GENERAL | 11 AREAS ----------------
+  // ---------------- TOP BAR: GENERAL | 11 AREAS + ZOOM CONTROLS ----------------
   function renderTopBar() {
     const docUrl = activeDocUrl();
     const isGen = docState.activeScope === 'GENERAL';
+    const isCovers = docState.activeTpl === 'icn' && docState.activeIcnPage === 'covers';
+    const isFit = getZoomMode() === 'fit';
     return `
       <div class="ds-area-strip">
         <div class="ds-area-pills">
@@ -902,6 +932,13 @@
           }).join('')}
         </div>
         <div class="ds-strip-actions">
+          ${!isCovers ? `
+            <div class="ds-zoom-ctrl" role="group" aria-label="Zoom pagină A4">
+              <button class="ds-zoom-btn" id="dsZoomOutBtn" type="button" title="Zoom out">−</button>
+              <button class="ds-zoom-pct" id="dsZoomPct" type="button" title="Click pentru 100%">${Math.round(lastComputedScale * 100)}%</button>
+              <button class="ds-zoom-btn" id="dsZoomInBtn" type="button" title="Zoom in">+</button>
+              <button class="ds-zoom-fit ${isFit ? 'is-active' : ''}" id="dsZoomFitBtn" type="button" title="Potrivește întreaga foaie A4 pe ecran">Fit</button>
+            </div>` : ''}
           ${docUrl
             ? `<a class="btn-primary btn-sm" href="${esc(docUrl)}" target="_blank" rel="noopener" style="text-decoration:none;">Google Docs ↗</a>`
             : `<button class="btn-primary btn-sm" id="dsStripNewDoc" type="button">+ Google Docs ↗</button>`}
@@ -1079,6 +1116,31 @@
       document.getElementById('dsPagesScroll')?.scrollTo({ top: 0, behavior: 'auto' });
     }));
     canvas.querySelector('#dsStripNewDoc')?.addEventListener('click', openNewDocSetup);
+
+    // Zoom controls (Fit / 100% / − / + / Ctrl+Wheel)
+    const setZoom = (mode, level) => {
+      docState.zoomMode = mode;
+      if (typeof level === 'number') docState.zoomLevel = Math.max(0.4, Math.min(1.6, Math.round(level * 20) / 20));
+      save();
+      fitA4Frames();
+    };
+    canvas.querySelector('#dsZoomOutBtn')?.addEventListener('click', () => {
+      const base = getZoomMode() === 'fit' ? lastComputedScale : getZoomLevel();
+      setZoom('manual', base - 0.15);
+    });
+    canvas.querySelector('#dsZoomInBtn')?.addEventListener('click', () => {
+      const base = getZoomMode() === 'fit' ? lastComputedScale : getZoomLevel();
+      setZoom('manual', base + 0.15);
+    });
+    canvas.querySelector('#dsZoomPct')?.addEventListener('click', () => setZoom('manual', 1));
+    canvas.querySelector('#dsZoomFitBtn')?.addEventListener('click', () => setZoom('fit'));
+    canvas.querySelector('#dsPagesScroll')?.addEventListener('wheel', e => {
+      if (!e.ctrlKey && !e.metaKey) return;
+      if (docState.activeTpl === 'icn' && docState.activeIcnPage === 'covers') return;
+      e.preventDefault();
+      const base = getZoomMode() === 'fit' ? lastComputedScale : getZoomLevel();
+      setZoom('manual', base + (e.deltaY < 0 ? 0.1 : -0.1));
+    }, { passive: false });
 
     // Bind Faza 4: A4 inline editing, quick formatting, signatures & Board name sync
     const editBody = canvas.querySelector('#dsEditableBody');
