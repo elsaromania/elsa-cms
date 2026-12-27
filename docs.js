@@ -268,6 +268,7 @@
 
   // ---------------- FAZA 6: MULTI-DEVICE DRIVE SYNC, PRESENCE, PDF & GOOGLE DOCS EXPORT ----------------
   let syncStatus = { mode: 'local', label: 'Mod local (conectează Google)', lastModTime: '', busy: false, pendingPull: false };
+  let driveDirty = false;
   let onlinePeers = [];
   let drivePushTimer = 0;
   let drivePollTimer = 0;
@@ -428,6 +429,7 @@
     try {
       const cfg = window.ELSA_API.loadConfig();
       const remoteObj = await window.ELSA_API.loadDocStudioFromDrive(cfg);
+      let wroteInitial = false;
       if (remoteObj?.data) {
         const changed = mergeRemoteDocIcn(remoteObj.data);
         syncStatus.lastModTime = remoteObj.modifiedTime || '';
@@ -439,15 +441,29 @@
             renderAll();
           }
         }
+      } else {
+        wroteInitial = true;
       }
-      const saved = await window.ELSA_API.saveDocStudioToDrive(cfg, buildSyncPayload());
+      // Write back to Drive ONLY on real local edits, initial file creation, or manual Sync button
+      if (driveDirty || wroteInitial || manual) {
+        const saved = await window.ELSA_API.saveDocStudioToDrive(cfg, buildSyncPayload());
+        driveDirty = false;
+        syncStatus.lastModTime = saved?.modifiedTime || syncStatus.lastModTime;
+        syncStatus.label = `Salvat Drive · ${fmtNowTime()}`;
+        if (manual) toast('Sincronizat cu întreaga echipă (Google Drive)!', 'success');
+      } else {
+        syncStatus.label = `Sincronizat Drive · ${fmtNowTime()}`;
+      }
       syncStatus.mode = 'drive';
-      syncStatus.lastModTime = saved?.modifiedTime || syncStatus.lastModTime;
-      syncStatus.label = `Salvat Drive · ${fmtNowTime()}`;
-      if (manual) toast('Sincronizat cu întreaga echipă (Google Drive)!', 'success');
     } catch (err) {
-      syncStatus.label = 'Eroare sync Drive';
-      if (manual) toast(`Sync Drive: ${err.message}`, 'warn');
+      const msg = String(err?.message || '');
+      if (/401|unauth|token|expir/i.test(msg)) {
+        syncStatus.mode = 'local';
+        syncStatus.label = 'Token expirat — reconectează';
+      } else {
+        syncStatus.label = 'Eroare sync Drive';
+      }
+      if (manual) toast(`Sync Drive: ${msg}`, 'warn');
     } finally {
       syncStatus.busy = false;
       updateSyncStripDom();
@@ -482,9 +498,15 @@
           updateSyncStripDom();
         }
       }
-    } catch (_) {}
+    } catch (err) {
+      const msg = String(err?.message || '');
+      if (/401|unauth|token|expir/i.test(msg)) {
+        syncStatus.mode = 'local';
+        syncStatus.label = 'Token expirat — reconectează';
+        updateSyncStripDom();
+      }
+    }
   }
-
   async function heartbeatPresence() {
     if (document.hidden || !window.ELSA_API?.accessToken) return;
     const canvas = document.getElementById('docStudioCanvas');
@@ -717,8 +739,9 @@ ${areaSections}
 
   let saveTimer = 0;
   let saveDirty = false;
-  function save(immediate = false) {
+  function save(immediate = false, localOnly = false) {
     saveDirty = true;
+    if (!localOnly) driveDirty = true;
     const flush = () => {
       if (!saveDirty) return;
       saveDirty = false;
@@ -727,7 +750,7 @@ ${areaSections}
       } catch (_) {
         toast('Spațiul local al browserului este plin pentru poze atât de mari. Conectează Google pentru salvare nelimitată în Drive.', 'warn');
       }
-      scheduleDrivePush();
+      if (!localOnly) scheduleDrivePush();
     };
     clearTimeout(saveTimer);
     if (immediate) flush();
@@ -1380,7 +1403,7 @@ ${areaSections}
       docState.activeIcnPage = key;
       if (GENERAL_KEYS.has(key)) docState.lastGeneralPage = key;
       if (AREA_KEYS.has(key)) docState.lastAreaPage = key;
-      save();
+      save(false, true);
       renderAll();
       document.getElementById('dsPagesScroll')?.scrollTo({ top: 0, behavior: 'auto' });
     }));
@@ -2707,7 +2730,7 @@ ${areaSections}
         docState.activeArea = scope;
         docState.activeIcnPage = AREA_KEYS.has(docState.lastAreaPage) ? docState.lastAreaPage : 'area-schedule';
       }
-      save();
+      save(false, true);
       renderAll();
       document.getElementById('dsPagesScroll')?.scrollTo({ top: 0, behavior: 'auto' });
     }));
@@ -2717,7 +2740,7 @@ ${areaSections}
     const setZoom = (mode, level) => {
       docState.zoomMode = mode;
       if (typeof level === 'number') docState.zoomLevel = Math.max(0.4, Math.min(1.6, Math.round(level * 20) / 20));
-      save();
+      save(false, true);
       fitA4Frames();
     };
     canvas.querySelector('#dsZoomOutBtn')?.addEventListener('click', () => {
