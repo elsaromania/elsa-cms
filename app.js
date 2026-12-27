@@ -807,6 +807,16 @@
     requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
   }
 
+  function closeModalSmooth(modal) {
+    if (!modal || modal.classList.contains('is-hidden') || modal.classList.contains('is-closing')) return;
+    modal.classList.add('is-closing');
+    setTimeout(() => {
+      modal.classList.add('is-hidden');
+      modal.classList.remove('is-closing');
+    }, 170);
+  }
+  window.elsaCloseModalSmooth = closeModalSmooth;
+
   function initTopTabReorder() {
     const nav = document.querySelector('.primary-tabs');
     if (!nav || nav.dataset.reorderInit === '1') return;
@@ -818,15 +828,34 @@
     let suppressClick = false;
     let startX = 0;
 
+    const flipSwap = (swapFn) => {
+      const siblings = Array.from(nav.querySelectorAll('.tab-btn:not(.is-hidden)'));
+      const firstMap = new Map(siblings.map(el => [el, el.getBoundingClientRect().left]));
+      swapFn();
+      siblings.forEach(el => {
+        if (el === dragBtn) return;
+        const dx = firstMap.get(el) - el.getBoundingClientRect().left;
+        if (Math.abs(dx) < 1) return;
+        el.style.transition = 'none';
+        el.style.transform = `translate3d(${dx.toFixed(1)}px, 0, 0)`;
+        void el.offsetWidth;
+        el.style.transition = 'transform 200ms cubic-bezier(0.22, 1, 0.36, 1)';
+        el.style.transform = '';
+      });
+    };
+
     const clearDrag = saveOrder => {
       clearTimeout(holdTimer);
-      if (dragBtn) dragBtn.classList.remove('is-tab-dragging');
+      if (dragBtn) {
+        dragBtn.classList.remove('is-tab-dragging');
+        dragBtn.style.transform = '';
+      }
       nav.classList.remove('is-reordering');
       if (dragging && saveOrder) {
         const order = Array.from(nav.querySelectorAll('.tab-btn')).map(b => b.dataset.tab);
         try { localStorage.setItem(getTabOrderKey(), JSON.stringify(order)); } catch (_) {}
         suppressClick = true;
-        setTimeout(() => { suppressClick = false; }, 120);
+        setTimeout(() => { suppressClick = false; }, 140);
         requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
       }
       dragBtn = null;
@@ -844,12 +873,12 @@
         dragging = true;
         dragBtn.classList.add('is-tab-dragging');
         nav.classList.add('is-reordering');
-      }, 220);
+      }, 190);
     });
 
     window.addEventListener('pointermove', e => {
       if (!dragBtn) return;
-      if (!dragging && Math.abs(e.clientX - startX) > 10) {
+      if (!dragging && Math.abs(e.clientX - startX) > 8) {
         clearTimeout(holdTimer);
         dragging = true;
         dragBtn.classList.add('is-tab-dragging');
@@ -863,8 +892,11 @@
         const r = sib.getBoundingClientRect();
         const mid = r.left + r.width / 2;
         if (e.clientX >= r.left && e.clientX <= r.right) {
-          if (e.clientX < mid) nav.insertBefore(dragBtn, sib);
-          else nav.insertBefore(dragBtn, sib.nextSibling);
+          if (e.clientX < mid && dragBtn.nextElementSibling !== sib) {
+            flipSwap(() => nav.insertBefore(dragBtn, sib));
+          } else if (e.clientX >= mid && sib.nextElementSibling !== dragBtn) {
+            flipSwap(() => nav.insertBefore(dragBtn, sib.nextSibling));
+          }
           break;
         }
       }
@@ -886,23 +918,25 @@
   initTopTabReorder();
   applySavedTabOrder();
 
-  // Click anywhere outside modal dialog (on backdrop) behaves like Escape
+  // Click anywhere outside modal dialog (on backdrop) closes smoothly like Escape
   document.addEventListener('click', e => {
     const t = e.target;
     if (t && t.classList && t.classList.contains('modal-backdrop') && !t.classList.contains('is-hidden')) {
-      t.classList.add('is-hidden');
+      closeModalSmooth(t);
     }
   });
 
-  // Escape closes modals; Ctrl+K / Cmd+K opens Command Palette
+  // Escape closes modals smoothly; Ctrl+K / Cmd+K toggles Command Palette
   document.addEventListener('keydown', e => {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
       e.preventDefault();
-      openCommandPalette();
+      const cm = document.getElementById('cmdModal');
+      if (cm && !cm.classList.contains('is-hidden') && !cm.classList.contains('is-closing')) closeModalSmooth(cm);
+      else openCommandPalette();
       return;
     }
     if (e.key === 'Escape') {
-      document.querySelectorAll('.modal-backdrop').forEach(m => m.classList.add('is-hidden'));
+      document.querySelectorAll('.modal-backdrop:not(.is-hidden)').forEach(closeModalSmooth);
     }
   });
 
@@ -966,7 +1000,7 @@
     listEl.querySelectorAll('[data-cmd-idx]').forEach(btn => {
       btn.addEventListener('click', () => {
         const picked = items[Number(btn.dataset.cmdIdx)];
-        document.getElementById('cmdModal').classList.add('is-hidden');
+        closeModalSmooth(document.getElementById('cmdModal'));
         if (picked) picked.run();
       });
     });
@@ -993,7 +1027,7 @@
     } else if (e.key === 'Enter') {
       e.preventDefault();
       const picked = items[cmdSelectedIdx];
-      document.getElementById('cmdModal').classList.add('is-hidden');
+      closeModalSmooth(document.getElementById('cmdModal'));
       if (picked) picked.run();
     }
   });
@@ -3593,21 +3627,21 @@
         <button class="btn-secondary btn-sm" type="button" data-fb-cancel>Anulează</button>
         <button class="btn-primary btn-sm" type="submit">Trimite</button>
       </div>`;
-    form.querySelector('[data-fb-cancel]')?.addEventListener('click', () => modal.classList.add('is-hidden'));
+    form.querySelector('[data-fb-cancel]')?.addEventListener('click', () => closeModalSmooth(modal));
     form.onsubmit = e => {
       e.preventDefault();
       const kind = form.querySelector('#fbKindSel').value;
       const msg = (form.querySelector('#fbMsgInp').value || '').trim();
       if (!msg) return;
       window.ELSA_DOCS?.appendFeedbackNote?.({ kind, message: msg, fromLabel });
-      modal.classList.add('is-hidden');
+      closeModalSmooth(modal);
       toast(kind === 'bug' ? 'Bug trimis către Marketing (Bug Reports).' : 'Cerere trimisă către Marketing (Requested Features).', 'success');
     };
     modal.classList.remove('is-hidden');
     setTimeout(() => form.querySelector('#fbMsgInp')?.focus(), 40);
   });
   document.querySelectorAll('[data-admin-tab]').forEach(b => b.addEventListener('click', () => openAdminModal(b.dataset.adminTab)));
-  document.querySelectorAll('[data-close-modal]').forEach(b => b.addEventListener('click', () => document.getElementById(b.dataset.closeModal).classList.add('is-hidden')));
+  document.querySelectorAll('[data-close-modal]').forEach(b => b.addEventListener('click', () => closeModalSmooth(document.getElementById(b.dataset.closeModal))));
 
   document.getElementById('saveApiConfigBtn').addEventListener('click', () => {
     config = {
