@@ -959,9 +959,8 @@ body.is-locked .floating-help-btn { display: none !important; }
 .field input[type="date"]::-webkit-calendar-picker-indicator,
 .field input[type="datetime-local"]::-webkit-calendar-picker-indicator,
 .field input[type="time"]::-webkit-calendar-picker-indicator {
-  filter: invert(0.85);
   cursor: pointer;
-  opacity: 0.75;
+  opacity: 0.85;
 }
 .field input:focus, .field select:focus, .field textarea:focus {
   border-color: var(--elsa-blue);
@@ -2340,7 +2339,7 @@ select {
 .pm-check-btn:hover { border-color: #10b981; color: #10b981; background: rgba(16, 185, 129, 0.1); transform: scale(1.06); }
 .pm-check-btn.is-done { background: #10b981; border-color: #10b981; color: #fff; }
 
-/* Inline Quick-Add & Smart Grouping Bar */
+/* Inline Quick-Add & Smart Grouping Bar (minimal, airy) */
 .pm-list-top-bar {
   display: flex;
   align-items: center;
@@ -2354,39 +2353,55 @@ select {
   align-items: center;
   gap: 8px;
   flex: 1;
-  min-width: 240px;
-  background: var(--bg-panel);
+  min-width: 220px;
+  max-width: 480px;
+  background: var(--bg-input);
   border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  padding: 4px 6px 4px 12px;
-  transition: border-color 0.15s;
+  border-radius: 999px;
+  padding: 2px 5px 2px 14px;
+  transition: border-color 0.15s, box-shadow 0.15s;
 }
-.pm-quick-add-bar:focus-within { border-color: var(--elsa-blue); }
+.pm-quick-add-bar:focus-within { border-color: var(--elsa-blue); box-shadow: 0 0 0 3px rgba(13, 153, 255, 0.12); }
 .pm-quick-add-bar input {
   flex: 1;
   background: transparent;
   border: none;
   outline: none;
-  font-size: 13px;
+  font-size: 12.5px;
   color: var(--text-primary);
   padding: 5px 0;
 }
+.pm-quick-add-bar .btn-sm { border-radius: 999px; min-height: 26px; padding: 0 11px; }
 .pm-group-controls { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 
-/* List View & Smart Accordions */
-.pm-list-group { padding: 0; overflow: hidden; margin-bottom: 10px; transition: border-color 0.15s; }
+/* List View & Smart Accordions (flat, calm, Linear-style) */
+.pm-list-groups-wrap {
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+.pm-list-group {
+  padding: 0;
+  margin: 0;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+}
+.pm-list-group:last-child { border-bottom: none; }
 .pm-list-head {
   display: flex;
   align-items: center;
   gap: 9px;
-  padding: 11px 14px;
-  background: rgba(255, 255, 255, 0.02);
+  padding: 10px 14px;
+  background: transparent;
   cursor: pointer;
   user-select: none;
   transition: background 0.14s ease;
 }
-.pm-list-head:hover { background: rgba(255, 255, 255, 0.045); }
-.pm-list-group.is-open .pm-list-head { border-bottom: 1px solid var(--border); }
+.pm-list-head:hover { background: rgba(255, 255, 255, 0.035); }
+.pm-list-group.is-open .pm-list-head { border-bottom: 1px solid rgba(255, 255, 255, 0.05); background: rgba(255, 255, 255, 0.02); }
 .pm-list-group.is-collapsed .pm-list-rows { display: none; }
 .pm-group-chev {
   color: var(--text-muted);
@@ -2397,23 +2412,37 @@ select {
 .pm-list-group.is-open .pm-group-chev { transform: rotate(90deg); color: var(--elsa-blue); }
 .pm-group-icon { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 6px; font-size: 12px; flex-shrink: 0; }
 .pm-group-meta-right { margin-left: auto; display: flex; align-items: center; gap: 10px; }
-.pm-group-next { font-size: 11.5px; color: var(--text-secondary); font-family: var(--font-mono); white-space: nowrap; }
+.pm-group-next { font-size: 11.5px; color: var(--text-muted); font-family: var(--font-mono); white-space: nowrap; }
 .pm-group-prog { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; color: var(--text-muted); font-family: var(--font-mono); }
-.pm-group-prog-bar { width: 48px; height: 4px; background: var(--bg-hover); border-radius: 99px; overflow: hidden; }
+.pm-group-prog-bar { width: 42px; height: 3px; background: var(--bg-hover); border-radius: 99px; overflow: hidden; }
 .pm-group-prog-bar span { display: block; height: 100%; background: #10b981; border-radius: 99px; }
 
 .pm-list-row {
   display: grid;
-  grid-template-columns: 20px 8px minmax(0, 1fr) auto 128px 92px 46px;
-  gap: 11px;
+  grid-template-columns: 16px 18px 8px minmax(0, 1fr) auto 122px 86px 44px;
+  gap: 10px;
   align-items: center;
-  padding: 10px 14px;
-  border-bottom: 1px solid var(--border);
+  padding: 9px 14px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.04);
   cursor: pointer;
-  transition: background 0.12s ease;
+  background: transparent;
+  transition: background 0.12s ease, opacity 0.12s ease;
 }
 .pm-list-row:last-child { border-bottom: none; }
 .pm-list-row:hover { background: rgba(255, 255, 255, 0.03); }
+.pm-list-row.is-dragging { opacity: 0.4; }
+.pm-list-row.is-drag-over { border-top: 2px solid var(--elsa-blue); background: rgba(13, 153, 255, 0.08); }
+.pm-row-grip {
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: grab;
+  opacity: 0.45;
+  transition: opacity 0.14s, color 0.14s;
+}
+.pm-list-row:hover .pm-row-grip { opacity: 1; color: var(--text-secondary); }
+.pm-row-grip:active { cursor: grabbing; }
 .pm-list-row.is-done .pm-list-title strong { text-decoration: line-through; color: var(--text-muted); }
 .pm-list-title { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .pm-list-title strong { font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -2451,13 +2480,131 @@ select {
 .pm-card-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .pm-card-foot { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--border); }
 
-/* Calendar View (Left-aligned header + clean Asana/GCal event chips) */
+/* Calendar View (Left-aligned header + Month / Weekly views) */
 .pm-cal-head {
   display: flex;
   align-items: center;
-  justify-content: flex-start;
-  gap: 10px;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
   margin-bottom: 12px;
+}
+.pm-cal-head-left { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.pm-cal-week-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(140px, 1fr));
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  overflow-x: auto;
+  background: var(--bg-panel);
+  min-height: 440px;
+}
+.pm-week-col {
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.pm-week-col:last-child { border-right: none; }
+.pm-week-col.is-today { background: rgba(13, 153, 255, 0.06); }
+.pm-week-head {
+  padding: 10px 10px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: rgba(255, 255, 255, 0.025);
+}
+.pm-week-head small { display: block; font-size: 10px; font-weight: 700; color: var(--text-muted); letter-spacing: 0.06em; }
+.pm-week-head strong { font-size: 16px; }
+.pm-week-col.is-today .pm-week-head strong { color: var(--elsa-blue); }
+.pm-week-body { padding: 8px; display: flex; flex-direction: column; gap: 7px; flex: 1; }
+.pm-week-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--elsa-blue);
+  border-radius: 7px;
+  padding: 8px 9px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  transition: transform 0.14s, border-color 0.14s;
+}
+.pm-week-card:hover { transform: translateY(-1px); border-color: var(--border-strong); }
+.pm-week-card.is-done { opacity: 0.55; }
+.pm-week-card.is-done strong { text-decoration: line-through; }
+.pm-week-card strong { font-size: 12px; line-height: 1.3; font-weight: 600; }
+
+/* Custom Templates Builder */
+.pm-tpl-editor {
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 10px;
+}
+.pm-tpl-step-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.8fr) 74px 72px 86px auto;
+  gap: 6px;
+  align-items: center;
+}
+.pm-tpl-step-row input, .pm-tpl-step-row select {
+  background: var(--bg-panel);
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  padding: 6px 8px;
+  font-size: 12px;
+  color: var(--text-primary);
+}
+@media (max-width: 620px) {
+  .pm-tpl-step-row { grid-template-columns: 1fr 1fr; }
+}
+
+/* Timeline Clean Header & Today Guide */
+.pm-tl-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+.pm-tl-group-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  background: rgba(255, 255, 255, 0.025);
+  border-bottom: 1px solid var(--border);
+  cursor: pointer;
+  user-select: none;
+  font-size: 12px;
+  font-weight: 600;
+}
+.pm-tl-group-head:hover { background: rgba(255, 255, 255, 0.045); }
+.pm-tl-today-line {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: rgba(13, 153, 255, 0.45);
+  pointer-events: none;
+}
+.pm-tl-bar-date {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 10px;
+  font-weight: 700;
+  color: #fff;
+  font-family: var(--font-mono);
+  white-space: nowrap;
 }
 .pm-cal-month-label {
   font-size: 16px;
@@ -2804,7 +2951,7 @@ select {
 }
 
 /* ================= 13 MOTION MICROINTERACTIONS (GPU, INTERRUPTIBLE) ================= */
-/* #1: Tactile button press */
+/* #1: Tactile button press (uniform across app) */
 .btn-primary:active:not(:disabled),
 .btn-secondary:active:not(:disabled),
 .btn-danger:active:not(:disabled),
@@ -2812,9 +2959,28 @@ select {
 .route-pill:active,
 .tab-btn:active,
 .icon-btn:active,
+.side-item:active,
+.pm-doc-chip:active,
+.pm-check-btn:active,
+.theme-preset-card:active,
 .floating-help-btn:active {
   transform: scale(0.955) !important;
   transition-duration: 90ms !important;
+}
+
+/* Smooth view & modal transitions (interruptible) */
+@keyframes elsaViewIn {
+  from { opacity: 0.72; transform: translate3d(0, 6px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+.view.is-active { animation: elsaViewIn 0.2s cubic-bezier(0.22, 1, 0.36, 1); }
+
+@keyframes elsaModalPop {
+  from { opacity: 0; transform: scale(0.96) translate3d(0, 8px, 0); }
+  to { opacity: 1; transform: scale(1) translate3d(0, 0, 0); }
+}
+.modal-backdrop:not(.is-hidden) .modal-dialog {
+  animation: elsaModalPop 0.22s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 /* #2: Sliding tab indicator (position + width animate smoothly together) */
